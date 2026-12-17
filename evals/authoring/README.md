@@ -55,8 +55,7 @@ choosing `RunInMerge`, a `Channel` or an attribute-referenced `Max` is the task.
 others at `ugas-schema-author`.
 
 The last six tasks were added after both target tiers passed every run of the first
-thirteen. They name fewer mechanisms: none of them can be solved by copying the shape of an
-example in the skill.
+thirteen. Their prompts name fewer mechanisms.
 
 ## How output is graded
 
