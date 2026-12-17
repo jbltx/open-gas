@@ -144,9 +144,10 @@ the same config gives the same numbers at any timestep, and whatever order the
 
   So an Instant write landing exactly on a buff's expiry is still made under the buff,
   a re-application landing exactly on a `RunInMerge` instance's end extends it, and an
-  instance removed at an instant does not execute at it. Steps 1, 3 and 4 are §9.3
-  rule 4; the place of an explicit removal is this simulator's choice, since the
-  specification does not order it.
+  instance removed at an instant performs none of the scheduled executions due at it.
+  An execution on application is part of the application, so an effect applied and
+  removed at one instant has executed once. Steps 1, 3 and 4 are §9.3 rule 4 and
+  step 2 is §9.3 rule 6.
 - When several effects execute at one instant against a clamped attribute, each
   execution is clamped on its own, so the result depends on that order (§9.3 note).
 

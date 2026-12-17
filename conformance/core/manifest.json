@@ -60,6 +60,7 @@
     "P13-decimal-period-meets-expiry",
     "P14-removal-at-an-execution-instant-prevents-it",
     "P15-removal-at-the-expiry-instant-ends-by-removal",
+    "P16-execution-on-application-precedes-a-removal-at-that-instant",
     "T01-two-effects-one-tag",
     "T02-removal-order-does-not-matter",
     "T03-parent-counts",
