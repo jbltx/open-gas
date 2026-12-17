@@ -1,0 +1,32 @@
+{
+  "id": "G02-fireball-needs-thirty",
+  "series": "G",
+  "title": "A mage with 29 Mana cannot cast a Fireball but can Mend",
+  "spec": [
+    "8.3"
+  ],
+  "comment": "29 - 30 is below 0; 29 - 20 is not.",
+  "pack": {
+    "name": "duel",
+    "controller": "GC_Mage",
+    "base_values": {
+      "Mana": 29
+    }
+  },
+  "timeline": [],
+  "duration": 0.5,
+  "expect": [
+    {
+      "check": "affordable",
+      "at": 0,
+      "cost": "GE_FireballCost",
+      "affordable": false
+    },
+    {
+      "check": "affordable",
+      "at": 0,
+      "cost": "GE_MendCost",
+      "affordable": true
+    }
+  ]
+}

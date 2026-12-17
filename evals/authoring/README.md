@@ -44,9 +44,19 @@ choosing `RunInMerge`, a `Channel` or an attribute-referenced `Max` is the task.
 | `knight-loadout` | A controller that starts equipped | Owned tags and a startup effect, not baked base values |
 | `permanent-upgrade` | A change made for good | `Instant` effects writing the Base Value |
 | `arena-brawler` | A whole fighter with two abilities | All of the above in one coherent set |
+| `gear-and-blessing` | A flat bonus percentages scale, and one they never scale | `Add` against `AddPost` |
+| `freeze-beats-slow` | Two states that force a value, one of which always wins | `Override` with a `Priority` |
+| `renew` | A heal counted in heals, the first on landing, the last at the end | `ExecuteOnApplication` and a `Duration` one period short of the count |
+| `ward` | Immunity to a family of effects, and an effect that needs any member of it | A tag test on a parent tag; `ApplicationBlockedTags` on each debuff |
+| `undying` | A lower bound that a buff raises | An attribute the prompt does not name, used as `Clamping.Min` |
+| `mage-duel` | A whole duelist with fifteen effects | The six rows above and the first batch in one coherent set |
 
-`arena-brawler` is aimed at the `gameplay-creator-assistant` skill; the others at
-`ugas-schema-author`.
+`arena-brawler` and `mage-duel` are aimed at the `gameplay-creator-assistant` skill; the
+others at `ugas-schema-author`.
+
+The last six tasks were added after both target tiers passed every run of the first
+thirteen. They name fewer mechanisms: none of them can be solved by copying the shape of an
+example in the skill.
 
 ## How output is graded
 

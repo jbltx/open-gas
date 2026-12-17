@@ -1,0 +1,15 @@
+# Health is bounded below by HealthFloor, so raising it raises the bound.
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_effect.json
+Name: GE_Undying
+DurationPolicy: HasDuration
+Duration:
+  Type: ScalableFloat
+  Value: 5.0
+Modifiers:
+  - Attribute: HealthFloor
+    Operation: Add
+    Magnitude:
+      Type: ScalableFloat
+      Value: 1.0
+GrantedTags:
+  - State.Buff.Undying

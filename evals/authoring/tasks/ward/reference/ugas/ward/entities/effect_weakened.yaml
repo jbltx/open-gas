@@ -1,0 +1,16 @@
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_effect.json
+Name: GE_Weakened
+DurationPolicy: HasDuration
+Duration:
+  Type: ScalableFloat
+  Value: 6.0
+Modifiers:
+  - Attribute: Attack
+    Operation: Multiply
+    Magnitude:
+      Type: ScalableFloat
+      Value: -0.2
+GrantedTags:
+  - State.Debuff.Weakened
+ApplicationBlockedTags:
+  - State.Buff.Warded

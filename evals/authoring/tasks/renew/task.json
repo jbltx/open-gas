@@ -1,0 +1,24 @@
+{
+  "id": "renew",
+  "title": "A heal over time counted in heals, the first on landing and the last at the end",
+  "skill": "ugas-schema-author",
+  "pack": "renew",
+  "spec": [
+    "9.2",
+    "9.3"
+  ],
+  "entities": [
+    {
+      "kind": "attribute_set",
+      "Name": "HeroAttributes"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Renew"
+    },
+    {
+      "kind": "gameplay_controller",
+      "Name": "GC_Hero"
+    }
+  ]
+}

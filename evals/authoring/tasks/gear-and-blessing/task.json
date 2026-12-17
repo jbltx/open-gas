@@ -1,0 +1,31 @@
+{
+  "id": "gear-and-blessing",
+  "title": "A flat bonus that percentages scale and one that they never scale",
+  "skill": "ugas-schema-author",
+  "pack": "gear",
+  "spec": [
+    "5.3"
+  ],
+  "entities": [
+    {
+      "kind": "attribute_set",
+      "Name": "FighterAttributes"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Sword"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Rage"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Blessing"
+    },
+    {
+      "kind": "gameplay_controller",
+      "Name": "GC_Fighter"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_effect.json
+Name: GE_Sprint
+DurationPolicy: HasDuration
+Duration:
+  Type: ScalableFloat
+  Value: 4.0
+Modifiers:
+  - Attribute: MoveSpeed
+    Operation: Multiply
+    Magnitude:
+      Type: ScalableFloat
+      Value: 0.5

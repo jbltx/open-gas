@@ -1,0 +1,57 @@
+{
+  "id": "G02-two-renews",
+  "series": "G",
+  "title": "Two Renews each heal on their own",
+  "spec": [
+    "9.6"
+  ],
+  "comment": "By 1.7 each has healed twice: 40 + 40 = 80. Ten heals in all, the last ones clamped at 100.",
+  "pack": {
+    "name": "renew",
+    "controller": "GC_Hero"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Renew",
+      "id": "a"
+    },
+    {
+      "at": 0.5,
+      "apply": "GE_Renew",
+      "id": "b"
+    }
+  ],
+  "duration": 6,
+  "expect": [
+    {
+      "check": "application",
+      "id": "a",
+      "outcome": "applied"
+    },
+    {
+      "check": "application",
+      "id": "b",
+      "outcome": "applied"
+    },
+    {
+      "check": "state",
+      "at": 1.7,
+      "current": {
+        "Health": 80
+      }
+    },
+    {
+      "check": "executions",
+      "effect": "GE_Renew",
+      "count": 10
+    },
+    {
+      "check": "state",
+      "at": 5,
+      "current": {
+        "Health": 100
+      }
+    }
+  ]
+}

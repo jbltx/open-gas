@@ -1,0 +1,74 @@
+{
+  "id": "G01-sword-rage-blessing",
+  "series": "G",
+  "title": "(100 + 20) x 1.5 + 7 = 187",
+  "spec": [
+    "5.3"
+  ],
+  "comment": "Rage runs from 1 to 11 and the blessing from 2 to 12. A blessing written as Add would give 190.5.",
+  "pack": {
+    "name": "gear",
+    "controller": "GC_Fighter"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Sword"
+    },
+    {
+      "at": 1,
+      "apply": "GE_Rage"
+    },
+    {
+      "at": 2,
+      "apply": "GE_Blessing"
+    }
+  ],
+  "duration": 14,
+  "expect": [
+    {
+      "check": "state",
+      "at": 0.5,
+      "current": {
+        "Attack": 120
+      },
+      "base": {
+        "Attack": 100
+      }
+    },
+    {
+      "check": "state",
+      "at": 1.5,
+      "current": {
+        "Attack": 180
+      }
+    },
+    {
+      "check": "state",
+      "at": 2.5,
+      "current": {
+        "Attack": 187
+      },
+      "base": {
+        "Attack": 100
+      }
+    },
+    {
+      "check": "state",
+      "at": 11.5,
+      "current": {
+        "Attack": 127
+      }
+    },
+    {
+      "check": "state",
+      "at": 12.5,
+      "current": {
+        "Attack": 120
+      },
+      "base": {
+        "Attack": 100
+      }
+    }
+  ]
+}

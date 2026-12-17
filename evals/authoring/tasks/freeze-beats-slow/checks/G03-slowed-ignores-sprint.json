@@ -1,0 +1,54 @@
+{
+  "id": "G03-slowed-ignores-sprint",
+  "series": "G",
+  "title": "A forced value ignores a percentage",
+  "spec": [
+    "5.3"
+  ],
+  "comment": "An Override replaces the result of the pipeline, sprint included.",
+  "pack": {
+    "name": "control",
+    "controller": "GC_Runner"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Sprint"
+    },
+    {
+      "at": 1,
+      "apply": "GE_Slowed"
+    }
+  ],
+  "duration": 8,
+  "expect": [
+    {
+      "check": "state",
+      "at": 0.5,
+      "current": {
+        "MoveSpeed": 450
+      }
+    },
+    {
+      "check": "state",
+      "at": 1.5,
+      "current": {
+        "MoveSpeed": 50
+      }
+    },
+    {
+      "check": "state",
+      "at": 4.5,
+      "current": {
+        "MoveSpeed": 50
+      }
+    },
+    {
+      "check": "state",
+      "at": 7.5,
+      "current": {
+        "MoveSpeed": 300
+      }
+    }
+  ]
+}

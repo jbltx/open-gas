@@ -1,0 +1,15 @@
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_effect.json
+Name: GE_Slowed
+DurationPolicy: HasDuration
+Duration:
+  Type: ScalableFloat
+  Value: 6.0
+Priority: 0
+Modifiers:
+  - Attribute: MoveSpeed
+    Operation: Override
+    Magnitude:
+      Type: ScalableFloat
+      Value: 50.0
+GrantedTags:
+  - State.Debuff.Slowed

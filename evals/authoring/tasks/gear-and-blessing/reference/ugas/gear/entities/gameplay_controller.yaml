@@ -1,0 +1,10 @@
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_controller.json
+Name: GC_Fighter
+OwnerActor:
+  ActorID: Fighter_01
+  ActorType: Fighter
+AttributeSets:
+  - Name: FighterAttributes
+    Attributes:
+      - Name: Attack
+        BaseValue: 100.0

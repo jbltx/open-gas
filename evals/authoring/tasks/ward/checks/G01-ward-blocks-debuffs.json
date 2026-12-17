@@ -1,0 +1,83 @@
+{
+  "id": "G01-ward-blocks-debuffs",
+  "series": "G",
+  "title": "No debuff lands during the ward",
+  "spec": [
+    "9.1",
+    "9.7"
+  ],
+  "comment": "The ward runs from 0 to 5. The poison at 6 lands and executes at 7, 8, 9 and 10.",
+  "pack": {
+    "name": "ward",
+    "controller": "GC_Hero"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Ward",
+      "id": "ward"
+    },
+    {
+      "at": 1,
+      "apply": "GE_Poisoned",
+      "id": "p1"
+    },
+    {
+      "at": 2,
+      "apply": "GE_Weakened",
+      "id": "w1"
+    },
+    {
+      "at": 6,
+      "apply": "GE_Poisoned",
+      "id": "p2"
+    }
+  ],
+  "duration": 11,
+  "expect": [
+    {
+      "check": "application",
+      "id": "ward",
+      "outcome": "applied"
+    },
+    {
+      "check": "application",
+      "id": "p1",
+      "outcome": "rejected"
+    },
+    {
+      "check": "application",
+      "id": "w1",
+      "outcome": "rejected"
+    },
+    {
+      "check": "application",
+      "id": "p2",
+      "outcome": "applied"
+    },
+    {
+      "check": "state",
+      "at": 4.5,
+      "current": {
+        "Health": 100,
+        "Attack": 50
+      },
+      "tags": {
+        "State.Buff.Warded": 1,
+        "State.Debuff.Poisoned": 0,
+        "State.Debuff.Weakened": 0
+      }
+    },
+    {
+      "check": "state",
+      "at": 10.5,
+      "current": {
+        "Health": 80
+      },
+      "tags": {
+        "State.Buff.Warded": 0,
+        "State.Debuff.Poisoned": 0
+      }
+    }
+  ]
+}
