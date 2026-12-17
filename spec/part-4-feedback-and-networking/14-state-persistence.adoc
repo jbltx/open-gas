@@ -218,6 +218,13 @@ On restoration:
 
 "Exactly" is to the restoring runtime's time resolution (§9.3 rule 7), with one case the record itself MUST settle. When, at capture, the effect's expiry is the same instant as one of its own executions, the serialized numbers MUST agree on it: `RemainingDuration` equals `(Period − PeriodElapsed) + n × Period` for that execution (stem:[n \ge 0]), to the precision of the serialized numbers. A time resolution may scale with the magnitude of the clock, so a snapshot captured on an old clock can be restored onto a younger one whose resolution is finer. Two fields that agreed only within the capturing runtime's resolution would then restore as two instants, and a final execution that fell after the expiry would be lost.
 
+The capturing runtime obtains that equality by adjusting `RemainingDuration`. It MUST NOT adjust `PeriodElapsed`: that field sets the phase of every later execution, and moving it can reorder them against the executions of other effects.
+
+[NOTE]
+====
+This is the only coincidence a snapshot guarantees. An event of _another_ effect that lies within one time resolution of such an instant, without being the same instant by that effect's own resolution, can be ordered differently after a restore than it would have been without one. As with §9.3 rule 7, content whose outcome depends on the order of events that close together is not portable.
+====
+
 ===== 14.3.4 Execution Policy State
 
 The execution policy (§9.6) groups instances by their _instance key_: the pair (target GC, effect `Name`). Within one snapshot the target GC is fixed, so records with the same `EffectClass` share an instance key.
