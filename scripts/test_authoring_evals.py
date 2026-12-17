@@ -13,9 +13,10 @@ import shutil
 import tempfile
 import unittest
 
-from run_authoring_evals import DEFAULT_TASKS, PLACEHOLDER, STAGES, TaskError, load_tasks, main, run
+from run_authoring_evals import (DEFAULT_TASKS, PLACEHOLDER, STAGES, TaskError, checkout_version,
+                                 load_tasks, main, run)
 
-VERSION = "1.0.0-test"
+VERSION = checkout_version()
 
 # (task, reference file, text to replace, replacement, stages that must fail)
 WRONG_ANSWERS = [
@@ -101,6 +102,43 @@ class AuthoringEvalTests(unittest.TestCase):
         self.assertEqual(report["mode"], "outputs")
         self.assertEqual(report["passed"], report["total"])
 
+    def test_outputs_must_name_the_version_being_graded(self):
+        """Seen in the first agent runs: `latest`, `<UGAS_VERSION>` and invented releases."""
+        outputs = self.outputs()
+        files = sorted((outputs / "burn" / "ugas" / "burn" / "entities").glob("*.yaml"))
+        originals = {path: path.read_text() for path in files}
+        for written in ("latest", "<UGAS_VERSION>", "1.0.0", "v1.0.0-draft.4", "v" + VERSION):
+            with self.subTest(version=written):
+                for path, text in originals.items():
+                    path.write_text(text.replace(VERSION, written))
+                result = run(outputs=outputs, only=["burn"])["tasks"][0]
+                self.assertEqual(failed_stages(result), {"schema"})
+                self.assertEqual(len(result["stages"]["schema"]), len(files))
+                self.assertIn(f"expected {VERSION!r}", result["stages"]["schema"][0])
+                self.assertEqual(result["checks_passed"], result["checks_total"])
+        # Outputs written against another release are graded by naming it.
+        for path, text in originals.items():
+            path.write_text(text.replace(VERSION, "v1.0.0-draft.4"))
+        report = run(outputs=outputs, only=["burn"], version="v1.0.0-draft.4")
+        self.assertEqual((report["version"], report["passed"]), ("v1.0.0-draft.4", 1))
+        self.assertEqual(run(outputs=outputs, only=["vigor"], version="v1.0.0-draft.4")["passed"], 0)
+        self.assertEqual(run()["version"], PLACEHOLDER)
+
+    def test_a_startup_effect_may_state_its_level(self):
+        """Seen in the first agent runs: `Level: 1` on a startup effect is valid and inert."""
+        outputs = self.outputs()
+        path = self.entity_file(outputs, "knight-loadout", "gameplay_controller.yaml")
+        entry = "  - EffectClass: GE_PlateArmor\n"
+        original = path.read_text()
+        self.assertEqual(original.count(entry), 1)
+        path.write_text(original.replace(entry, entry + "    Level: 1\n"))
+        self.assertTrue(run(outputs=outputs, only=["knight-loadout"])["tasks"][0]["passed"])
+        # A snapshot field is schema-valid there, but it is not a configuration: still refused.
+        path.write_text(original.replace(entry, entry + "    Handle: h1\n"))
+        result = run(outputs=outputs, only=["knight-loadout"])["tasks"][0]
+        self.assertEqual(failed_stages(result), {"behaviour"})
+        self.assertIn("more than an EffectClass and a Level", result["stages"]["behaviour"][0])
+
     def test_every_wrong_answer_fails_where_it_should(self):
         outputs = self.outputs()
         for task, name, old, new, stages in WRONG_ANSWERS:
@@ -136,7 +174,7 @@ class AuthoringEvalTests(unittest.TestCase):
             "a list": ("effect_poison.yaml", "- one\n- two\n", {"files", "entities", "behaviour"}),
             "no schema": ("effect_poison.yaml", "Name: GE_Poison\nDurationPolicy: Instant\n", {"schema", "entities", "behaviour"}),
             "wrong shapes": ("gameplay_controller.yaml",
-                             "$schema: https://ugas.jbltx.com/1.0.0-test/schemas/gameplay_controller.json\n"
+                             f"$schema: https://ugas.jbltx.com/{VERSION}/schemas/gameplay_controller.json\n"
                              "Name: GC_Hero\nOwnerActor: 3\nAttributeSets: HeroAttributes\n",
                              {"schema", "behaviour"}),
             "unknown field": ("effect_poison.yaml",
@@ -256,6 +294,9 @@ class AuthoringEvalTests(unittest.TestCase):
         code, lines = call("--outputs", str(outputs), "--task", "vigor", "--task", "bleed")
         self.assertEqual((code, lines[-1]), (0, "authoring evals (outputs): ok — 2 of 2 tasks passed"))
         self.assertEqual(call("--outputs", str(self.tmp / "nowhere"))[0], 2)
+        self.assertEqual(call("--ugas-version", VERSION)[0], 2)
+        code, lines = call("--outputs", str(outputs), "--task", "vigor", "--ugas-version", "0.0.1")
+        self.assertEqual((code, lines[-1]), (1, "authoring evals (outputs): FAILED — 0 of 1 tasks passed"))
         code, lines = call("--task", "no-such-task")
         self.assertEqual((code, lines[-1]), (2, "authoring evals: FAILED — the task set could not be loaded"))
 

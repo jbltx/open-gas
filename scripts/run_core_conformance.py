@@ -272,9 +272,11 @@ def pack_world(scenario: dict, genres: Path) -> dict:
     startup = []
     if spec.get("startup_effects", True):
         for active in controller.get("ActiveEffects", []):
-            if set(active) != {"EffectClass"}:
+            # A Level changes nothing here: a magnitude that depends on one (a curve)
+            # is refused below, so every accepted magnitude is the same at any level.
+            if "EffectClass" not in active or set(active) - {"EffectClass", "Level"}:
                 raise CorpusError(f"{where}: startup effect entry {active!r} carries "
-                                  f"more than an EffectClass")
+                                  f"more than an EffectClass and a Level")
             startup.append(active["EffectClass"])
     used = set(startup) | {step["apply"] for step in scenario["timeline"]}
     used |= {e["cost"] for e in scenario["expect"] if e["check"] == "affordable"}
