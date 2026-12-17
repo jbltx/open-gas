@@ -119,6 +119,11 @@ How to read it:
   one document must also be declared in another: a tag in a tag registry (a
   `gameplay_tag` document), an attribute in an attribute set, an effect, an ability,
   an input action. That is checked across the whole set, not by a schema.
+- **Validate what you write.** Outside the UGAS repository, run
+  `python3 <this skill's directory>/scripts/validate_dir.py <directory of the entity files>`.
+  It checks every document against these schemas and every name against the set, and
+  the set is done when it reports `all_valid: true`. `Metadata`, for one, exists on
+  some entities and not on others (a Gameplay Effect has none): the validator tells.
 """
 
 
