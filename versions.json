@@ -1,6 +1,12 @@
 {
-  "latest": "v1.0.0-draft.13",
+  "latest": "v1.0.0-draft.14",
   "versions": [
+    {
+      "version": "v1.0.0-draft.14",
+      "status": "pre-release",
+      "released": "2026-12-17",
+      "changelog": "https://github.com/jbltx/ugas/blob/main/CHANGELOG.md"
+    },
     {
       "version": "v1.0.0-draft.13",
       "status": "pre-release",
