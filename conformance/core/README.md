@@ -139,7 +139,8 @@ Engine seams (a threshold reaction, a region entering) appear the same way, as a
 application at the time the seam would fire.
 
 `duration` is how far the clock is advanced. Time is in the runtime's tick-time units
-(§9.2).
+(§9.2): a scenario time is the amount passed to the runtime's update, so an engine
+that ticks in seconds reads `at: 2` as two seconds and passes it unscaled.
 
 ### Expectations
 
@@ -148,9 +149,9 @@ Each entry of `expect` has a `check`:
 | `check` | Fields | Asserts |
 |---|---|---|
 | `state` | one of `at` / `after` / `before`; any of `current`, `base`, `tags`, `all_tags` | Current Values (§5.3, clamped), Base Values (§5.2), `ExplicitTagCounts` and `AllTagCounts` (§7.2) of the named attributes and tags. A tag count of `0` asserts the tag is not held. |
-| `executions` | `effect`, `count`, optional `until` | The number of periodic executions of all instances of an effect, including executions on application, due at or before `until` (default: the whole run). |
+| `executions` | `effect`, `count`, optional `until` | The number of periodic executions of all instances of an effect, including executions on application, due at or before `until` (default: the whole run). An execution due at the instant its effect expires is counted (§9.3 rule 2). |
 | `application` | `id`, `outcome` | What a timeline entry's application did: `applied` (an instance became active, or an Instant effect was applied), `merged`, `queued`, or `rejected` (it failed and changed nothing, §9.1). |
-| `events` | `effect`, `sequence` | Every event of one effect, in order, each `{event, at}`: `applied`, `executed`, `expired`, `removed`, `merged`, `queued`, `rejected`. A queued instance that starts running is `applied` at that moment. |
+| `events` | `effect`, `sequence` | Every event of one effect, in order, each `{event, at}`: `applied`, `executed`, `expired`, `removed`, `merged`, `queued`, `rejected`. A queued instance that starts running is `applied` at that moment. `executed` is a periodic execution: an execution on application follows its `applied` at the same time, and an Instant application is `applied` only. |
 | `affordable` | `at`, `cost`, `affordable` | The §8.3 cost check for an Instant cost effect at `at`: its modifiers applied to each Base Value in authored order without clamping leave it at or above the attribute's resolved `Min` (0 when it has none). |
 
 The three moments of a `state` check:
@@ -159,24 +160,27 @@ The three moments of a `state` check:
   and removals.
 - `after: id` — immediately after that timeline entry was applied, including its
   execution on application, and before anything else due at the same instant.
-- `before: id` — immediately before that entry is applied.
+- `before: id` — immediately before that entry is applied, and after everything
+  ordered ahead of it at the same instant: at `t = 0` that includes the owned tags and
+  the startup effects.
 
 `after` and `before` exist because §9.3 rule 4 orders the events of one instant, and
 some rules can only be observed between two of them.
 
 ### Order within one instant
 
-Events due at the same time are processed in this order (§9.3 rule 4):
+Events due at the same time are processed in this order (§9.3 rules 4 and 6):
 
 1. effect applications, in timeline order (at `t = 0`: owned tags, startup effects, then the timeline);
 2. explicit removals (`remove_at`), in timeline order;
 3. periodic executions, in the order their instances became active;
 4. expiries, in the same order.
 
-Rule 2 is the reference implementation's choice: the specification orders applications,
-executions and expiries but does not say where an explicit removal falls. No scenario
-depends on it — none places a `remove_at` on an instant at which the same effect has an
-execution or expiry due.
+Step 2 is §9.3 rule 6: an explicit removal is processed after the applications of its
+instant and before the executions, so an effect removed at an instant does not execute
+at it, and an entry whose `remove_at` equals its `at` is applied and then removed. No
+scenario pins this yet — none places a `remove_at` on an instant at which the same
+effect is applied or has an execution or expiry due.
 
 ## Tolerance
 
@@ -187,7 +191,19 @@ short decimal; the tolerance only absorbs binary floating-point residue
 event names and booleans are compared exactly, and a boolean is never a number.
 
 A runtime that uses single-precision floats will not meet `1e-9` on every value; it
-should compare with its own documented tolerance and say so.
+compares with its own documented tolerance and says so. The runner takes that
+tolerance with `--results`:
+
+```sh
+python scripts/run_core_conformance.py --results observed.json --rel-tol 1e-5 --abs-tol 1e-5
+```
+
+`--rel-tol` and `--abs-tol` replace the two `1e-9` bounds for attribute values and
+event times; everything else is still compared exactly. Neither can go below `1e-9`,
+and neither is accepted without `--results`: the reference implementation is always
+held to the corpus's own tolerance. A run at a looser tolerance says so in its summary
+line (`core conformance (results, rel-tol 1e-05, abs-tol 1e-05): ok — …`), and a
+conformance claim quotes that line.
 
 ## Consuming the corpus
 
