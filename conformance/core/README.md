@@ -191,6 +191,13 @@ application made at the instant of a removal still see the instance). An executi
 application is part of step 1, not step 3: `P16` applies and removes an
 `ExecuteOnApplication` effect at one instant, and it has executed once.
 
+Whether two events share an instant is §9.3 rule 7: they do when their due times differ
+by no more than the runtime's time resolution. The corpus is written so that the answer
+does not depend on that resolution. Due times a scenario means as one instant are equal
+in exact arithmetic on the written values (`P13`: 3 × 0.1 against 0.3) or within `1e-15`
+of each other (`P04`, whose `Period` is the double nearest 1/60), and due times it means
+as different instants are at least `0.01` apart.
+
 ## Tolerance
 
 Numbers — attribute values and event times — are equal when they differ by at most
