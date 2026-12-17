@@ -19,7 +19,8 @@ A task passes when all five stages pass:
   files       `ugas/<pack>/entities/` exists and holds at least one `.yaml` document
   schema      every document validates against the entity schemas of this checkout,
               and every `$schema` names the UGAS version being graded (`--ugas-version`,
-              by default this checkout's): `latest`, `<VERSION>` or a guess all fail
+              by default this checkout's, e.g. `v1.0.0-draft.15`): `latest`, `<VERSION>`,
+              a guess, or the version without its `v` all fail
   references  every cross-entity reference resolves (`check_example_references.py`)
   entities    the entities `task.json` requires exist, with the fields it names
   behaviour   every scenario under `checks/` passes on the reference implementation
@@ -181,7 +182,9 @@ def load_documents(entities: Path) -> tuple:
 
 
 def checkout_version() -> str:
-    return json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+    """The version as published URLs spell it: `v` + the package version, which is what
+    `versions.json` lists and what `%%UGAS_VERSION%%` becomes at publish time."""
+    return "v" + json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
 
 
 def grade_schema(documents: list, validator, version: str) -> list:

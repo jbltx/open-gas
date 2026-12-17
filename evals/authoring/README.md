@@ -56,7 +56,7 @@ task passes when all five pass.
 | Stage | Passes when |
 |---|---|
 | `files` | The directory exists, every `.yaml` file parses into mappings, and it holds nothing a pack loader would skip: a `.yml` or `.json` entity file, or a sub-directory. |
-| `schema` | Every document validates against the entity schemas of this checkout, and every `$schema` is `https://ugas.jbltx.com/<version>/schemas/<type>.json` with the version being graded: this checkout's, or the one given with `--ugas-version`. `latest`, a placeholder such as `<VERSION>` and a release that does not exist all fail. |
+| `schema` | Every document validates against the entity schemas of this checkout, and every `$schema` is `https://ugas.jbltx.com/<version>/schemas/<type>.json` with the version being graded, spelled as the site publishes it (`v1.0.0-draft.15`): this checkout's, or the one given with `--ugas-version`. `latest`, a placeholder such as `<VERSION>`, a release that does not exist and the version without its `v` all fail: none of them is a URL the site serves. |
 | `references` | Every cross-entity reference resolves, by the rules of `scripts/check_example_references.py`. |
 | `entities` | The entities `task.json` lists exist, with the fields it names. |
 | `behaviour` | Every scenario under `checks/` passes on the reference implementation. |

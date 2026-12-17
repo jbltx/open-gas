@@ -107,7 +107,8 @@ class AuthoringEvalTests(unittest.TestCase):
         outputs = self.outputs()
         files = sorted((outputs / "burn" / "ugas" / "burn" / "entities").glob("*.yaml"))
         originals = {path: path.read_text() for path in files}
-        for written in ("latest", "<UGAS_VERSION>", "1.0.0", "v1.0.0-draft.4", "v" + VERSION):
+        self.assertRegex(VERSION, r"^v\d+\.\d+\.\d+")  # as versions.json and the published URLs spell it
+        for written in ("latest", "<UGAS_VERSION>", "1.0.0", "v1.0.0-draft.4", VERSION[1:]):
             with self.subTest(version=written):
                 for path, text in originals.items():
                     path.write_text(text.replace(VERSION, written))
