@@ -12,18 +12,21 @@ Run from anywhere:
 
     python scripts/run_core_conformance.py
     python scripts/run_core_conformance.py --results observed.json
+    python scripts/run_core_conformance.py --results observed.json --rel-tol 1e-5 --abs-tol 1e-5
 
 Without `--results` the scenarios are executed by the reference implementation,
 the simulator bundled with the `ugas-schema-author` skill. With `--results` the
 expectations are compared against observations produced by another runtime:
 `{scenario_id: [observation, ...]}`, one observation per entry of the scenario's
-`expect` list, in order (see "Consuming the corpus" in the README).
+`expect` list, in order (see "Consuming the corpus" in the README). `--rel-tol`
+and `--abs-tol` loosen the number comparison for a runtime that computes in single
+precision; the summary line then states the tolerance the result was obtained at.
 
 Expectations are authored by hand from the specification. This runner never
 writes them.
 
-Exit status: 0 when every scenario passes, 1 otherwise. The last line printed is
-a one-line summary.
+Exit status: 0 when every scenario passes, 1 otherwise (2 for a usage error). The
+last line printed is a one-line summary.
 """
 from __future__ import annotations
 
@@ -48,6 +51,8 @@ import simulate as S  # noqa: E402
 # relatively, whichever is larger. Every expected value in the corpus is a short
 # decimal; the tolerance only absorbs binary floating-point residue (1.0 x 1.1 x
 # 0.4 is 0.44000000000000006). Counts, outcomes and booleans compare exactly.
+# These are the corpus's own tolerances: the reference implementation is always
+# held to them, and `--results` can only loosen them (`--rel-tol`, `--abs-tol`).
 REL_TOL = 1e-9
 ABS_TOL = 1e-9
 
@@ -559,14 +564,20 @@ class Reference:
 
 
 # -------------------------------------------------------------------- comparison
-def numbers_equal(actual, expected) -> bool:
+def numbers_equal(actual, expected, rel_tol: float = REL_TOL,
+                  abs_tol: float = ABS_TOL) -> bool:
     if isinstance(actual, bool) or not isinstance(actual, (int, float)):
         return False
-    return math.isclose(actual, expected, rel_tol=REL_TOL, abs_tol=ABS_TOL)
+    return math.isclose(actual, expected, rel_tol=rel_tol, abs_tol=abs_tol)
 
 
-def compare(expectation: dict, observed) -> list:
-    """Differences between one expectation and its observation (empty = pass)."""
+def compare(expectation: dict, observed, rel_tol: float = REL_TOL,
+            abs_tol: float = ABS_TOL) -> list:
+    """Differences between one expectation and its observation (empty = pass).
+
+    The tolerances apply to attribute values and event times only; counts,
+    outcomes, event names and booleans are always compared exactly.
+    """
     if not isinstance(observed, dict):
         return [f"observation must be an object, got {observed!r}"]
     check = expectation["check"]
@@ -583,7 +594,7 @@ def compare(expectation: dict, observed) -> list:
                 have = got.get(name)
                 exact = key in ("tags", "all_tags")
                 same = (type(have) is int and have == want) if exact \
-                    else numbers_equal(have, want)
+                    else numbers_equal(have, want, rel_tol, abs_tol)
                 if not same:
                     problems.append(f"{key}.{name}: expected {want!r}, got {have!r}")
     elif check == "executions":
@@ -598,7 +609,8 @@ def compare(expectation: dict, observed) -> list:
         want, got = expectation["sequence"], observed.get("sequence")
         same = isinstance(got, list) and len(got) == len(want) and all(
             isinstance(g, dict) and g.get("event") == w["event"]
-            and numbers_equal(g.get("at"), w["at"]) for g, w in zip(got, want))
+            and numbers_equal(g.get("at"), w["at"], rel_tol, abs_tol)
+            for g, w in zip(got, want))
         if not same:
             problems.append(f"sequence: expected {want!r}, got {got!r}")
     elif check == "affordable":
@@ -615,11 +627,19 @@ def where_of(expectation: dict) -> str:
     return expectation["check"]
 
 
-def run(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None, results=None) -> dict:
+def run(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None, results=None,
+        rel_tol: float = REL_TOL, abs_tol: float = ABS_TOL) -> dict:
     """Run the corpus. Returns `{"scenarios": n, "checks": n, "failures": [...]}`.
+
+    `rel_tol` and `abs_tol` loosen the number comparison for `results` produced by
+    a single-precision runtime. The reference implementation is always compared at
+    the corpus's own tolerance, so they are refused without `results`.
 
     Raises CorpusError when the corpus cannot be loaded at all.
     """
+    if results is None and (rel_tol, abs_tol) != (REL_TOL, ABS_TOL):
+        raise ValueError("a tolerance applies to `results` only: the reference "
+                         "implementation is held to the corpus's own")
     genres = genres or corpus.parent.parent / "genres"
     scenarios = load_corpus(corpus)
     failures, checks = [], 0
@@ -649,10 +669,23 @@ def run(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None, results=None)
         for number, (expectation, observed) in enumerate(
                 zip(scenario["expect"], observations), start=1):
             checks += 1
-            for problem in compare(expectation, observed):
+            for problem in compare(expectation, observed, rel_tol, abs_tol):
                 failures.append(f"{sid}: expect[{number}] ({where_of(expectation)}): "
                                 f"{problem}")
     return {"scenarios": len(scenarios), "checks": checks, "failures": failures}
+
+
+def tolerance(text: str) -> float:
+    """An argparse type: a finite tolerance no tighter than the corpus's own."""
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number") from None
+    if not math.isfinite(value) or value < REL_TOL:
+        raise argparse.ArgumentTypeError(
+            f"{text!r} must be a finite number of at least {REL_TOL:g}, the corpus's "
+            "own tolerance")
+    return value
 
 
 def main(argv=None) -> int:
@@ -664,12 +697,22 @@ def main(argv=None) -> int:
     parser.add_argument("--results", type=Path,
                         help="observations from another runtime, instead of running "
                              "the reference implementation")
+    parser.add_argument("--rel-tol", type=tolerance, default=REL_TOL, metavar="TOL",
+                        help="relative tolerance for attribute values and event times "
+                             f"in --results (default and minimum: {REL_TOL:g})")
+    parser.add_argument("--abs-tol", type=tolerance, default=ABS_TOL, metavar="TOL",
+                        help="absolute tolerance for attribute values and event times "
+                             f"in --results (default and minimum: {ABS_TOL:g})")
     args = parser.parse_args(argv)
+    loosened = (args.rel_tol, args.abs_tol) != (REL_TOL, ABS_TOL)
+    if loosened and not args.results:
+        parser.error("--rel-tol and --abs-tol apply to --results only: the reference "
+                     "implementation is held to the corpus's own tolerance")
     try:
         results = load_json(args.results) if args.results else None
         if results is not None and not isinstance(results, dict):
             raise CorpusError(f"{args.results.name}: expected an object keyed by scenario id")
-        outcome = run(args.corpus, args.genres, results)
+        outcome = run(args.corpus, args.genres, results, args.rel_tol, args.abs_tol)
     except CorpusError as exc:
         for line in str(exc).splitlines():
             print(f"FAIL {line}")
@@ -682,6 +725,9 @@ def main(argv=None) -> int:
         series[scenario_id[0]] = series.get(scenario_id[0], 0) + 1
     breakdown = " ".join(f"{s}:{series[s]}" for s in SERIES if s in series)
     mode = "results" if args.results else "reference"
+    if loosened:
+        # A result obtained at a looser tolerance says so, on the line a reader quotes.
+        mode += f", rel-tol {args.rel_tol:g}, abs-tol {args.abs_tol:g}"
     status = "FAILED" if outcome["failures"] else "ok"
     print(f"core conformance ({mode}): {status} — {outcome['scenarios']} scenarios "
           f"({breakdown}), {outcome['checks']} checks, "

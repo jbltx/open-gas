@@ -168,6 +168,9 @@ check("a difference of 1e-12 is tolerated", broken(nudge(1e-12)) == [])
 expect_failure("a difference of 1e-6 is not", nudge(1e-6), "current.TireGripMultiplier")
 check("numbers_equal rejects a boolean and a string",
       not R.numbers_equal(True, 1) and not R.numbers_equal("1", 1) and R.numbers_equal(1, 1.0))
+check("numbers_equal takes a looser tolerance, and still rejects a boolean under it",
+      not R.numbers_equal(0.44000002, 0.44) and R.numbers_equal(0.44000002, 0.44, 1e-5, 1e-5)
+      and not R.numbers_equal(True, 1, 1e-5, 1e-5))
 
 print("== 4. Strict JSON ==")
 def duplicate_key(corpus):
@@ -435,6 +438,33 @@ def string_affordable(results):
 check("an affordability must be a boolean", len(with_results(string_affordable)) == 1)
 check("a non-object observation fails",
       len(with_results(lambda r: r["C01-spec-worked-example"].__setitem__(0, 487.5))) == 1)
+def single_precision(results):
+    # What a float32 runtime reports for 0.44 and for an event due at t = 7.
+    results["G05-racing-surface-grip"][3]["current"]["TireGripMultiplier"] = 0.4399999976158142
+    results["X07-merge-keeps-the-period-schedule"][3]["sequence"][-1]["at"] = 7.000000476837158
+failures = with_results(single_precision)
+check("single-precision residue fails at the corpus's own tolerance",
+      len(failures) == 2 and "current.TireGripMultiplier" in failures[0]
+      and "sequence" in failures[1], f"got {failures!r}")
+def with_tolerance(change, rel_tol, abs_tol):
+    results = copy.deepcopy(good)
+    change(results)
+    return R.run(CORPUS, GENRES, results, rel_tol, abs_tol)["failures"]
+check("and passes at a looser one, for values and for event times",
+      with_tolerance(single_precision, 1e-5, 1e-5) == [])
+failures = with_tolerance(perturb, 1e-5, 1e-5)
+check("a looser tolerance still fails a wrong value",
+      len(failures) == 1 and "B06-over-cap-hit-is-visible" in failures[0], f"got {failures!r}")
+check("a looser tolerance does not loosen counts, outcomes or booleans",
+      len(with_tolerance(float_count, 1e-5, 1e-5)) == 1
+      and len(with_tolerance(boolean_count, 1e-5, 1e-5)) == 1
+      and len(with_tolerance(string_affordable, 1e-5, 1e-5)) == 1)
+try:
+    R.run(CORPUS, GENRES, None, 1e-5, 1e-5)
+    refused = False
+except ValueError:
+    refused = True
+check("the reference implementation cannot be run at a looser tolerance", refused)
 
 print("== 10. Command line ==")
 def cli(*args):
@@ -472,6 +502,27 @@ with tempfile.TemporaryDirectory(prefix="ugas-core-") as tmp:
     code, out, err = cli("--results", str(results_path))
     check("--results with a wrong observation exits 1",
           code == 1 and "1 failure(s)" in out[-1], f"got {out!r}")
+    floats = copy.deepcopy(good)
+    single_precision(floats)
+    results_path.write_text(json.dumps(floats), encoding="utf-8")
+    code, out, err = cli("--results", str(results_path))
+    check("--results with single-precision residue exits 1 by default",
+          code == 1 and "2 failure(s)" in out[-1], f"got {out!r}")
+    code, out, err = cli("--results", str(results_path), "--rel-tol", "1e-5",
+                         "--abs-tol", "1e-5")
+    check("--rel-tol and --abs-tol pass it, and the summary states the tolerance",
+          code == 0
+          and out[-1].startswith("core conformance (results, rel-tol 1e-05, abs-tol 1e-05): ok"),
+          f"got {out!r}")
+    code, out, err = cli("--results", str(results_path), "--rel-tol", "1e-12")
+    check("a tolerance tighter than the corpus's own is a usage error",
+          code == 2 and out == [] and "at least 1e-09" in err, f"exit {code}, got {out!r} {err!r}")
+    code, out, err = cli("--results", str(results_path), "--abs-tol", "nan")
+    check("a tolerance that is not finite is a usage error",
+          code == 2 and out == [] and "at least 1e-09" in err, f"exit {code}, got {out!r} {err!r}")
+code, out, err = cli("--rel-tol", "1e-5")
+check("a tolerance without --results is a usage error: the reference is not loosened",
+      code == 2 and out == [] and "--results only" in err, f"exit {code}, got {out!r} {err!r}")
 code, out, err = cli("--corpus", str(ROOT / "conformance" / "nowhere"))
 check("a corpus directory that does not exist exits 1, not 0",
       code == 1 and "does not exist" in out[0] and "Traceback" not in err, f"got {out!r} {err!r}")
