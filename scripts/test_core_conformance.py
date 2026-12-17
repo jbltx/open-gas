@@ -527,5 +527,26 @@ code, out, err = cli("--corpus", str(ROOT / "conformance" / "nowhere"))
 check("a corpus directory that does not exist exits 1, not 0",
       code == 1 and "does not exist" in out[0] and "Traceback" not in err, f"got {out!r} {err!r}")
 
+print("== 11. The corpus pins the order of an explicit removal (9.3 rule 6) ==")
+def failing_with_removal_phase(phase):
+    """Scenario ids that fail when the reference processes removals at `phase`."""
+    correct = R.S.PHASE_REMOVE
+    R.S.PHASE_REMOVE = phase
+    try:
+        return {f.split(":")[0] for f in R.run(CORPUS, GENRES)["failures"]}
+    finally:
+        R.S.PHASE_REMOVE = correct
+check("the reference orders removals between applications and executions",
+      R.S.PHASE_APPLY < R.S.PHASE_REMOVE < R.S.PHASE_TICK < R.S.PHASE_EXPIRE)
+failing = failing_with_removal_phase(R.S.PHASE_APPLY - 0.5)
+check("a removal processed before the applications of its instant fails B14 and X19",
+      {"B14-instant-at-the-instant-of-removal",
+       "X19-application-and-removal-at-one-instant"} <= failing, f"got {sorted(failing)}")
+failing = failing_with_removal_phase(R.S.PHASE_TICK + 0.5)
+check("a removal processed after the executions of its instant fails P14 and P15",
+      {"P14-removal-at-an-execution-instant-prevents-it",
+       "P15-removal-at-the-expiry-instant-ends-by-removal"} <= failing, f"got {sorted(failing)}")
+check("and the reference is left as it was", R.run(CORPUS, GENRES)["failures"] == [])
+
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

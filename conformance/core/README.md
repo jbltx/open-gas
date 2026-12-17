@@ -22,9 +22,9 @@ renumbered, and its file is `<id>.json`.
 | Series | Covers | Spec |
 |---|---|---|
 | **C** | Attribute pipeline: `Add`, `Multiply` channels, `AddPost`, `Override` priority and last-applied tie-break, Instant operations on the Base Value (including `Multiply`) | §5.2, §5.3, §9.4.1 |
-| **B** | Clamping and re-clamp: static and attribute-referenced bounds, `Min` wins, the over-cap write (150 → 100 → 70), a bound that drops and returns | §5.2, §5.3, §5.4 |
-| **P** | Periodic execution: execution count, execution at expiry, 60 executions in one second, order of opposing periodics at a bound, a non-periodic modifier reverts while a periodic one does not | §9.2, §9.3 |
-| **X** | Execution policies and application failure: `RunInParallel`, `RunInSequence`, `RunInMerge`, `MaxInstances`, instance handles and explicit removal, `ApplicationRequiredTags` / `ApplicationBlockedTags` | §9.1, §9.6 |
+| **B** | Clamping and re-clamp: static and attribute-referenced bounds, `Min` wins, the over-cap write (150 → 100 → 70), a bound that drops and returns, an Instant write at the instant a buff expires or is removed | §5.2, §5.3, §5.4, §9.3 |
+| **P** | Periodic execution: execution count, execution at expiry, 60 executions in one second, order of opposing periodics at a bound, a non-periodic modifier reverts while a periodic one does not, a removal at the instant of an execution or expiry | §9.2, §9.3 |
+| **X** | Execution policies and application failure: `RunInParallel`, `RunInSequence`, `RunInMerge`, `MaxInstances`, instance handles and explicit removal, an instance applied and removed at one instant, `ApplicationRequiredTags` / `ApplicationBlockedTags` | §9.1, §9.3, §9.6 |
 | **T** | Tag reference counts: several grants of one tag, removal order, parent counts (`AllTagCounts`), owned tags | §7.2, §7.3, §9.7 |
 | **G** | Genre-pack signature mechanics, built from each pack's real entity files | pack specs |
 
@@ -178,9 +178,10 @@ Events due at the same time are processed in this order (§9.3 rules 4 and 6):
 
 Step 2 is §9.3 rule 6: an explicit removal is processed after the applications of its
 instant and before the executions, so an effect removed at an instant does not execute
-at it, and an entry whose `remove_at` equals its `at` is applied and then removed. No
-scenario pins this yet — none places a `remove_at` on an instant at which the same
-effect is applied or has an execution or expiry due.
+at it, and an entry whose `remove_at` equals its `at` is applied and then removed.
+`P14` and `P15` pin the second half (a removal at the instant of an execution, and of
+an expiry); `B14` and `X19` pin the first (a write and an application made at the
+instant of a removal still see the instance).
 
 ## Tolerance
 
@@ -268,6 +269,10 @@ fixed.
   instant by when effects were "applied"; for an instance that waited in a
   `RunInSequence` queue, no scenario depends on whether that means when it was applied
   or when it started running.
+- **An execution on application at the instant of removal.** §9.3 rule 1 puts the
+  execution on application at the activation time and rule 6 says an effect removed at
+  an instant does not execute at it; no scenario applies and removes an
+  `ExecuteOnApplication` effect at one instant (`X19` uses a non-periodic effect).
 - **Events and cues.** `OnAttributeChanged`, `OnTagChanged` dispatch counts and
   Gameplay Cues. Tag *counts* are covered; the events derived from them are not.
 - **Granted abilities, replication, prediction and persistence.**
