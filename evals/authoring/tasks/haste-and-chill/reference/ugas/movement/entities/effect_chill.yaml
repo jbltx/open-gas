@@ -1,0 +1,16 @@
+# A different channel from Haste: the two factors multiply (5.3).
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_effect.json
+Name: GE_Chill
+DurationPolicy: HasDuration
+Duration:
+  Type: ScalableFloat
+  Value: 4.0
+Modifiers:
+  - Attribute: MoveSpeed
+    Operation: Multiply
+    Channel: Chill
+    Magnitude:
+      Type: ScalableFloat
+      Value: -0.3
+GrantedTags:
+  - State.Debuff.Chilled

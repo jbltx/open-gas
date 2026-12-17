@@ -1,0 +1,4 @@
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_tag.json
+Tags:
+  - Tag: State.Debuff.Burning
+    Description: Held while GE_Burn is active

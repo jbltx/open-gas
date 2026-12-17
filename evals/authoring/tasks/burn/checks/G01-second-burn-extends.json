@@ -1,0 +1,70 @@
+{
+  "id": "G01-second-burn-extends",
+  "series": "G",
+  "title": "A second burn extends the first one to t = 5",
+  "spec": [
+    "9.6"
+  ],
+  "comment": "One instance from 0 to max(3, 2 + 3) = 5, executing at 1, 2, 3, 4, 5: 100 - 20 = 80. The tag is held once.",
+  "pack": {
+    "name": "burn",
+    "controller": "GC_Hero"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Burn",
+      "id": "a"
+    },
+    {
+      "at": 2,
+      "apply": "GE_Burn",
+      "id": "b"
+    }
+  ],
+  "duration": 7,
+  "expect": [
+    {
+      "check": "application",
+      "id": "a",
+      "outcome": "applied"
+    },
+    {
+      "check": "application",
+      "id": "b",
+      "outcome": "merged"
+    },
+    {
+      "check": "executions",
+      "effect": "GE_Burn",
+      "count": 5
+    },
+    {
+      "check": "state",
+      "at": 2.5,
+      "current": {
+        "Health": 92
+      },
+      "tags": {
+        "State.Debuff.Burning": 1
+      }
+    },
+    {
+      "check": "state",
+      "at": 5,
+      "current": {
+        "Health": 80
+      },
+      "tags": {
+        "State.Debuff.Burning": 0
+      }
+    },
+    {
+      "check": "state",
+      "at": 7,
+      "current": {
+        "Health": 80
+      }
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "id": "G01-knight-in-plate",
+  "series": "G",
+  "title": "The knight starts in plate: 30 Armor, 450 MoveSpeed",
+  "spec": [
+    "4.2",
+    "9.7"
+  ],
+  "comment": "10 + 20 and 500 x 0.9, as Current Values over untouched Base Values.",
+  "pack": {
+    "name": "knight",
+    "controller": "GC_Knight"
+  },
+  "timeline": [],
+  "duration": 1,
+  "expect": [
+    {
+      "check": "state",
+      "at": 0,
+      "current": {
+        "Armor": 30,
+        "MoveSpeed": 450,
+        "Health": 120
+      },
+      "base": {
+        "Armor": 10,
+        "MoveSpeed": 500
+      },
+      "tags": {
+        "Class.Knight": 1,
+        "Equipment.Armor.Plate": 1
+      }
+    }
+  ]
+}

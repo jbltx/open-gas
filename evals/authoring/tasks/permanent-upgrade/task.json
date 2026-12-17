@@ -1,0 +1,34 @@
+{
+  "id": "permanent-upgrade",
+  "title": "Upgrades that change a value for good",
+  "skill": "ugas-schema-author",
+  "pack": "upgrade",
+  "spec": [
+    "5.2",
+    "9.4"
+  ],
+  "entities": [
+    {
+      "kind": "attribute_set",
+      "Name": "HeroAttributes"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Toughness",
+      "fields": {
+        "DurationPolicy": "Instant"
+      }
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_IronSkin",
+      "fields": {
+        "DurationPolicy": "Instant"
+      }
+    },
+    {
+      "kind": "gameplay_controller",
+      "Name": "GC_Hero"
+    }
+  ]
+}

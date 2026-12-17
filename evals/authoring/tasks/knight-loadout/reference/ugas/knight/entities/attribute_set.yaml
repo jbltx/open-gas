@@ -1,0 +1,18 @@
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/attribute_set.json
+Name: KnightAttributes
+Attributes:
+  - Name: MaxHealth
+    DefaultBaseValue: 120.0
+    Category: Statistic
+  - Name: Health
+    DefaultBaseValue: 120.0
+    Category: Resource
+    Clamping:
+      Min: 0
+      Max: MaxHealth
+  - Name: Armor
+    DefaultBaseValue: 10.0
+    Category: Statistic
+  - Name: MoveSpeed
+    DefaultBaseValue: 500.0
+    Category: Statistic

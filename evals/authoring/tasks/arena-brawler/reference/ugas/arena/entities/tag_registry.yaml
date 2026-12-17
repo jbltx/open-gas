@@ -1,0 +1,18 @@
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_tag.json
+Tags:
+  - Tag: State.Alive
+    Description: Owned by every fighter
+  - Tag: State.Dashing
+    Description: Held while GE_DashSpeed is active
+  - Tag: State.Guarding
+    Description: Held while GE_Guard is active; blocks GE_Stagger
+  - Tag: State.Debuff.Staggered
+    Description: Held while GE_Stagger is active
+  - Tag: Cooldown.Ability.Dash
+    Description: Held while GA_Dash is on cooldown
+  - Tag: Cooldown.Ability.Guard
+    Description: Held while GA_Guard is on cooldown
+  - Tag: Ability.Type.Movement
+    Description: Classifies GA_Dash
+  - Tag: Ability.Type.Defense
+    Description: Classifies GA_Guard

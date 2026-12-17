@@ -1,0 +1,24 @@
+{
+  "id": "potion-queue",
+  "title": "Applications that wait for their turn",
+  "skill": "ugas-schema-author",
+  "pack": "potion",
+  "spec": [
+    "9.1",
+    "9.6"
+  ],
+  "entities": [
+    {
+      "kind": "attribute_set",
+      "Name": "HeroAttributes"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_HealingPotion"
+    },
+    {
+      "kind": "gameplay_controller",
+      "Name": "GC_Hero"
+    }
+  ]
+}

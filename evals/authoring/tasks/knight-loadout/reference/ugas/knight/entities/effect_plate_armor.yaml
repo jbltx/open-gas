@@ -1,0 +1,17 @@
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_effect.json
+Name: GE_PlateArmor
+DurationPolicy: Infinite
+Modifiers:
+  - Attribute: Armor
+    Operation: Add
+    Magnitude:
+      Type: ScalableFloat
+      Value: 20.0
+  - Attribute: MoveSpeed
+    Operation: Multiply
+    Channel: Equipment
+    Magnitude:
+      Type: ScalableFloat
+      Value: -0.1
+GrantedTags:
+  - Equipment.Armor.Plate

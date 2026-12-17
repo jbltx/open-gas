@@ -1,0 +1,30 @@
+{
+  "id": "G02-knight-without-plate",
+  "series": "G",
+  "title": "Without the plate the base numbers show",
+  "spec": [
+    "4.2"
+  ],
+  "comment": "The controller's startup effects are skipped: the plate was an effect, not a base number.",
+  "pack": {
+    "name": "knight",
+    "controller": "GC_Knight",
+    "startup_effects": false
+  },
+  "timeline": [],
+  "duration": 1,
+  "expect": [
+    {
+      "check": "state",
+      "at": 0,
+      "current": {
+        "Armor": 10,
+        "MoveSpeed": 500
+      },
+      "tags": {
+        "Class.Knight": 1,
+        "Equipment.Armor.Plate": 0
+      }
+    }
+  ]
+}

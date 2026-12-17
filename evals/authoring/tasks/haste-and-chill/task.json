@@ -1,0 +1,27 @@
+{
+  "id": "haste-and-chill",
+  "title": "Percentage buffs that add within a kind and multiply across kinds",
+  "skill": "ugas-schema-author",
+  "pack": "movement",
+  "spec": [
+    "5.3"
+  ],
+  "entities": [
+    {
+      "kind": "attribute_set",
+      "Name": "MovementAttributes"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Haste"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Chill"
+    },
+    {
+      "kind": "gameplay_controller",
+      "Name": "GC_Runner"
+    }
+  ]
+}

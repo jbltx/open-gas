@@ -1,0 +1,64 @@
+{
+  "id": "G01-potion-during-vigor",
+  "series": "G",
+  "title": "Health follows the raised MaxHealth, then comes back down",
+  "spec": [
+    "5.2",
+    "5.4"
+  ],
+  "comment": "Vigor runs from 1 to 6. The potion at 2 takes Health to 150 under the raised bound. After Vigor the bound is 100 again, and the hit at 7 takes 100 to 70: a write first re-clamps the stored value (5.2).",
+  "pack": {
+    "name": "vigor",
+    "controller": "GC_Hero"
+  },
+  "timeline": [
+    {
+      "at": 1,
+      "apply": "GE_Vigor"
+    },
+    {
+      "at": 2,
+      "apply": "GE_Potion"
+    },
+    {
+      "at": 7,
+      "apply": "GE_Hit"
+    }
+  ],
+  "duration": 8,
+  "expect": [
+    {
+      "check": "state",
+      "at": 1.5,
+      "current": {
+        "MaxHealth": 150,
+        "Health": 100
+      },
+      "base": {
+        "MaxHealth": 100
+      }
+    },
+    {
+      "check": "state",
+      "at": 3,
+      "current": {
+        "Health": 150
+      }
+    },
+    {
+      "check": "state",
+      "at": 6.5,
+      "current": {
+        "Health": 100,
+        "MaxHealth": 100
+      }
+    },
+    {
+      "check": "state",
+      "at": 7,
+      "current": {
+        "Health": 70
+      }
+    }
+  ]
+}

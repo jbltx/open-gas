@@ -1,0 +1,35 @@
+{
+  "id": "stun-immunity",
+  "title": "An effect that fails on a unit with, or without, a tag",
+  "skill": "ugas-schema-author",
+  "pack": "stun",
+  "spec": [
+    "9.1",
+    "9.7"
+  ],
+  "entities": [
+    {
+      "kind": "attribute_set",
+      "Name": "HeroAttributes"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Stun",
+      "contains": {
+        "ApplicationRequiredTags": "State.Alive",
+        "ApplicationBlockedTags": "Status.Immune.Stun"
+      }
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Unstoppable"
+    },
+    {
+      "kind": "gameplay_controller",
+      "Name": "GC_Hero",
+      "contains": {
+        "OwnedTags": "State.Alive"
+      }
+    }
+  ]
+}

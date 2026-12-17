@@ -1,0 +1,32 @@
+{
+  "id": "vigor",
+  "title": "A resource bounded by another attribute that a buff raises",
+  "skill": "ugas-schema-author",
+  "pack": "vigor",
+  "spec": [
+    "5.2",
+    "5.4"
+  ],
+  "entities": [
+    {
+      "kind": "attribute_set",
+      "Name": "HeroAttributes"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Vigor"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Potion"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Hit"
+    },
+    {
+      "kind": "gameplay_controller",
+      "Name": "GC_Hero"
+    }
+  ]
+}

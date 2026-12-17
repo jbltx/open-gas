@@ -1,0 +1,78 @@
+{
+  "id": "arena-brawler",
+  "title": "A whole fighter: resources, two abilities, states and a controller",
+  "skill": "gameplay-creator-assistant",
+  "pack": "arena",
+  "spec": [
+    "4.2",
+    "5.3",
+    "8.3",
+    "9.1",
+    "9.2"
+  ],
+  "entities": [
+    {
+      "kind": "attribute_set",
+      "Name": "FighterAttributes"
+    },
+    {
+      "kind": "gameplay_ability",
+      "Name": "GA_Dash",
+      "fields": {
+        "Cost": "GE_DashCost",
+        "Cooldown": "GE_DashCooldown"
+      }
+    },
+    {
+      "kind": "gameplay_ability",
+      "Name": "GA_Guard",
+      "fields": {
+        "Cost": "GE_GuardCost",
+        "Cooldown": "GE_GuardCooldown"
+      }
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_StaminaRegen"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_DashCost"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_DashCooldown"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_DashSpeed"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_GuardCost"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_GuardCooldown"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Guard"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Hit"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Stagger"
+    },
+    {
+      "kind": "gameplay_controller",
+      "Name": "GC_Fighter",
+      "contains": {
+        "OwnedTags": "State.Alive"
+      }
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "id": "G02-hit-without-regen",
+  "series": "G",
+  "title": "The hit removes 30 at once",
+  "spec": [
+    "9.4"
+  ],
+  "comment": "With the controller's startup effects skipped, only the hit changes Health: 80 - 30 = 50.",
+  "pack": {
+    "name": "regen",
+    "controller": "GC_Hero",
+    "startup_effects": false
+  },
+  "timeline": [
+    {
+      "at": 1,
+      "apply": "GE_Hit"
+    }
+  ],
+  "duration": 5,
+  "expect": [
+    {
+      "check": "state",
+      "at": 0.5,
+      "current": {
+        "Health": 80
+      }
+    },
+    {
+      "check": "state",
+      "at": 5,
+      "current": {
+        "Health": 50
+      },
+      "base": {
+        "Health": 50
+      }
+    }
+  ]
+}
