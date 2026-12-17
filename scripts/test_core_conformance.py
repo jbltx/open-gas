@@ -548,5 +548,14 @@ check("a removal processed after the executions of its instant fails P14 and P15
        "P15-removal-at-the-expiry-instant-ends-by-removal"} <= failing, f"got {sorted(failing)}")
 check("and the reference is left as it was", R.run(CORPUS, GENRES)["failures"] == [])
 
+print("== 12. No scenario depends on a runtime's time resolution (9.3 rule 7) ==")
+closest = []
+for scenario in scenarios:
+    times = sorted({event.time for event in R.Reference(scenario, GENRES).trace.events})
+    closest += [(later - earlier, scenario["id"]) for earlier, later in zip(times, times[1:])]
+gap, where = min(closest)
+check("two different instants of a scenario are at least 0.01 apart",
+      gap >= 0.01, f"{where}: {gap!r}")
+
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

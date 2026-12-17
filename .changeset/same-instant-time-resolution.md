@@ -1,0 +1,5 @@
+---
+'ugas': patch
+---
+
+[Added] §9.3 rule 7 defines when two due times are *the same instant*: when they differ by no more than the runtime's documented *time resolution*. The rule was implicit: rule 1 said "exactly", while the corpus already required three executions for `Period: 0.1`, `Duration: 0.3` (`P13`), which no binary floating-point runtime gets from raw sums, so each implementation had invented its own tolerance. A runtime MUST document its time resolution, MUST treat an execution that lands on its own effect's expiry as the same instant, MUST keep the resolution below the shortest `Period` it accepts, and MUST NOT let it depend on an effect's age or execution count; it SHOULD NOT exceed a millionth of the shortest `Period` or `Duration` compared. A note explains that the resolution absorbs arithmetic residue, not single-precision storage of an authored `Period`. The core corpus README states what scenarios rely on (coinciding times are equal on the written values, different instants are at least 0.01 apart), a regression test guards it, and the reference simulator documents its own resolution.

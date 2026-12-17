@@ -190,6 +190,34 @@ Let stem:[t_0] be the time the instance became active, stem:[P] its period and s
   applications and before executions: an effect removed at an instant performs none of the scheduled
   executions due at it. The execution added by `ExecuteOnApplication` is not one of them: it is part
   of the application (rule 1), so an effect applied and removed at the same instant has executed once.
+. *Same instant.* The rules above compare due times that are exact, given the `Period` and `Duration`
+  an effect resolves to, while a runtime computes them in finite precision. Two due times are *the
+  same instant* when they differ by no more than the runtime's *time resolution*; further apart, they
+  are different instants and are processed in ascending order (rule 4). A runtime MUST document its
+  time resolution, and:
+  * an execution that rule 1 places on its own effect's expiry (stem:[n \times P = D]) MUST be the
+    same instant as that expiry, whatever residue the runtime's arithmetic leaves. `Period: 0.1` with
+    `Duration: 0.3` executes three times (rule 2), although stem:[3 \times 0.1] is greater than
+    stem:[0.3] in binary floating point;
+  * the time resolution MUST be less than the shortest `Period` the runtime accepts, so that two
+    executions of one instance are never the same instant, and SHOULD NOT exceed stem:[10^{-6}] of
+    the shortest `Period` or `Duration` among the effects whose due times are compared;
+  * the time resolution MUST NOT depend on how long an effect has been active or on how many times
+    it has executed. It MAY scale with the magnitude of the clock, as the precision of the clock does.
+
+[NOTE]
+====
+The time resolution absorbs the residue of arithmetic, not the loss of an authored value. A runtime
+that stores `Period: 0.1` in single precision holds 0.100000001…, so execution stem:[n] is due
+stem:[n \times 1.5 \times 10^{-9}] late. By the hundredth execution that is more than a millionth of
+the period, and widening the time resolution to hide it would make the resolution grow with the age
+of the effect. Store `Period` and `Duration` in double precision, or recover the decimal the author
+wrote.
+
+Two runtimes with different time resolutions can order differently two events that are closer
+together than the larger of the two. Content whose outcome depends on the order of such events is
+not portable.
+====
 
 [source,yaml,subs="+attributes"]
 ----

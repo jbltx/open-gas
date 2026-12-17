@@ -136,6 +136,11 @@ the same config gives the same numbers at any timestep, and whatever order the
 - **An execution due at expiry fires.** A `HasDuration` effect executes
   `floor(duration / period)` times, plus one with `execute_on_application`: 10 s with a
   1 s period is 10 executions, at `t = 1 … 10`.
+- **Time resolution (§9.3 rule 7).** Two due times are the same instant when they differ
+  by at most `5e-11`, or by `1e-12` of their magnitude if that is larger. An execution
+  due at its own effect's expiry is put on exactly the expiry time, so a period of `0.1`
+  over a duration of `0.3` executes three times. A period too short to advance the
+  schedule at that resolution is a config error.
 - **Events at one instant** run in a fixed order:
   1. applications, in config order;
   2. explicit removals (`remove_at`), in config order;
