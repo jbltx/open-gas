@@ -576,7 +576,8 @@
                               "minimum": 0
                             },
                             "target": {
-                              "type": "string"
+                              "type": "string",
+                              "minLength": 1
                             },
                             "authority_only": {
                               "type": "boolean"

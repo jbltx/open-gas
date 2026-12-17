@@ -44,8 +44,21 @@ observation taken after it.
   `state.period` and `terminal`.
 - **Arrays** compare element by element, in order and length. Each array field has a defined
   order, given in the observation tables below, so an adapter must emit that order.
+  "Ascending" means numeric order for numbers and Unicode code point order for strings, with
+  no case folding and no locale: `"10"` precedes `"2"`, and `"B"` precedes `"a"`. `Base:Sub`
+  labels are the one exception: they ascend by Base, then by Sub, as numbers, so `2:0`
+  precedes `10:0`.
 - 64-bit RNG values are **strings** of unsigned decimal digits without leading zeros, never
   JSON numbers.
+
+### Request identity
+
+A request repeated under a known identity (an attempt `id`, a prediction `base`) is a
+retransmission when it has the same payload, and an error otherwise. Payloads are compared
+after defaults are applied: an omitted argument or optional node field equals the same one
+written with its default value. So `start(A)` and `start(A, timeout: 5000)` are one request
+under the default timeout, and a node with `authority_only: false` equals one without it.
+Values then compare by the rules above.
 
 ### Integer inputs
 
@@ -83,6 +96,17 @@ python scripts/run_behavior_conformance.py --results adapter-results.json
 
 The result set must contain exactly the corpus's IDs, with an observation array containing
 one object per step. Null results are invalid and never select reference execution.
+
+A failing scenario does not stop the run. The runner prints one `FAIL` line per failing
+scenario, with its first failing step, then how many scenarios passed, and exits with
+status 1. A missing result, or a result for an ID the corpus does not hold, is one failure
+each. Only input the runner cannot read at all stops it: a broken manifest or fixture, or
+results that are not a JSON object.
+
+The step errors listed for each model are the only ones an adapter reproduces. Invalid
+`initial` settings and unknown operations are fixture errors, not step errors: the schema or
+the reference model rejects them before any step runs, no scenario relies on them, and an
+adapter need not reproduce them.
 Map error codes to the fixture's strings at the adapter boundary. Additional observation
 fields are allowed. A missing field that the fixture checks is a failure.
 
@@ -115,10 +139,10 @@ One GC with a Mana pool and any number of named single-instance abilities.
 
 | Operation | Arguments (default) | Meaning |
 |---|---|---|
-| `start` | `id`, `ability` (`"Spell"`), `cost` (10), `timeout` (`default_timeout`) | Submit an activation request with attempt ID `id`. Synchronous checks run first: an ungranted or blocked owner, an unaffordable cost, a cooldown on the ability, or another pending or active attempt on it rejects the attempt at once. Otherwise it becomes pending with a deadline of now + `timeout`. Repeating a known `id` with the same payload is a retransmission and does nothing; with a different payload it is an error. |
+| `start` | `id`, `ability` (`"Spell"`), `cost` (10), `timeout` (`default_timeout`) | Submit an activation request with attempt ID `id`. Synchronous checks run first: an ungranted or blocked owner, an unaffordable cost, a cooldown on the ability, or another pending or active attempt on it rejects the attempt at once. Otherwise it becomes pending with a deadline of now + `timeout`. Repeating a known `id` with the same payload is a retransmission and does nothing, whatever became of the attempt, including one rejected at start; with a different payload it is an error. |
 | `resolve` | `id`, `ok` (true) | Deliver the validation result. Ignored unless that attempt is pending. Commits only when `ok`, before the deadline, and every requirement still holds; otherwise the attempt is rejected. |
 | `cancel` | `id` | Cancel a pending attempt, or end an active one (its cost and cooldown stay). Ignored for unknown or ended attempts. |
-| `advance` | `milliseconds`, `fire_timers` (true) | Advance the monotonic clock. With `fire_timers: false` the clock moves but timeout callbacks are not dispatched yet. |
+| `advance` | `milliseconds`, `fire_timers` (true) | Advance the monotonic clock, then reject every pending attempt whose deadline is reached. With `fire_timers: false` the clock moves but timeout callbacks are not dispatched yet. |
 | `change` | `mana`, `blocked`, `granted`, `commit_fails` | Change only the named requirements. `granted: false` retires every attempt. While `commit_fails` is true every commit transaction fails. |
 | `observe` | none | No operation. |
 
@@ -129,8 +153,8 @@ One GC with a Mana pool and any number of named single-instance abilities.
 | `commits` | array, commit order | Attempt IDs that committed. |
 | `pending` | array, ascending | Pending attempt IDs. |
 | `active` | array, ascending | Committed attempts whose activation has not ended. |
-| `terminal` | object | Terminal outcome per attempt ID: `Accepted`, `Rejected` or `Cancelled`. |
-| `cooldowns` | array, ascending | Abilities on cooldown. Cooldowns do not expire in this model. |
+| `terminal` | object | The outcome of each request, per attempt ID: `Accepted`, `Rejected` or `Cancelled`. An accepted attempt stays `Accepted` after its activation ends. |
+| `cooldowns` | array, ascending | Abilities on cooldown. Cooldowns do not expire in this model, so an adapter maps them to a cooldown with no duration, not a timed one. |
 | `tags` | array, ascending | Attempt IDs whose activation-owned tags are held. |
 | `trace` | array, event order | See below. |
 
@@ -138,6 +162,18 @@ Trace entries, each suffixed with the attempt ID: `pending:` (entered PendingCon
 `rejected:` (failed at start, by result, by recheck, by commit failure or by deadline),
 `accepted:` (committed), `cancelled:` (cancelled or retired while pending), `ended:` (an
 active attempt ended by cancellation or ungrant).
+
+When one step ends several attempts, the order of their entries is defined:
+
+- An `advance` that reaches several deadlines delivers the timeouts in deadline order, and in
+  start order for equal deadlines. The trace is then the same however the elapsed time was
+  split into calls.
+- `granted: false` retires the attempts in the order they were started.
+
+`max_requests` bounds the attempt IDs the GC knows. The model has no operation that retires
+an identity, so every `start` with a new ID counts for the rest of the fixture, whatever its
+outcome: an attempt rejected at start and one whose activation ended still hold their
+identity, which is what lets a retransmission be recognized. A retransmission adds nothing.
 
 Errors: `request identity reused with different payload`, `request budget exhausted`,
 `invalid timeout`, `time cannot move backwards`.
@@ -157,9 +193,9 @@ order.
 
 | Operation | Arguments (default) | Meaning |
 |---|---|---|
-| `submit` | `base`, `nodes`, `predictable` (true), `local_failure` (false), `late_nonpredictable` (false) | One independent input: a root (Sub 0, `parent: null`) and its same-frame dependents in increasing Sub order. Each node charges `cost` and grants a cooldown and a tag labelled `Base:Sub`. An optional `target` creates a presentation overlay only, never a mutation of another GC; `authority_only` suppresses even that. The client predicts when it can and submits to authority exactly once either way. `predictable: false` stands for any failed eligibility check; the other two flags make prediction fail after partial work, which is unwound. Repeating a `base` with the same payload is a retransmission; a `base` at or below the watermark is retired and ignored. |
+| `submit` | `base`, `nodes`, `predictable` (true), `local_failure` (false), `late_nonpredictable` (false) | One independent input: a root (Sub 0, `parent: null`) and its same-frame dependents in increasing Sub order. Each node charges `cost` and grants a cooldown and a tag labelled `Base:Sub`. An optional `target` (a non-empty string) creates a presentation overlay only, never a mutation of another GC; `authority_only` suppresses even that. The client predicts when it can and submits to authority exactly once either way. `predictable: false` stands for any failed eligibility check; the other two flags make prediction fail after partial work, which is unwound. Repeating a `base` with the same payload is a retransmission; a `base` at or below the watermark is retired and ignored. |
 | `advance` | `milliseconds`, `frames` (1), `simulation_ms` (`milliseconds`) | Advance local monotonic time by `milliseconds` over `frames` simulated steps. `simulation_ms` is the game time those steps simulate; it differs from `milliseconds` under pause or time scale and does not affect the window. Both totals are split across the frames: step *i* ends at floor(total × *i* / frames) and the last step ends exactly at the total. With `frames: 0` only the clock moves and expiry is checked: nothing is simulated or recorded and per-frame action capacity is not reset; `simulation_ms` must then be absent or zero. |
-| `update` | `revision`, `state`, `outcomes`, `resolved_through` (0), `included` (none), `checkpoint_frame` (0), `complete_history` (true), `epoch` (current), `owner` (current) | An authoritative update. It is ignored without error when `epoch` or `owner` does not match or `revision` is not newer. `outcomes` lists complete per-Base results (`accepted` has one boolean per node, in Sub order). `included` lists Bases whose execution `state` already represents. `checkpoint_frame` is the client frame `state` represents: recorded steps at or before it are not replayed. `resolved_through` is the contiguous terminal watermark. `complete_history: false` says the replay suffix is unavailable. |
+| `update` | `revision`, `state`, `outcomes`, `resolved_through` (0), `included` (none), `checkpoint_frame` (0), `complete_history` (true), `epoch` (current), `owner` (current) | An authoritative update. It is ignored without error when `epoch` or `owner` does not match or `revision` is not newer. That test comes first: an ignored update is not validated, so its content raises no error and forces no resynchronization. `outcomes` lists complete per-Base results (`accepted` has one boolean per node, in Sub order). `included` lists Bases whose execution `state` already represents. `checkpoint_frame` is the client frame `state` represents: recorded steps at or before it are not replayed. `resolved_through` is the contiguous terminal watermark. `complete_history: false` says the replay suffix is unavailable. |
 | `receipt` | `base` | The server received the request. It resolves nothing. |
 | `cancel` | `base` | Local cancellation: retire that group's presentation. The server still decides the outcome. Ignored for an unknown Base. |
 | `reconnect` | `epoch`, `owner` (unchanged) | Retire the current epoch and start `epoch`: speculation, request identities and the watermark are cleared, Base allocation restarts at 1, and prediction stays off until the next accepted update. The owner is kept unless given. |
@@ -215,6 +251,9 @@ Within one `update`, the replay entries appear in journal order, followed by `up
 - While `ready` is false nothing is simulated ahead of the baseline and nothing is recorded.
 - A frame may predict at most `max_actions` nodes; a group that does not fit goes to authority
   whole.
+- `max_requests` bounds the request identities held in the epoch. A request holds its
+  identity from `submit` until the watermark passes its Base, so one with a terminal outcome
+  above the watermark still counts. A retransmission adds nothing, and `reconnect` frees all.
 - Replay rechecks each node. An ineligible node and its descendants leave the journal;
   eligible siblings stay. The server request keeps all its nodes, and later checkpoints do not
   revive dropped branches.

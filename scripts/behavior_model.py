@@ -150,9 +150,12 @@ class AsyncActivation:
         require(milliseconds >= 0, "time cannot move backwards")
         self.now += milliseconds
         if fire_timers:
-            for id, a in list(self.attempts.items()):
-                if a["phase"] == "pending" and self.now >= a["deadline"]:
-                    self.resolve(id, False)
+            # Deadline order, then start order (the sort is stable), so the trace does not
+            # depend on how the elapsed time was split into calls.
+            due = [id for id, a in self.attempts.items()
+                   if a["phase"] == "pending" and self.now >= a["deadline"]]
+            for id in sorted(due, key=lambda id: self.attempts[id]["deadline"]):
+                self.resolve(id, False)
 
     def change(self, mana=None, blocked=None, granted=None, commit_fails=None):
         if mana is not None:
@@ -257,10 +260,12 @@ class Prediction:
     def submit(self, base, nodes, predictable=True, local_failure=False, late_nonpredictable=False):
         payload = {"base": base, "nodes": deepcopy(nodes), "predictable": predictable,
                    "local_failure": local_failure, "late_nonpredictable": late_nonpredictable}
+        # Identity is compared after defaults: an omitted optional node field equals its default.
+        identity = {**payload, "nodes": [{"target": None, "authority_only": False, **node} for node in nodes]}
         if base <= self.watermark:
             return  # retired identity; cannot execute again
         if base in self.requests:
-            require(self.requests[base]["payload"] == payload, "request identity reused with different payload")
+            require(self.requests[base]["identity"] == identity, "request identity reused with different payload")
             return
         require(base == self.next_base and base <= MASK32, "invalid or exhausted Base")
         require(len(self.requests) < self.max_requests, "request budget exhausted")
@@ -271,7 +276,7 @@ class Prediction:
             require(parent is None if i == 0 else parent in seen, "invalid parent")
             seen.add(sub)
         self.next_base += 1
-        request = {**payload, "payload": payload, "time": self.now, "frame": self.frame}
+        request = {**payload, "identity": identity, "time": self.now, "frame": self.frame}
         self.requests[base] = request
         # §13.4: predict when possible, then submit exactly once either way.
         self._predict(request)
@@ -424,7 +429,8 @@ class Prediction:
         self._discard("reconnect")
 
     def observe(self):
-        return {"state": deepcopy(self.state), "overlays": sorted(self.overlays),
+        return {"state": deepcopy(self.state),
+                "overlays": sorted(self.overlays, key=lambda label: tuple(map(int, label.split(":")))),
                 "pending": sorted(set(self.requests) - set(self.terminal)), "journal": [a["request"]["base"] for r in self.journal for a in r["actions"] if a["kind"] == "request"],
                 "history_frames": len(self.journal),
                 "ready": self.ready, "revision": self.revision, "watermark": self.watermark,
