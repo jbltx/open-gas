@@ -1,0 +1,36 @@
+{
+  "id": "G02-petrify-alone",
+  "series": "G",
+  "title": "Petrify alone: 0, then 600",
+  "spec": [
+    "5.3"
+  ],
+  "comment": "Nothing permanent: the speed returns when the effect ends.",
+  "pack": {
+    "name": "petrify",
+    "controller": "GC_Runner"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Petrify"
+    }
+  ],
+  "duration": 4,
+  "expect": [
+    {
+      "check": "state",
+      "at": 1,
+      "current": {
+        "MoveSpeed": 0
+      }
+    },
+    {
+      "check": "state",
+      "at": 3.5,
+      "current": {
+        "MoveSpeed": 600
+      }
+    }
+  ]
+}

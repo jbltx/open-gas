@@ -1,0 +1,53 @@
+{
+  "id": "G02-rhythm-is-not-restarted",
+  "series": "G",
+  "title": "A burn applied between two executions keeps the rhythm",
+  "spec": [
+    "9.6"
+  ],
+  "comment": "The instance now ends at 5.5. Executions stay at 1, 2, 3, 4, 5; a restarted rhythm would have executed twice by 3.2, not three times.",
+  "pack": {
+    "name": "burn",
+    "controller": "GC_Hero"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Burn"
+    },
+    {
+      "at": 2.5,
+      "apply": "GE_Burn"
+    }
+  ],
+  "duration": 7,
+  "expect": [
+    {
+      "check": "state",
+      "at": 3.2,
+      "current": {
+        "Health": 88
+      }
+    },
+    {
+      "check": "state",
+      "at": 5.2,
+      "current": {
+        "Health": 80
+      },
+      "tags": {
+        "State.Debuff.Burning": 1
+      }
+    },
+    {
+      "check": "state",
+      "at": 6,
+      "current": {
+        "Health": 80
+      },
+      "tags": {
+        "State.Debuff.Burning": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "G02-potion-without-vigor",
+  "series": "G",
+  "title": "Without Vigor the potion cannot exceed 100",
+  "spec": [
+    "5.4"
+  ],
+  "comment": "Health is bounded by MaxHealth, which is 100 here.",
+  "pack": {
+    "name": "vigor",
+    "controller": "GC_Hero"
+  },
+  "timeline": [
+    {
+      "at": 1,
+      "apply": "GE_Potion"
+    }
+  ],
+  "duration": 3,
+  "expect": [
+    {
+      "check": "state",
+      "at": 2,
+      "current": {
+        "Health": 100
+      }
+    }
+  ]
+}

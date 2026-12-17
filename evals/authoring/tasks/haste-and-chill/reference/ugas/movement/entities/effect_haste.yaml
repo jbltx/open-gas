@@ -1,0 +1,16 @@
+# Every Haste shares the "Haste" channel, so their bonuses add (5.3).
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_effect.json
+Name: GE_Haste
+DurationPolicy: HasDuration
+Duration:
+  Type: ScalableFloat
+  Value: 5.0
+Modifiers:
+  - Attribute: MoveSpeed
+    Operation: Multiply
+    Channel: Haste
+    Magnitude:
+      Type: ScalableFloat
+      Value: 0.5
+GrantedTags:
+  - State.Buff.Haste

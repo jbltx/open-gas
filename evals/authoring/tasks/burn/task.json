@@ -1,0 +1,23 @@
+{
+  "id": "burn",
+  "title": "An effect that refreshes its duration and never stacks",
+  "skill": "ugas-schema-author",
+  "pack": "burn",
+  "spec": [
+    "9.6"
+  ],
+  "entities": [
+    {
+      "kind": "attribute_set",
+      "Name": "HeroAttributes"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Burn"
+    },
+    {
+      "kind": "gameplay_controller",
+      "Name": "GC_Hero"
+    }
+  ]
+}

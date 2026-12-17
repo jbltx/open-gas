@@ -1,0 +1,63 @@
+{
+  "id": "G01-petrify-over-haste",
+  "series": "G",
+  "title": "Petrify forces 0 over a haste, which comes back after it",
+  "spec": [
+    "5.3"
+  ],
+  "comment": "Petrify runs from 2 to 5 and haste from 0 to 10. The Base Value stays 600 throughout.",
+  "pack": {
+    "name": "petrify",
+    "controller": "GC_Runner"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Haste"
+    },
+    {
+      "at": 2,
+      "apply": "GE_Petrify"
+    }
+  ],
+  "duration": 12,
+  "expect": [
+    {
+      "check": "state",
+      "at": 1,
+      "current": {
+        "MoveSpeed": 900
+      }
+    },
+    {
+      "check": "state",
+      "at": 3,
+      "current": {
+        "MoveSpeed": 0
+      },
+      "base": {
+        "MoveSpeed": 600
+      },
+      "tags": {
+        "State.Debuff.Petrified": 1
+      }
+    },
+    {
+      "check": "state",
+      "at": 5.5,
+      "current": {
+        "MoveSpeed": 900
+      },
+      "tags": {
+        "State.Debuff.Petrified": 0
+      }
+    },
+    {
+      "check": "state",
+      "at": 11,
+      "current": {
+        "MoveSpeed": 600
+      }
+    }
+  ]
+}

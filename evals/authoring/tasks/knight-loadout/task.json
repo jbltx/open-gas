@@ -1,0 +1,30 @@
+{
+  "id": "knight-loadout",
+  "title": "A controller that starts with a tag and an equipment effect",
+  "skill": "ugas-schema-author",
+  "pack": "knight",
+  "spec": [
+    "4.2",
+    "9.7"
+  ],
+  "entities": [
+    {
+      "kind": "attribute_set",
+      "Name": "KnightAttributes"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_PlateArmor"
+    },
+    {
+      "kind": "gameplay_controller",
+      "Name": "GC_Knight",
+      "contains": {
+        "OwnedTags": "Class.Knight",
+        "ActiveEffects": {
+          "EffectClass": "GE_PlateArmor"
+        }
+      }
+    }
+  ]
+}

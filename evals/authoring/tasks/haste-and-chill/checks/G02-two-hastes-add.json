@@ -1,0 +1,33 @@
+{
+  "id": "G02-two-hastes-add",
+  "series": "G",
+  "title": "Two hastes are +100%, not x2.25",
+  "spec": [
+    "5.3"
+  ],
+  "comment": "600 x (1 + 0.5 + 0.5) = 1200. Without a shared channel it would be 600 x 1.5 x 1.5 = 1350.",
+  "pack": {
+    "name": "movement",
+    "controller": "GC_Runner"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Haste"
+    },
+    {
+      "at": 1,
+      "apply": "GE_Haste"
+    }
+  ],
+  "duration": 3,
+  "expect": [
+    {
+      "check": "state",
+      "at": 2,
+      "current": {
+        "MoveSpeed": 1200
+      }
+    }
+  ]
+}

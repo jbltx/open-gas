@@ -1,0 +1,102 @@
+{
+  "id": "G01-second-potion-waits",
+  "series": "G",
+  "title": "The second potion waits, the third is refused",
+  "spec": [
+    "9.1",
+    "9.6"
+  ],
+  "comment": "a works from 0 to 3 (executions at 1, 2, 3), then b from 3 to 6 (4, 5, 6): 20 + 60 = 80. A queued potion heals nothing and holds no tag.",
+  "pack": {
+    "name": "potion",
+    "controller": "GC_Hero"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_HealingPotion",
+      "id": "a"
+    },
+    {
+      "at": 1,
+      "apply": "GE_HealingPotion",
+      "id": "b"
+    },
+    {
+      "at": 1.5,
+      "apply": "GE_HealingPotion",
+      "id": "c"
+    }
+  ],
+  "duration": 8,
+  "expect": [
+    {
+      "check": "application",
+      "id": "a",
+      "outcome": "applied"
+    },
+    {
+      "check": "application",
+      "id": "b",
+      "outcome": "queued"
+    },
+    {
+      "check": "application",
+      "id": "c",
+      "outcome": "rejected"
+    },
+    {
+      "check": "state",
+      "at": 2,
+      "current": {
+        "Health": 40
+      },
+      "tags": {
+        "State.Buff.Regenerating": 1
+      }
+    },
+    {
+      "check": "state",
+      "at": 3,
+      "current": {
+        "Health": 50
+      }
+    },
+    {
+      "check": "state",
+      "at": 4,
+      "current": {
+        "Health": 60
+      },
+      "tags": {
+        "State.Buff.Regenerating": 1
+      }
+    },
+    {
+      "check": "state",
+      "at": 6,
+      "current": {
+        "Health": 80
+      }
+    },
+    {
+      "check": "state",
+      "at": 6.5,
+      "tags": {
+        "State.Buff.Regenerating": 0
+      }
+    },
+    {
+      "check": "executions",
+      "effect": "GE_HealingPotion",
+      "count": 6
+    },
+    {
+      "check": "state",
+      "at": 8,
+      "current": {
+        "Health": 80
+      }
+    }
+  ]
+}

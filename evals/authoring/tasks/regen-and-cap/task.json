@@ -1,0 +1,28 @@
+{
+  "id": "regen-and-cap",
+  "title": "A regeneration the hero starts with, capped by MaxHealth",
+  "skill": "ugas-schema-author",
+  "pack": "regen",
+  "spec": [
+    "5.4",
+    "9.2"
+  ],
+  "entities": [
+    {
+      "kind": "attribute_set",
+      "Name": "HeroAttributes"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_HealthRegen"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Hit"
+    },
+    {
+      "kind": "gameplay_controller",
+      "Name": "GC_Hero"
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "id": "G01-regen-fills-to-the-cap",
+  "series": "G",
+  "title": "Regeneration from the start, stopping at MaxHealth",
+  "spec": [
+    "5.4",
+    "9.2"
+  ],
+  "comment": "80, 85, 90, 95, 100 and then held at 100: each execution writes the Base Value, which is clamped to MaxHealth. The hit at 10.5 therefore takes 100 to 70, and the next execution makes it 75.",
+  "pack": {
+    "name": "regen",
+    "controller": "GC_Hero"
+  },
+  "timeline": [
+    {
+      "at": 10.5,
+      "apply": "GE_Hit",
+      "id": "hit"
+    }
+  ],
+  "duration": 12,
+  "expect": [
+    {
+      "check": "state",
+      "at": 0.5,
+      "current": {
+        "Health": 80
+      }
+    },
+    {
+      "check": "state",
+      "at": 1,
+      "current": {
+        "Health": 85
+      }
+    },
+    {
+      "check": "state",
+      "at": 3,
+      "current": {
+        "Health": 95
+      }
+    },
+    {
+      "check": "state",
+      "at": 9,
+      "current": {
+        "Health": 100
+      },
+      "base": {
+        "Health": 100
+      }
+    },
+    {
+      "check": "executions",
+      "effect": "GE_HealthRegen",
+      "count": 9,
+      "until": 9
+    },
+    {
+      "check": "state",
+      "at": 10.5,
+      "current": {
+        "Health": 70
+      }
+    },
+    {
+      "check": "state",
+      "at": 11,
+      "current": {
+        "Health": 75
+      }
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_tag.json
+Tags:
+  - Tag: State.Alive
+    Description: Owned by a living unit
+  - Tag: State.Debuff.Stunned
+    Description: Held while GE_Stun is active
+  - Tag: Status.Immune.Stun
+    Description: Held while GE_Unstoppable is active; blocks GE_Stun

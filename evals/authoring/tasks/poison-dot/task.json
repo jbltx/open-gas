@@ -1,0 +1,25 @@
+{
+  "id": "poison-dot",
+  "title": "A damage-over-time effect that stacks",
+  "skill": "ugas-schema-author",
+  "pack": "poison",
+  "spec": [
+    "9.2",
+    "9.3",
+    "9.6"
+  ],
+  "entities": [
+    {
+      "kind": "attribute_set",
+      "Name": "HeroAttributes"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Poison"
+    },
+    {
+      "kind": "gameplay_controller",
+      "Name": "GC_Hero"
+    }
+  ]
+}

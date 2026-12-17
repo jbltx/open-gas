@@ -1,0 +1,33 @@
+{
+  "id": "G03-two-chills-add",
+  "series": "G",
+  "title": "Two chills are -60%, not x0.49",
+  "spec": [
+    "5.3"
+  ],
+  "comment": "600 x (1 - 0.3 - 0.3) = 240. Without a shared channel it would be 600 x 0.7 x 0.7 = 294.",
+  "pack": {
+    "name": "movement",
+    "controller": "GC_Runner"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Chill"
+    },
+    {
+      "at": 1,
+      "apply": "GE_Chill"
+    }
+  ],
+  "duration": 3,
+  "expect": [
+    {
+      "check": "state",
+      "at": 2,
+      "current": {
+        "MoveSpeed": 240
+      }
+    }
+  ]
+}

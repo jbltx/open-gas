@@ -1,0 +1,6 @@
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_tag.json
+Tags:
+  - Tag: State.Buff.Haste
+    Description: Held while GE_Haste is active
+  - Tag: State.Debuff.Chilled
+    Description: Held while GE_Chill is active

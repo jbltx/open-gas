@@ -1,0 +1,27 @@
+{
+  "id": "petrify",
+  "title": "A state that forces a value whatever else is active",
+  "skill": "ugas-schema-author",
+  "pack": "petrify",
+  "spec": [
+    "5.3"
+  ],
+  "entities": [
+    {
+      "kind": "attribute_set",
+      "Name": "MovementAttributes"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Haste"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Petrify"
+    },
+    {
+      "kind": "gameplay_controller",
+      "Name": "GC_Runner"
+    }
+  ]
+}

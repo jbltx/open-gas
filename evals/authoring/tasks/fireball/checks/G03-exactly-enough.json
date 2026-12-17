@@ -1,0 +1,38 @@
+{
+  "id": "G03-exactly-enough",
+  "series": "G",
+  "title": "30 Mana pays for a Fireball",
+  "spec": [
+    "8.3"
+  ],
+  "comment": "30 - 30 = 0, which is not below the bound.",
+  "pack": {
+    "name": "fireball",
+    "controller": "GC_Mage",
+    "base_values": {
+      "Mana": 30
+    }
+  },
+  "timeline": [
+    {
+      "at": 1,
+      "apply": "GE_FireballCost"
+    }
+  ],
+  "duration": 2,
+  "expect": [
+    {
+      "check": "affordable",
+      "at": 0,
+      "cost": "GE_FireballCost",
+      "affordable": true
+    },
+    {
+      "check": "state",
+      "at": 1,
+      "current": {
+        "Mana": 0
+      }
+    }
+  ]
+}

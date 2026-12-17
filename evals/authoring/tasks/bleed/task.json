@@ -1,0 +1,24 @@
+{
+  "id": "bleed",
+  "title": "A stacking effect with a cap on the number of stacks",
+  "skill": "ugas-schema-author",
+  "pack": "bleed",
+  "spec": [
+    "9.1",
+    "9.6"
+  ],
+  "entities": [
+    {
+      "kind": "attribute_set",
+      "Name": "HeroAttributes"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Bleed"
+    },
+    {
+      "kind": "gameplay_controller",
+      "Name": "GC_Hero"
+    }
+  ]
+}

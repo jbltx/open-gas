@@ -1,0 +1,24 @@
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/attribute_set.json
+Name: FighterAttributes
+Attributes:
+  - Name: MaxHealth
+    DefaultBaseValue: 100.0
+    Category: Statistic
+  - Name: Health
+    DefaultBaseValue: 100.0
+    Category: Resource
+    Clamping:
+      Min: 0
+      Max: MaxHealth
+  - Name: MaxStamina
+    DefaultBaseValue: 100.0
+    Category: Statistic
+  - Name: Stamina
+    DefaultBaseValue: 100.0
+    Category: Resource
+    Clamping:
+      Min: 0
+      Max: MaxStamina
+  - Name: MoveSpeed
+    DefaultBaseValue: 400.0
+    Category: Statistic

@@ -1,0 +1,74 @@
+{
+  "id": "G01-unstoppable-blocks-stun",
+  "series": "G",
+  "title": "A stun fails during Unstoppable and lands after it",
+  "spec": [
+    "9.1",
+    "9.7"
+  ],
+  "comment": "Unstoppable runs from 0 to 5, so the stun at 1 is rejected and the one at 6 is applied until 8.",
+  "pack": {
+    "name": "stun",
+    "controller": "GC_Hero"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Unstoppable",
+      "id": "u"
+    },
+    {
+      "at": 1,
+      "apply": "GE_Stun",
+      "id": "s1"
+    },
+    {
+      "at": 6,
+      "apply": "GE_Stun",
+      "id": "s2"
+    }
+  ],
+  "duration": 9,
+  "expect": [
+    {
+      "check": "application",
+      "id": "u",
+      "outcome": "applied"
+    },
+    {
+      "check": "application",
+      "id": "s1",
+      "outcome": "rejected"
+    },
+    {
+      "check": "application",
+      "id": "s2",
+      "outcome": "applied"
+    },
+    {
+      "check": "state",
+      "at": 1.5,
+      "tags": {
+        "State.Debuff.Stunned": 0,
+        "Status.Immune.Stun": 1,
+        "State.Alive": 1
+      }
+    },
+    {
+      "check": "state",
+      "at": 7,
+      "tags": {
+        "State.Debuff.Stunned": 1,
+        "Status.Immune.Stun": 0
+      }
+    },
+    {
+      "check": "state",
+      "at": 8.5,
+      "tags": {
+        "State.Debuff.Stunned": 0,
+        "State.Alive": 1
+      }
+    }
+  ]
+}

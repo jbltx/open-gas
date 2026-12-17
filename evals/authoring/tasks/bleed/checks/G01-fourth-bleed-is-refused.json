@@ -1,0 +1,94 @@
+{
+  "id": "G01-fourth-bleed-is-refused",
+  "series": "G",
+  "title": "Three bleeds run together, a fourth is rejected",
+  "spec": [
+    "9.1",
+    "9.6"
+  ],
+  "comment": "By t = 2: a executed at 1 and 2, b at 1.25, c at 1.5, so 100 - 4 x 3 = 88. At 4.3 two bleeds have ended, so e is accepted. Four instances x four executions x 3 = 48.",
+  "pack": {
+    "name": "bleed",
+    "controller": "GC_Hero"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Bleed",
+      "id": "a"
+    },
+    {
+      "at": 0.25,
+      "apply": "GE_Bleed",
+      "id": "b"
+    },
+    {
+      "at": 0.5,
+      "apply": "GE_Bleed",
+      "id": "c"
+    },
+    {
+      "at": 0.75,
+      "apply": "GE_Bleed",
+      "id": "d"
+    },
+    {
+      "at": 4.3,
+      "apply": "GE_Bleed",
+      "id": "e"
+    }
+  ],
+  "duration": 9,
+  "expect": [
+    {
+      "check": "application",
+      "id": "a",
+      "outcome": "applied"
+    },
+    {
+      "check": "application",
+      "id": "b",
+      "outcome": "applied"
+    },
+    {
+      "check": "application",
+      "id": "c",
+      "outcome": "applied"
+    },
+    {
+      "check": "application",
+      "id": "d",
+      "outcome": "rejected"
+    },
+    {
+      "check": "application",
+      "id": "e",
+      "outcome": "applied"
+    },
+    {
+      "check": "state",
+      "at": 2,
+      "current": {
+        "Health": 88
+      },
+      "tags": {
+        "State.Debuff.Bleeding": 3
+      }
+    },
+    {
+      "check": "executions",
+      "effect": "GE_Bleed",
+      "count": 16
+    },
+    {
+      "check": "state",
+      "at": 9,
+      "current": {
+        "Health": 52
+      },
+      "tags": {
+        "State.Debuff.Bleeding": 0
+      }
+    }
+  ]
+}

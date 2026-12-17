@@ -1,0 +1,12 @@
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_effect.json
+Name: GE_Stun
+DurationPolicy: HasDuration
+Duration:
+  Type: ScalableFloat
+  Value: 2.0
+GrantedTags:
+  - State.Debuff.Stunned
+ApplicationRequiredTags:
+  - State.Alive
+ApplicationBlockedTags:
+  - Status.Immune.Stun

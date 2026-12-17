@@ -1,0 +1,62 @@
+{
+  "id": "G01-upgrades-change-the-base",
+  "series": "G",
+  "title": "Two Toughness and three Iron Skin change the Base Values",
+  "spec": [
+    "5.2",
+    "9.4"
+  ],
+  "comment": "100 x 1.2 x 1.2 = 144 and 10 + 3 x 5 = 25, both written to the Base Value. Health is untouched.",
+  "pack": {
+    "name": "upgrade",
+    "controller": "GC_Hero"
+  },
+  "timeline": [
+    {
+      "at": 1,
+      "apply": "GE_Toughness"
+    },
+    {
+      "at": 2,
+      "apply": "GE_Toughness"
+    },
+    {
+      "at": 3,
+      "apply": "GE_IronSkin"
+    },
+    {
+      "at": 3,
+      "apply": "GE_IronSkin"
+    },
+    {
+      "at": 4,
+      "apply": "GE_IronSkin"
+    }
+  ],
+  "duration": 5,
+  "expect": [
+    {
+      "check": "state",
+      "at": 1,
+      "current": {
+        "MaxHealth": 120
+      },
+      "base": {
+        "MaxHealth": 120
+      }
+    },
+    {
+      "check": "state",
+      "at": 5,
+      "current": {
+        "MaxHealth": 144,
+        "Armor": 25,
+        "Health": 100
+      },
+      "base": {
+        "MaxHealth": 144,
+        "Armor": 25
+      }
+    }
+  ]
+}

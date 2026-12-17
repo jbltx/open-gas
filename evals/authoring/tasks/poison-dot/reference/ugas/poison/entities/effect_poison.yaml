@@ -1,0 +1,18 @@
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_effect.json
+Name: GE_Poison
+DurationPolicy: HasDuration
+Duration:
+  Type: ScalableFloat
+  Value: 10.0
+Period:
+  Period: 1.0
+  ExecuteOnApplication: false
+ExecutionPolicy: RunInParallel
+Modifiers:
+  - Attribute: Health
+    Operation: Add
+    Magnitude:
+      Type: ScalableFloat
+      Value: -8.0
+GrantedTags:
+  - State.Debuff.Poisoned

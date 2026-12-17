@@ -1,0 +1,14 @@
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_controller.json
+Name: GC_Hero
+OwnerActor:
+  ActorID: Hero_01
+  ActorType: Hero
+AttributeSets:
+  - Name: HeroAttributes
+    Attributes:
+      - Name: MaxHealth
+        BaseValue: 100.0
+      - Name: Health
+        BaseValue: 80.0
+ActiveEffects:
+  - EffectClass: GE_HealthRegen
