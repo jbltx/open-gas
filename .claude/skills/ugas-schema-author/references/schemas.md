@@ -16,14 +16,18 @@ How to read it:
   `additionalProperties` gives the value type) and the scene's `Metadata`.
 - **Keys are PascalCase** (`DurationPolicy`, `GrantedTags`) and enum values are
   case-sensitive.
+- **Every document starts with `$schema`**, the URL of its schema. A document without
+  one is invalid.
 - **`%%UGAS_VERSION%%`** is the repository's version placeholder, copied through from
   the sources. Inside the UGAS repository it is what a `$schema` URL must contain; in
-  any other project replace it with the concrete version being targeted.
+  any other project replace it with the concrete version being targeted: `latest` in
+  `https://ugas.jbltx.com/versions.json`, exactly as spelled there, leading `v` included.
 - **`description` fields cite the spec** (`§9.6`, `§10.8`). The schema says what is
   valid; the cited section says what it means at runtime.
-- A schema constrains one document. Whether a name used in one document (an effect
-  in an ability's `Cost`, a tag, an attribute) exists in another is checked across
-  the whole entity set, not here.
+- **The entities form one set.** A schema constrains one document; a name used in
+  one document must also be declared in another: a tag in a tag registry (a
+  `gameplay_tag` document), an attribute in an attribute set, an effect, an ability,
+  an input action. That is checked across the whole set, not by a schema.
 
 ## Contents
 

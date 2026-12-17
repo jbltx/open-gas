@@ -127,7 +127,14 @@ def mapping(value) -> dict:
 
 
 def check(directory: Path) -> list[str]:
-    entities = load(directory)
+    return check_entities(load(directory), directory.name)
+
+
+def check_entities(entities: dict, scope: str) -> list[str]:
+    """Check a set that is already loaded: {schema type: [(source, document), ...]}.
+
+    `scope` names the set in the messages, as a directory name does for `check`.
+    """
     attributes = [(src, a) for src, a in entities.get("attribute", [])]
     for src, aset in entities.get("attribute_set", []):
         attributes += [(src, a) for a in items(aset.get("Attributes"))]
@@ -184,7 +191,7 @@ def check(directory: Path) -> list[str]:
 
     def expect(src: str, field: str, name, kind: str) -> None:
         if name not in known[kind]:
-            errors.append(f"{src}: {field} '{name}' names no {kind} in {directory.name}/")
+            errors.append(f"{src}: {field} '{name}' names no {kind} in {scope}/")
 
     def expect_all(src: str, field: str, values, kind: str) -> None:
         for name in items(values):
@@ -335,7 +342,7 @@ def check(directory: Path) -> list[str]:
             tags(src, "Bindings.Tags.RequiredTags", mapping(binding.get("Tags")).get("RequiredTags"))
 
     if tag_uses and not registered:
-        errors.append(f"{directory.name}/: examples use tags but no tag registry was found")
+        errors.append(f"{scope}/: tags are used but there is no tag registry (a gameplay_tag document) to declare them")
     elif registered:
         for src, field, tag in tag_uses:
             # A parent of a registered tag is implicitly registered (§7 hierarchy).

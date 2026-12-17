@@ -73,6 +73,14 @@ jobs:
         run: |
           python scripts/build_skill_schema_reference.py --check
 
+      - name: Check the skills ship the validators generated from their sources
+        # A skill is installed by itself, so it carries copies of the reference checker
+        # and the directory validator. They are run here as an agent runs them: with
+        # Python only, on the eval reference solutions and on broken copies of them.
+        run: |
+          python scripts/sync_skill_scripts.py --check
+          python scripts/test_skill_validators.py
+
       - name: Check version consistency
         run: |
           python scripts/check_version_consistency.py

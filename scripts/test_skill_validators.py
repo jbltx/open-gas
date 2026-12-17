@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""Regression tests for the validator each authoring skill ships.
+
+A skill is used in a project that has nothing of UGAS, so its validator must need
+only Python with PyYAML and jsonschema: no Node, no npm package, no repository
+script. This suite runs each skill's own copy the way an agent does, as a
+subprocess with an empty PATH, on the authoring eval reference solutions and on
+the same sets broken one way at a time.
+"""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_schema_bundle import build  # noqa: E402
+import sync_skill_scripts  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+SKILLS = ("gameplay-creator-assistant", "ugas-schema-author")
+PLACEHOLDER = "%%UGAS_VERSION%%"
+VERSION = "v0.0.0-test"
+REFERENCES = sorted((ROOT / "evals" / "authoring" / "tasks").glob("*/reference/ugas/*/entities"))
+
+
+def validator(skill: str) -> Path:
+    return ROOT / ".claude" / "skills" / skill / "scripts" / "validate_dir.py"
+
+
+class Workspace(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.bundle = self.tmp / "bundle.json"
+        self.bundle.write_text(json.dumps(build(ROOT / "schemas", VERSION)), encoding="utf-8")
+
+    def entities(self, task: str, version: str = VERSION) -> Path:
+        """A copy of one task's reference solution, as a consumer project holds it."""
+        source = next(p for p in REFERENCES if p.parents[3].name == task)
+        target = self.tmp / task / "entities"
+        shutil.copytree(source, target)
+        for path in target.iterdir():
+            path.write_text(path.read_text(encoding="utf-8").replace(PLACEHOLDER, version), encoding="utf-8")
+        return target
+
+    def edit(self, path: Path, old: str, new: str) -> None:
+        text = path.read_text(encoding="utf-8")
+        self.assertIn(old, text, path.name)
+        path.write_text(text.replace(old, new), encoding="utf-8")
+
+    def validate(self, skill: str, directory: Path, *args: str, script: Path | None = None):
+        """Run the skill's validator with nothing on PATH; return (exit status, report)."""
+        result = subprocess.run(
+            [sys.executable, str(script or validator(skill)), str(directory), "--json", *args],
+            capture_output=True, text=True, cwd=self.tmp, env={**os.environ, "PATH": ""}, check=False,
+        )
+        report = json.loads(result.stdout) if result.stdout.strip() else {"error": result.stderr}
+        return result.returncode, report
+
+    def messages(self, report: dict) -> str:
+        return "\n".join(f"{f['path']}: {f['message']}" for f in report["failures"])
+
+
+class ValidatorTests(Workspace):
+    def test_every_reference_solution_is_valid_and_its_references_are_checked(self):
+        self.assertGreaterEqual(len(REFERENCES), 13)
+        for skill in SKILLS:
+            for source in REFERENCES:
+                task = source.parents[3].name
+                with self.subTest(skill=skill, task=task):
+                    status, report = self.validate(skill, self.entities(task), "--bundle", str(self.bundle))
+                    self.assertEqual((status, report.get("failures")), (0, []), report)
+                    self.assertEqual(report["references"], "checked")
+                    self.assertEqual(report["version"], VERSION)
+                shutil.rmtree(self.tmp / task)
+
+    def test_a_name_that_is_not_declared_fails_without_node(self):
+        cases = [
+            ("burn", "tag_registry.yaml", None, None, "no tag registry"),
+            ("stun-immunity", "tag_registry.yaml", "Status.Immune.Stun", "Status.Immune.Root",
+             "tag 'Status.Immune.Stun' is not in the tag registry"),
+            ("fireball", "ability_fireball.yaml", "Cost: GE_FireballCost", "Cost: GE_Missing",
+             "Cost 'GE_Missing' names no effect"),
+            ("knight-loadout", "gameplay_controller.yaml", "EffectClass: GE_PlateArmor", "EffectClass: GE_Missing",
+             "ActiveEffects.EffectClass 'GE_Missing' names no effect"),
+            ("poison-dot", "effect_poison.yaml", "Attribute: Health", "Attribute: Vitality",
+             "Modifiers.Attribute 'Vitality' names no attribute"),
+        ]
+        for skill in SKILLS:
+            for task, name, old, new, expected in cases:
+                with self.subTest(skill=skill, task=task, file=name):
+                    directory = self.entities(task)
+                    if old is None:
+                        (directory / name).unlink()
+                    else:
+                        self.edit(directory / name, old, new)
+                    status, report = self.validate(skill, directory, "--bundle", str(self.bundle))
+                    self.assertEqual(status, 1, report)
+                    self.assertEqual(report["references"], "checked")
+                    self.assertIn(expected, self.messages(report))
+                shutil.rmtree(self.tmp / task)
+
+    def test_a_document_must_name_its_schema_with_a_concrete_version(self):
+        skill = SKILLS[1]
+        # No `$schema` anywhere: there is no version to fetch a bundle for, and the
+        # report says what to fix instead of only failing to run.
+        directory = self.entities("stun-immunity")
+        for path in directory.iterdir():
+            lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+            path.write_text("".join(line for line in lines if not line.startswith("$schema:")), encoding="utf-8")
+        status, report = self.validate(skill, directory)
+        self.assertEqual(status, 1, report)
+        self.assertIn("missing $schema", self.messages(report))
+        self.assertIn("schema validation did not run", self.messages(report))
+        self.assertEqual(report["bundle"], "none")
+        shutil.rmtree(self.tmp / "stun-immunity")
+
+        directory = self.entities("stun-immunity", PLACEHOLDER)
+        status, report = self.validate(skill, directory, "--bundle", str(self.bundle))
+        self.assertEqual(status, 1, report)
+        self.assertIn("placeholder", self.messages(report))
+        self.assertEqual(self.validate(skill, directory, "--bundle", str(self.bundle), "--allow-placeholder")[0], 0)
+        shutil.rmtree(self.tmp / "stun-immunity")
+
+        directory = self.entities("stun-immunity")
+        self.edit(directory / "effect_stun.yaml", VERSION, "v0.0.0-other")
+        status, report = self.validate(skill, directory, "--bundle", str(self.bundle))
+        self.assertEqual(status, 1, report)
+        self.assertIn("different versions", self.messages(report))
+        shutil.rmtree(self.tmp / "stun-immunity")
+
+        directory = self.entities("stun-immunity", "latest")
+        status, report = self.validate(skill, directory, "--bundle", str(self.bundle))
+        self.assertEqual(status, 1, report)
+        self.assertIn(f"documents target latest but the bundle is {VERSION}", self.messages(report))
+
+    def test_a_schema_error_is_still_reported(self):
+        directory = self.entities("poison-dot")
+        self.edit(directory / "effect_poison.yaml", "DurationPolicy: HasDuration", "DurationPolicy: Sometimes")
+        status, report = self.validate(SKILLS[1], directory, "--bundle", str(self.bundle))
+        self.assertEqual(status, 1, report)
+        self.assertIn("DurationPolicy", self.messages(report))
+
+    def test_the_reference_check_is_never_reported_as_passed_when_it_did_not_run(self):
+        alone = self.tmp / "alone" / "validate_dir.py"
+        alone.parent.mkdir()
+        shutil.copy(validator(SKILLS[0]), alone)
+        status, report = self.validate(SKILLS[0], self.entities("vigor"), "--bundle", str(self.bundle), script=alone)
+        self.assertEqual(status, 0, report)
+        self.assertTrue(report["references"].startswith("skipped:"), report["references"])
+
+    def test_the_bundle_is_fetched_as_a_named_client(self):
+        # The published site answers urllib's default User-Agent with HTTP 403.
+        spec = importlib.util.spec_from_file_location("validate_dir", validator(SKILLS[0]))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        seen = []
+
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, *args):
+                return json.dumps({"$id": f"https://ugas.jbltx.com/{VERSION}/schemas/bundle.json"}).encode()
+
+        def urlopen(request, timeout=None):
+            seen.append(request)
+            return Response()
+
+        original = module.urllib.request.urlopen
+        module.urllib.request.urlopen = urlopen
+        try:
+            bundle, source = module.find_bundle(self.tmp, None, VERSION)
+        finally:
+            module.urllib.request.urlopen = original
+        self.assertEqual(source, f"https://ugas.jbltx.com/{VERSION}/schemas/bundle.json")
+        self.assertEqual(seen[0].full_url, source)
+        agent = seen[0].get_header("User-agent")
+        self.assertTrue(agent and not agent.lower().startswith("python"), agent)
+
+
+class SyncTests(Workspace):
+    def copy_repo(self) -> Path:
+        root = self.tmp / "repo"
+        for source, copies in sync_skill_scripts.COPIES.items():
+            for path in (source, *copies):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(ROOT / path, root / path)
+        return root
+
+    def sync(self, *args: str) -> int:
+        import contextlib
+        import io
+
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return sync_skill_scripts.main(list(args))
+
+    def test_the_committed_copies_match_their_sources(self):
+        self.assertEqual(self.sync("--check"), 0)
+
+    def test_an_edited_copy_or_source_is_reported_and_rewritten(self):
+        root = self.copy_repo()
+        self.assertEqual(self.sync("--check", str(root)), 0)
+        for source, copies in sync_skill_scripts.COPIES.items():
+            for edited in (source, copies[0]):
+                with self.subTest(edited=edited.as_posix()):
+                    with (root / edited).open("a", encoding="utf-8") as handle:
+                        handle.write("# drift\n")
+                    self.assertEqual(self.sync("--check", str(root)), 1)
+                    self.assertEqual(self.sync(str(root)), 0)
+                    self.assertEqual(self.sync("--check", str(root)), 0)
+
+    def test_a_copy_says_where_it_comes_from(self):
+        for source, copies in sync_skill_scripts.COPIES.items():
+            for copy in copies:
+                text = (ROOT / copy).read_text(encoding="utf-8")
+                self.assertIn(f"GENERATED COPY of {source.as_posix()}", text)
+
+    def test_a_missing_source_cannot_run(self):
+        root = self.copy_repo()
+        (root / next(iter(sync_skill_scripts.COPIES))).unlink()
+        self.assertEqual(self.sync("--check", str(root)), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
