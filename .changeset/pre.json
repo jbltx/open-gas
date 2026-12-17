@@ -27,6 +27,8 @@
     "conformance-invalid-declares-reason",
     "controller-schema-name-and-roles",
     "core-behavioural-conformance",
+    "core-corpus-readme-removal-and-events",
+    "core-runner-float-tolerance",
     "creator-assistant-validates-in-consumer-projects",
     "docs-counts-and-identifiers",
     "durations-are-tick-time",
