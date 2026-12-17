@@ -171,7 +171,7 @@ Let stem:[t_0] be the time the instance became active, stem:[P] its period and s
 . *Schedule.* Execution stem:[n] (stem:[n = 1, 2, \dots]) is due at exactly stem:[t_0 + n \times P].
   The schedule is computed from the activation time, not by accumulating frame deltas, so the number
   of executions does not depend on the update step. `ExecuteOnApplication: true` adds one execution
-  at stem:[t_0].
+  at stem:[t_0], performed as part of the application itself.
 . *Tick at expiry.* An execution due at the instant the effect expires fires *before* the effect is
   removed. A `HasDuration` effect therefore executes stem:[\lfloor D / P \rfloor] times, plus one
   with `ExecuteOnApplication`. `GE_Poison` below executes 10 times, at t = 1 … 10, for 50 damage.
@@ -187,7 +187,9 @@ Let stem:[t_0] be the time the instance became active, stem:[P] its period and s
   `Multiply` modifiers of a periodic effect are not applied on executions and remain Current-Value
   modifiers while the effect is active (§5.2).
 . *Removal.* An explicit removal at the same instant as a due execution or expiry is processed after
-  applications and before executions: an effect removed at an instant does not execute at it.
+  applications and before executions: an effect removed at an instant performs none of the scheduled
+  executions due at it. The execution added by `ExecuteOnApplication` is not one of them: it is part
+  of the application (rule 1), so an effect applied and removed at the same instant has executed once.
 
 [source,yaml,subs="+attributes"]
 ----
