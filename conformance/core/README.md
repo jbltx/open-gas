@@ -105,9 +105,10 @@ scenario needs are found by their `$schema` and `Name`, never by file name.
   world is created from. Attributes are those of the attribute sets the controller
   registers, at the set's `DefaultBaseValue` unless the controller gives a `BaseValue`.
   The controller's `OwnedTags` become `owned_tags`, and its `ActiveEffects` are applied
-  at `t = 0` in declared order, after the owned tags and before the timeline. An entry
-  may give a `Level`, which changes nothing: a magnitude that depends on a level is a
-  curve, and a curve is refused (below). Any other field on an entry is refused.
+  at `t = 0` in declared order, after the owned tags and before the timeline. Only an
+  entry's `EffectClass` is read (§4.2). A `Level` changes nothing, since a magnitude that
+  depends on a level is a curve and a curve is refused (below); any other field is
+  snapshot state, which is ignored when a controller is created from a configuration.
 - `attributes` (optional): restrict the world to these attributes. Modifiers on other
   attributes are dropped; effects keep their tags and timing. The restriction must be
   closed: an in-scope attribute may not be bounded by an out-of-scope one.

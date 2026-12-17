@@ -125,20 +125,26 @@ class AuthoringEvalTests(unittest.TestCase):
         self.assertEqual(run(outputs=outputs, only=["vigor"], version="v1.0.0-draft.4")["passed"], 0)
         self.assertEqual(run()["version"], PLACEHOLDER)
 
-    def test_a_startup_effect_may_state_its_level(self):
-        """Seen in the first agent runs: `Level: 1` on a startup effect is valid and inert."""
+    def test_a_startup_effect_entry_is_read_for_its_effect_class_only(self):
+        """Seen in agent runs: `Level: 1`, and `DurationPolicy: Infinite`, on a startup effect.
+
+        §4.2: a configuration entry needs only EffectClass; snapshot fields are ignored when
+        a controller is created from a configuration. So these change nothing.
+        """
         outputs = self.outputs()
         path = self.entity_file(outputs, "knight-loadout", "gameplay_controller.yaml")
         entry = "  - EffectClass: GE_PlateArmor\n"
         original = path.read_text()
         self.assertEqual(original.count(entry), 1)
-        path.write_text(original.replace(entry, entry + "    Level: 1\n"))
-        self.assertTrue(run(outputs=outputs, only=["knight-loadout"])["tasks"][0]["passed"])
-        # A snapshot field is schema-valid there, but it is not a configuration: still refused.
-        path.write_text(original.replace(entry, entry + "    Handle: h1\n"))
+        for extra in ("    Level: 1\n", "    DurationPolicy: Infinite\n    Level: 1\n", "    Handle: h1\n"):
+            with self.subTest(extra=extra.strip()):
+                path.write_text(original.replace(entry, entry + extra))
+                result = run(outputs=outputs, only=["knight-loadout"])["tasks"][0]
+                self.assertTrue(result["passed"], result["stages"])
+        # An entry that names another effect is still a different answer.
+        path.write_text(original.replace(entry, "  - EffectClass: GE_Missing\n"))
         result = run(outputs=outputs, only=["knight-loadout"])["tasks"][0]
-        self.assertEqual(failed_stages(result), {"behaviour"})
-        self.assertIn("more than an EffectClass and a Level", result["stages"]["behaviour"][0])
+        self.assertEqual(failed_stages(result), {"references", "entities", "behaviour"})
 
     def test_every_wrong_answer_fails_where_it_should(self):
         outputs = self.outputs()
