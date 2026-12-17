@@ -14,6 +14,9 @@ python scripts/run_core_conformance.py        # run against the reference implem
 python scripts/test_core_conformance.py       # prove the runner fails when it should
 ```
 
+Both need Python with `PyYAML` and `jsonschema` installed, also when the runner only
+compares another runtime's observations (`--results`).
+
 ## Series
 
 The first letter of a scenario id is its series. Ids are stable: a scenario is never
@@ -94,6 +97,9 @@ Exactly one of `world` and `pack`.
   first at `t = 0`.
 
 **`pack`** — loaded from a genre pack's entity files, `genres/<name>/entities/*.yaml`.
+A file may hold several entities, as YAML documents separated by `---`: read every
+document of every file. The attribute sets, effects and controller configurations a
+scenario needs are found by their `$schema` and `Name`, never by file name.
 
 - `name`, `controller`: the pack and the `Name` of the controller configuration the
   world is created from. Attributes are those of the attribute sets the controller

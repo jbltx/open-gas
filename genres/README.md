@@ -55,6 +55,10 @@ entity document). A directory whose name starts with `_` is left out of the mani
 | Input Mapping | — | `entities/input_mapping_<set>_<platform>.yaml` |
 | Input Modifiers | the modifier name | `entities/input_modifiers.yaml` |
 
+A file may hold several entities as YAML documents separated by `---`, for example an effect
+and the Instant effect applied with it. A consumer reads every document of every file and
+identifies an entity by its `$schema` and, where it has one, its `Name`, not by its file name.
+
 Engine-side calculators are named `ExecCalc_<Name>` and `MMC_<Name>`. Tags are dot-separated
 PascalCase segments; cooldown tags live under the reserved `Cooldown.*` prefix.
 
