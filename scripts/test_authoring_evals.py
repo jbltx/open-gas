@@ -42,7 +42,7 @@ WRONG_ANSWERS = [
     ("potion-queue", "effect_healing_potion.yaml", "MaxInstances: 2", "MaxInstances: 3", {"behaviour"}),
     ("potion-queue", "effect_healing_potion.yaml", "MaxInstances: 2", "MaxInstances: 1", {"behaviour"}),
     ("stun-immunity", "effect_stun.yaml", "ApplicationBlockedTags:\n  - Status.Immune.Stun\n", "", {"entities", "behaviour"}),
-    ("stun-immunity", "gameplay_controller.yaml", "OwnedTags:\n  - State.Alive\n", "", {"entities", "behaviour"}),
+    ("stun-immunity", "gameplay_controller.yaml", "OwnedTags:\n  - State.Alive\n", "", {"behaviour"}),
     ("fireball", "effect_fireball_cost.yaml", "Value: -30.0", "Value: -20.0", {"behaviour"}),
     ("fireball", "effect_fireball_cost.yaml", "Attribute: Mana", "Attribute: Health", {"behaviour"}),
     ("fireball", "gameplay_controller.yaml", "GrantedAbilities:\n  - AbilityClass: GA_Fireball\n    Level: 1\n", "", {"entities"}),
@@ -145,6 +145,27 @@ class AuthoringEvalTests(unittest.TestCase):
         path.write_text(original.replace(entry, "  - EffectClass: GE_Missing\n"))
         result = run(outputs=outputs, only=["knight-loadout"])["tasks"][0]
         self.assertEqual(failed_stages(result), {"references", "entities", "behaviour"})
+
+    def test_a_tag_the_controller_always_has_may_come_from_a_startup_effect(self):
+        """Seen in an agent run: `State.Alive` granted by an Infinite startup effect.
+
+        The prompt asks for a controller that always has the tag, not for `OwnedTags`.
+        The behaviour checks read the tag at time 0, so either way of having it passes
+        and having it in neither fails.
+        """
+        outputs = self.outputs()
+        path = self.entity_file(outputs, "stun-immunity", "gameplay_controller.yaml")
+        owned = "OwnedTags:\n  - State.Alive\n"
+        original = path.read_text()
+        self.assertEqual(original.count(owned), 1)
+        path.write_text(original.replace(owned, "ActiveEffects:\n  - EffectClass: GE_Alive\n"))
+        result = run(outputs=outputs, only=["stun-immunity"])["tasks"][0]
+        self.assertEqual(failed_stages(result), {"references", "behaviour"})
+        schema = original.splitlines()[0].replace("gameplay_controller", "gameplay_effect")
+        path.with_name("effect_alive.yaml").write_text(
+            f"{schema}\nName: GE_Alive\nDurationPolicy: Infinite\nGrantedTags:\n  - State.Alive\n")
+        result = run(outputs=outputs, only=["stun-immunity"])["tasks"][0]
+        self.assertTrue(result["passed"], result["stages"])
 
     def test_every_wrong_answer_fails_where_it_should(self):
         outputs = self.outputs()

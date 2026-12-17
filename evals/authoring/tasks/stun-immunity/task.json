@@ -26,10 +26,7 @@
     },
     {
       "kind": "gameplay_controller",
-      "Name": "GC_Hero",
-      "contains": {
-        "OwnedTags": "State.Alive"
-      }
+      "Name": "GC_Hero"
     }
   ]
 }

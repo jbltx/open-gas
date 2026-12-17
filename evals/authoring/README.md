@@ -39,7 +39,7 @@ choosing `RunInMerge`, a `Channel` or an attribute-referenced `Max` is the task.
 | `bleed` | Stacks with a cap | `MaxInstances` |
 | `burn` | A refresh that never stacks | `RunInMerge` |
 | `potion-queue` | Applications that wait their turn | `RunInSequence` with `MaxInstances` |
-| `stun-immunity` | An effect that fails on a tag | `ApplicationRequiredTags`, `ApplicationBlockedTags`, `OwnedTags` |
+| `stun-immunity` | An effect that fails on a tag | `ApplicationRequiredTags`, `ApplicationBlockedTags`, a tag the controller always has |
 | `fireball` | An ability with a cost and a cooldown | Instant cost, durational cooldown, ability wiring |
 | `knight-loadout` | A controller that starts equipped | Owned tags and a startup effect, not baked base values |
 | `permanent-upgrade` | A change made for good | `Instant` effects writing the Base Value |

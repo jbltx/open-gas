@@ -69,10 +69,7 @@
     },
     {
       "kind": "gameplay_controller",
-      "Name": "GC_Fighter",
-      "contains": {
-        "OwnedTags": "State.Alive"
-      }
+      "Name": "GC_Fighter"
     }
   ]
 }
