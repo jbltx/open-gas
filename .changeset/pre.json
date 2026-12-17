@@ -12,6 +12,7 @@
     "artifact-check-scans-whole-tree",
     "axis-bindings-compose-components",
     "base-value-reclamp",
+    "behavior-corpus-portable-orders",
     "behavior-fixtures-pin-must-rules",
     "behavior-format-documented",
     "behavior-model-window-and-journal",
