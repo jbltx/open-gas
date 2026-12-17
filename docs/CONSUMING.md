@@ -94,7 +94,8 @@ From a source checkout, run `python scripts/run_behavior_conformance.py` (requir
 `jsonschema`). To test the packaged files, add
 `--corpus packages/spec/build/conformance/behavior`. A downstream engine can export
 `{fixture_id: [observation_after_each_step, ...]}` and pass `--results results.json` to
-check the same expectations without executing the Python reference models. These models
+check the same expectations without executing the Python reference models. The runner
+reports every failing scenario and how many passed. These models
 cover protocol transitions; engine-specific task capture, transport, and physics integration
 still require tests in the adapter.
 

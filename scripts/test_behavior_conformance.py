@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Regression tests for the behavioral runner and adversarial event orderings."""
 from copy import deepcopy
+import contextlib
+import io
 from itertools import permutations
 import json
 from pathlib import Path
@@ -10,7 +12,7 @@ from unittest.mock import patch
 
 from jsonschema import ValidationError
 from behavior_model import AsyncActivation, Prediction, RNG
-from run_behavior_conformance import MANIFEST, ROOT, json_equal, load, run, run_case
+from run_behavior_conformance import MANIFEST, ROOT, json_equal, load, main, run, run_case
 
 CORPUS = ROOT / "conformance/behavior"
 SCHEMA = "format.schema.json"
@@ -194,6 +196,140 @@ class BehaviorConformanceTests(unittest.TestCase):
         del broken["A1-success-duplicate"]
         with self.assertRaisesRegex(ValueError, "missing adapter result"):
             run(CORPUS, broken)
+
+    def test_collected_failures_do_not_stop_the_run(self):
+        observations = run(CORPUS)
+        broken = deepcopy(observations)
+        broken["A1-success-duplicate"][1]["mana"] = 100
+        broken["N9-future-watermark"] = None
+        del broken["R1-raw-known-answer"]
+        broken["Z9-not-in-the-corpus"] = []
+        failures = []
+        passed = run(CORPUS, broken, failures)
+        self.assertEqual([id for id, _ in failures],
+                         ["A1-success-duplicate", "N9-future-watermark", "R1-raw-known-answer",
+                          "Z9-not-in-the-corpus"])
+        for (_, message), text in zip(failures, (r"step 2 \(resolve\), mana", "observations must be a list",
+                                                 "missing adapter result", "not a corpus scenario")):
+            self.assertRegex(message, text)
+        # Everything else is still verified and returned, so a caller can count it.
+        self.assertEqual(set(passed), set(observations) - {id for id, _ in failures})
+        failures = []
+        self.assertEqual(run(CORPUS, observations, failures), observations)
+        self.assertEqual(failures, [])
+        # An unreadable corpus still stops the run, with or without a collector.
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, "empty behavior corpus"):
+                run(write_corpus(directory, {}), failures=[])
+        with self.assertRaisesRegex(ValueError, "results must be an object"):
+            run(CORPUS, [], [])
+
+    def test_command_line_reports_every_failing_scenario(self):
+        observations = run(CORPUS)
+        broken = deepcopy(observations)
+        broken["A1-success-duplicate"][1]["mana"] = 100
+        broken["R1-raw-known-answer"][5]["output"] = []
+        with tempfile.TemporaryDirectory() as directory:
+            for name, results, code in (("ok.json", observations, 0), ("broken.json", broken, 1)):
+                path = Path(directory) / name
+                path.write_text(json.dumps(results))
+                out, err = io.StringIO(), io.StringIO()
+                with patch("sys.argv", ["run_behavior_conformance.py", "--results", str(path)]), \
+                        contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    self.assertEqual(main(), code)
+                if code:
+                    lines = err.getvalue().splitlines()
+                    self.assertEqual(len(lines), 3)
+                    self.assertRegex(lines[0], r"^FAIL A1-success-duplicate\.json: step 2 \(resolve\), mana")
+                    self.assertRegex(lines[1], r"^FAIL R1-raw-known-answer\.json: step 6 \(next\), output")
+                    self.assertEqual(lines[2], f"Behavior conformance failed: {len(observations) - 2} of "
+                                               f"{len(observations)} scenarios passed, 2 failure(s)")
+                    self.assertEqual(out.getvalue(), "")
+                else:
+                    self.assertRegex(out.getvalue(), rf"^Behavior conformance OK \({len(observations)} scenarios, \d+ steps\)\n$")
+                    self.assertEqual(err.getvalue(), "")
+
+    def test_corpus_pins_the_orders_and_identity_rules_it_documents(self):
+        """Each rule below is undone in the model; exactly its own scenario must then fail."""
+        def failing(**patches):
+            failures = []
+            with contextlib.ExitStack() as stack:
+                for name, replacement in patches.items():
+                    cls, _, method = name.partition("__")
+                    stack.enter_context(patch.object({"A": AsyncActivation, "P": Prediction}[cls], method, replacement))
+                run(CORPUS, failures=failures)
+            return [id for id, _ in failures]
+
+        def advance_in_start_order(model, milliseconds, fire_timers=True):
+            model.now += milliseconds
+            for id, attempt in list(model.attempts.items()):
+                if fire_timers and attempt["phase"] == "pending" and model.now >= attempt["deadline"]:
+                    model.resolve(id, False)
+
+        change = AsyncActivation.change
+        def ungrant_in_reverse_order(model, **args):
+            if args.get("granted") is False:
+                model.attempts = dict(reversed(list(model.attempts.items())))
+            change(model, **args)
+
+        observe_async, observe_prediction = AsyncActivation.observe, Prediction.observe
+        def fold_case(model):
+            observation = observe_async(model)
+            for field in ("pending", "active", "cooldowns", "tags"):
+                observation[field] = sorted(observation[field], key=lambda text: (text.lower(), text))
+            return observation
+
+        def numeric_ids(model):
+            observation = observe_async(model)
+            key = lambda text: (0, int(text), "") if text.isdecimal() else (1, 0, text)
+            observation["pending"] = sorted(observation["pending"], key=key)
+            return observation
+
+        def overlays_as_text(model):
+            observation = observe_prediction(model)
+            observation["overlays"] = sorted(observation["overlays"])
+            return observation
+
+        start = AsyncActivation.start
+        def budget_of_live_attempts(model, id, **args):
+            ended = sum(attempt["phase"] == "ended" for attempt in model.attempts.values())
+            model.max_requests += ended
+            try:
+                start(model, id, **args)
+            finally:
+                model.max_requests -= ended
+
+        submit = Prediction.submit
+        def identity_as_written(model, base, nodes, **args):
+            # Compare the request as spelled: an explicit default no longer equals an omitted one.
+            if base in model.requests and base > model.watermark:
+                written = model.requests[base].setdefault("written", None)
+                if written is not None and written != (nodes, args):
+                    raise ValueError("request identity reused with different payload")
+                return
+            submit(model, base, nodes, **args)
+            if base in model.requests:
+                model.requests[base]["written"] = (deepcopy(nodes), dict(args))
+
+        update = Prediction.update
+        def validate_before_filtering(model, revision, state, outcomes, **args):
+            if args.get("resolved_through", 0) < model.watermark:
+                model._discard("resync")
+                raise ValueError("decreasing resolution watermark")
+            update(model, revision, state, outcomes, **args)
+
+        self.assertEqual(failing(), [])
+        self.assertEqual(failing(A__advance=advance_in_start_order), ["A3-timeouts-in-deadline-order"])
+        self.assertEqual(failing(A__change=ungrant_in_reverse_order), ["A4-ungrant-retires-in-start-order"])
+        self.assertEqual(failing(A__observe=fold_case), ["A6-ids-in-code-point-order"])
+        self.assertEqual(failing(A__observe=numeric_ids), ["A6-ids-in-code-point-order"])
+        self.assertEqual(failing(A__start=budget_of_live_attempts), ["A6-request-budget-counts-every-attempt"])
+        self.assertEqual(failing(P__observe=overlays_as_text), ["N6-overlays-in-numeric-order"])
+        self.assertEqual(failing(P__submit=identity_as_written), ["N1-retransmit-with-explicit-defaults"])
+        # Two older scenarios also send a stale update that would not validate.
+        self.assertEqual(failing(P__update=validate_before_filtering),
+                         ["N2-overlap-server-effect", "N5-late-duplicate-and-reconnect",
+                          "N9-stale-update-is-not-validated"])
 
     def test_bad_fixture_cannot_silently_pass(self):
         original = load(CORPUS / "A1-success-duplicate.json")
