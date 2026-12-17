@@ -54,6 +54,8 @@ The following state is _derived_. It is recomputed on restore and is never read 
 | Not captured. Restored grants are inactive, which is why the `ActivationOwnedTags` effect of an ability that was active at capture is not serialized. Cooldowns survive because a cooldown is an ordinary `HasDuration` effect and is serialized as one.
 |===
 
+A snapshot captures a _closed instant_: every application, removal, periodic execution and expiry due at or before the capture time has been processed, in the order of §9.3 rule 4. A runtime that holds the events of the current instant pending MUST process them before it captures, so capturing can execute effects. An effect due to expire at the capture time has therefore expired and is not in the snapshot, and an execution due at it has fired and is counted; this is why a record's `RemainingDuration` is greater than zero and its `PeriodElapsed` is less than its `Period` (§14.3).
+
 [source,typescript]
 ----
 struct GCSnapshot {
@@ -119,6 +121,8 @@ Each instance of a `HasDuration` or `Infinite` effect is serialized as an `Activ
 
 A record describes _one_ effect instance. `InstanceCount` is an optional compaction for identical instances (§14.3.4).
 
+Records appear in `ActiveEffects` in the order their instances were applied to the GC, and a restore re-applies them in that order (§14.4). §9.3 rule 4 orders the events of one instant by application order, so this is what makes the restored instances execute and expire in the order the originals would have. The records of one `RunInSequence` queue are the exception: their order is given by `QueueIndex` (§14.3.4).
+
 [source,typescript]
 ----
 struct ActiveEffectRecord {
@@ -179,6 +183,8 @@ struct ActiveEffectRecord {
 | Tick time remaining at the moment of capture, greater than zero. On restore, the effect timer resumes from this value.
 |===
 
+This rule constrains the serialized form, not a runtime's memory. A runtime MAY hold absolute due times internally; what it serializes is the fields of §14.3, and it MUST be able to restore from those fields alone, onto a clock other than the one the snapshot was captured on.
+
 Rationale: absolute timestamps couple serialized state to the clock source. A remaining duration is portable across sessions, servers, and time zones. The `CaptureTimestamp` on the snapshot provides the reference point if an implementation needs to compute how much time has elapsed since capture (e.g., to expire effects during an offline period — see §14.5); converting that gap into tick-time units is the title's responsibility.
 
 ===== 14.3.2 Infinite Effect Intent
@@ -206,9 +212,11 @@ struct PeriodicExecutionState {
 
 On restoration:
 
-1. The period timer resumes from `PeriodElapsed`, counting toward the next execution at the configured `Period` interval. The next execution is therefore due `Period − PeriodElapsed` after the restore, exactly as it was at capture.
+1. The period timer resumes from `PeriodElapsed`, counting toward the next execution at the configured `Period` interval. The next execution is therefore due `Period − PeriodElapsed` after the restore, exactly as it was at capture, and each later execution a whole number of `Period` after that one. Due times are computed from the restore time, not accumulated (§9.3 rule 1).
 2. The effect MUST NOT re-execute for the current period on load, and `ExecuteOnApplication` MUST NOT fire again. A periodic tick fires only when the resumed timer reaches the next period boundary; a tick due exactly at expiry fires before the effect is removed (§9.3).
 3. `ExecutionCount` is preserved for effects whose logic depends on how many times they have executed (e.g., escalating damage over time).
+
+"Exactly" is to the restoring runtime's time resolution (§9.3 rule 7), with one case the record itself MUST settle. When, at capture, the effect's expiry is the same instant as one of its own executions, the serialized numbers MUST agree on it: `RemainingDuration` equals `(Period − PeriodElapsed) + n × Period` for that execution (stem:[n \ge 0]), to the precision of the serialized numbers. A time resolution may scale with the magnitude of the clock, so a snapshot captured on an old clock can be restored onto a younger one whose resolution is finer. Two fields that agreed only within the capturing runtime's resolution would then restore as two instants, and a final execution that fell after the expiry would be lost.
 
 ===== 14.3.4 Execution Policy State
 
