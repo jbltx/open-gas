@@ -1,5 +1,12 @@
 # ugas
 
+## 1.0.0-draft.13
+
+### Patch Changes
+
+- 2405df6: [Fixed] `conformance/core/README.md` no longer says the specification is silent on explicit removals: the order within one instant cites §9.3 rule 6 (after applications, before executions). It also states what an implementer had to infer: an Instant application emits `applied` only and `executed` is a periodic execution, an execution due at its effect's expiry counts towards `executions`, a `before:` check at `t = 0` sees the owned tags and startup effects, and scenario times are passed to the runtime's update unscaled.
+- ee915c8: [Added] `scripts/run_core_conformance.py --results` takes `--rel-tol` and `--abs-tol`, so a runtime that computes in single precision can be checked by the runner at its own documented tolerance instead of failing `1e-9` on values like `0.44`. The tolerances cover attribute values and event times only, cannot go below the corpus's `1e-9`, are refused without `--results` (the reference implementation is always held to `1e-9`), and are stated in the summary line of any run that uses them.
+
 ## 1.0.0-draft.12
 
 ### Patch Changes
