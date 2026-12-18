@@ -214,11 +214,11 @@ struct Region {
 
   /** The volume, as a §17.2 shape anchored in the world. */
   Shape: "Sphere" | "Box" | "Capsule";
-  Origin: Vector3;             // sphere / box centre, or capsule reference point
+  Origin: Vector3;             // sphere / box centre, or the point a capsule's end points are measured from
   Radius?: float;              // Sphere and Capsule
   HalfExtents?: Vector3;       // Box
-  Orientation?: Quaternion;    // Box
-  P0?: Vector3; P1?: Vector3;  // Capsule endpoints
+  Orientation?: Quaternion;    // Box; identity if absent
+  P0?: Vector3; P1?: Vector3;  // Capsule end points, as offsets from Origin
 
   /** Which GCs the region acts on (§17.2 SpatialFilter); empty = all spatial GCs. */
   Filter?: SpatialFilter;
@@ -235,6 +235,18 @@ struct Region {
 ----
 
 A region MUST declare at least one of `AppliedEffects` and `GrantedTags`.
+
+===== Shape placement (normative)
+
+`Origin` is a world position, and it is the only field that places a region: moving a region means
+changing `Origin` and nothing else. Every other shape field is relative to it.
+
+* `Sphere` — occupancy is `OverlapSphere(Origin, Radius)`.
+* `Box` — occupancy is `OverlapBox(Origin, HalfExtents, Orientation)`. An absent `Orientation` is
+  the identity.
+* `Capsule` — `P0` and `P1` are offsets from `Origin`, not world positions. Occupancy is
+  `OverlapCapsule(Origin + P0, Origin + P1, Radius)`: the anchors within `Radius` of the segment
+  between those two points. `Origin` need not lie on the segment.
 
 ===== Membership semantics (normative)
 
