@@ -27,6 +27,7 @@ Regions:
     P1: [10, 0, 0]
     Radius: 1.5
     Filter:
-      Affiliation: Hostile
+      RequireTags:
+        - Unit.Infantry
     GrantedTags:
       - Zone.Corridor

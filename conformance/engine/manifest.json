@@ -14,6 +14,8 @@
     "E12-merge-captures-a-snapshot-again",
     "E13-duration-evaluated-at-zero-fails-the-application",
     "E14-queued-instance-takes-its-duration-when-it-is-queued",
+    "E15-application-that-closes-a-cycle-fails",
+    "E16-merge-that-closes-a-cycle-fails",
     "E17-placements-are-the-controllers",
     "E18-overrides-precede-the-configuration-effects",
     "E19-an-override-is-a-base-value",

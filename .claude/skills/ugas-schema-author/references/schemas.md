@@ -2489,7 +2489,7 @@ properties:
             type: string
         AttributeOverrides:
           type: object
-          description: Base value overrides applied after the controller defaults; each key names an attribute the controller registers (§18.2)
+          description: Base Values that replace the configuration's, before any effect is applied (§18.2 rule 3); each key names an attribute the controller registers
           additionalProperties:
             type: number
         Enabled:
@@ -2537,6 +2537,7 @@ properties:
           description: Box half extents as x, y, z
           items:
             type: number
+            minimum: 0
           minItems: 3
           maxItems: 3
         Orientation:
@@ -2562,7 +2563,7 @@ properties:
           maxItems: 3
         Filter:
           type: object
-          description: Which GCs the region acts on (§17.2 SpatialFilter); omitted = all spatial GCs
+          description: Which GCs the region acts on (§17.4). Only RequireTags and ExcludeTags, since a region is not a GC and has no Affiliation or result cap; omitted = all spatial GCs
           additionalProperties: false
           properties:
             RequireTags:
@@ -2577,20 +2578,6 @@ properties:
               items:
                 type: string
                 pattern: "^[A-Z][a-zA-Z0-9]*(\\.[A-Z][a-zA-Z0-9]*)*$"
-            Affiliation:
-              type: string
-              enum:
-                - Any
-                - Allied
-                - Hostile
-                - Neutral
-                - SelfOnly
-                - ExcludeSelf
-              description: Affiliation of candidates (§17.2)
-            MaxResults:
-              type: integer
-              minimum: 0
-              description: Cap on occupants (0 = unbounded)
         AppliedEffects:
           type: array
           description: Names of effects applied to a GC on entry and removed on exit (§17.4)

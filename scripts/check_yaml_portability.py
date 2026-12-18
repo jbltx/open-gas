@@ -57,11 +57,19 @@ def read_12(text: str):
 
 
 def read_11(text: str):
-    """The value PyYAML (YAML 1.1) gives a plain scalar, or a marker when it fails."""
+    """The value PyYAML (YAML 1.1) gives a plain scalar, or a marker when it fails.
+
+    PyYAML resolves some scalars as a number or a timestamp and then fails to
+    convert them (`0b_`, `0x_`, `2001-13-45`, a sexagesimal float too large for a
+    float): it raises ValueError or OverflowError, not a YAMLError. Those are not
+    portable either, so they are reported, not raised.
+    """
     try:
         return yaml.safe_load(f"- {text}\n")[0]
     except yaml.YAMLError as exc:
         return _Unreadable(str(exc).splitlines()[0])
+    except (ValueError, OverflowError) as exc:
+        return _Unreadable(f"{type(exc).__name__}: {exc}")
 
 
 class _Unreadable:

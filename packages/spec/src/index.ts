@@ -1,4 +1,4 @@
-export { VERSION, ENTITY_TYPES, SCHEMA_IDS, schemaId } from './generated/meta.js';
+export { VERSION, ENTITY_TYPES, SCHEMA_IDS, SKILLS, schemaId } from './generated/meta.js';
 export type { EntityType } from './generated/meta.js';
 export { schemas, bundle, manifest } from './generated/data.js';
 export { checkReferences, formatIssue, schemaType } from './references.js';

@@ -44,6 +44,8 @@ scenario is wrong, and the specification decides which.
 | `E12` | A `RunInMerge` re-application captures a `Snapshot` magnitude again, also from another source | §9.4.2, §9.6 |
 | `E13` | An `AttributeBased` `Duration` that evaluates to 0 fails the application | §9.1, §9.4.2 |
 | `E14` | A queued `RunInSequence` instance evaluates its `Duration` when it is queued | §9.4.2, §9.6 |
+| `E15` | An application whose live magnitude would close a dependency cycle fails and changes nothing | §9.1, §9.4.2 |
+| `E16` | A `RunInMerge` merge that would close a cycle through another controller fails; the instance keeps its source and end time | §9.1, §9.4.2, §9.6 |
 | `E17` | Placements are the controllers; `Position` is the anchor, `Team` the team, and a placement without a `Position` is never a target | §17.1, §17.2, §18.2 |
 | `E18` | `AttributeOverrides` replace Base Values before the configuration's startup effects | §4.3, §18.2 |
 | `E19` | An override is a Base Value, not a write: the first write re-clamps it | §5.2, §5.4, §18.2 |
@@ -71,11 +73,11 @@ steps as well as small ones. Run them, like the core corpus, at several step siz
 `E17` to `E36` use a scene. They follow the harness rules under "Scenes, regions and
 movement" in the core README: membership is evaluated at load and at each `evaluate`
 entry only, and an evaluation comes before the waits, executions and expiries of its
-instant. Some of them rest on readings of §17.4 and §18.2 that a companion change to the
-specification states: `E22` that a scene with an authoring error is not loaded at all,
-`E26` that a region's exits are decided at its turn and not computed again, `E33` that
-an evaluation precedes the expiries of its instant, and `E35` that a box's
-`Orientation` is applied as `q v q*`.
+instant. The specification states the rules some of them pin: `E22` that a scene with an
+authoring error is not loaded at all (§18.2 rule 11), `E26` that a region's exits are
+decided at its turn and not computed again (§17.4 rule 6), `E33` that an evaluation
+precedes the expiries of its instant (§17.4 rule 5), and `E35` that a box's
+`Orientation` is applied as `q v q*` (§17.4, "Shape placement").
 
 `manifest.json` lists every scenario id, and the directory holds exactly those files
 plus this README and the manifest.
