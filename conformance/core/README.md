@@ -357,6 +357,11 @@ rule 8):
 4. periodic executions, in the order their instances became active;
 5. expiries, in the same order.
 
+With several controllers this is one order for all of them, not one per controller
+(§9.3 rule 4): every execution due at an instant, on any controller, comes before every
+expiry due at it. `E07` pins it with a buff that expires on one controller at the
+instant an execution on another reads it.
+
 Steps 1 and 2 are the calls made from outside an ability, and they come before a wait
 due at the same instant: in `E05` an application made at the instant a wait is due
 still sees the tag that the wait's next task removes. Step 3 comes before steps 4 and

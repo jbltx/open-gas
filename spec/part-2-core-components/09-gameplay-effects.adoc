@@ -211,6 +211,13 @@ Let stem:[t_0] be the time the instance became active, stem:[P] its period and s
   buff. An ability task whose wait is due at that instant completes after such applications and
   before the executions and expiries (§10.7). A runtime MUST produce the same result for one update
   of 1.0 as for ten updates of 0.1.
++
+GCs that can affect one another share one tick-time clock, and this rule orders the events of all of
+them together, not GC by GC. At one due time every periodic execution, on whichever GC, precedes
+every expiry, on whichever GC; within each group the instances are processed in the order they
+became active, across all the GCs. The order in which the GCs were created plays no part. So a
+buff that expires on one GC at the instant a periodic execution on another GC reads it (a live
+magnitude, §9.4.2) still counts for that execution, as it does when both are on one GC.
 . *Operations.* An execution applies `Add`, `AddPost` and `Override` modifiers to the Base Value;
   `Multiply` modifiers of a periodic effect are not applied on executions and remain Current-Value
   modifiers while the effect is active (§5.2).
