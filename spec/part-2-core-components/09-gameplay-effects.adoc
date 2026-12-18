@@ -433,9 +433,10 @@ effect has no instigator (a region-applied effect, §17.4), `Source` reads from 
 
 When the value is read depends on how the magnitude is used:
 
-* On an `Instant` effect, and on each periodic execution, the magnitude is evaluated at that
-  execution.
-* On a durational, non-periodic modifier the magnitude is *live* by default: it is re-evaluated
+* On an `Instant` effect, and on the `Add`, `AddPost` and `Override` modifiers that each periodic
+  execution writes (§9.3), the magnitude is evaluated at that execution.
+* On a modifier held as a Current-Value modifier — that of a durational, non-periodic effect, or a
+  `Multiply` modifier of a periodic effect (§9.2) — the magnitude is *live* by default: it is re-evaluated
   whenever the backing Attribute's Current Value changes, and the modified Attribute recalculates.
   This is how a derived Attribute follows its source (§6.4). If the source GC is destroyed, the last
   value is kept.
