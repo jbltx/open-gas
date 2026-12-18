@@ -146,6 +146,17 @@ class ValidatorTests(Workspace):
         self.assertEqual(status, 1, report)
         self.assertIn("DurationPolicy", self.messages(report))
 
+    def test_an_effect_may_carry_display_metadata_and_nothing_else_under_it(self):
+        directory = self.entities("poison-dot")
+        effect = directory / "effect_poison.yaml"
+        effect.write_text(effect.read_text() + "Metadata:\n  DisplayName: Poisoned\n  Description: Loses Health every second\n")
+        status, report = self.validate(SKILLS[1], directory, "--bundle", str(self.bundle))
+        self.assertEqual(status, 0, report)
+        effect.write_text(effect.read_text() + "  Rarity: Common\n")
+        status, report = self.validate(SKILLS[1], directory, "--bundle", str(self.bundle))
+        self.assertEqual(status, 1, report)
+        self.assertIn("Rarity", self.messages(report))
+
     def test_the_reference_check_is_never_reported_as_passed_when_it_did_not_run(self):
         alone = self.tmp / "alone" / "validate_dir.py"
         alone.parent.mkdir()

@@ -60,6 +60,15 @@ struct GameplayEffect {
 
   /** Gameplay cue tags */
   GameplayCues: Tag[];
+
+  /** Display data for tools and UI. Never changes how the effect applies (see below). */
+  Metadata?: EffectMetadata;
+}
+
+struct EffectMetadata {
+  DisplayName?: string;
+  Description?: string;
+  Icon?: string;
 }
 ----
 
@@ -93,6 +102,12 @@ tags, and they are only ever read from `EffectTags`:
 
 Titles MAY define further effect-level tags for their own classification (a damage type, a dispel
 category).
+
+===== Metadata
+
+`Metadata` is display data: the name, description and icon a status bar, a tooltip or an editor
+shows for the effect. It is optional, and a runtime MUST NOT let it change application, timing,
+modifiers, tags or events: two effects that differ only in `Metadata` behave the same.
 
 ==== 9.2 Duration Policies
 

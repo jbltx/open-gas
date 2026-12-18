@@ -61,6 +61,9 @@ GrantedTags:
   - State.Damaged
 GameplayCues:
   - GameplayCue.Character.Damage
+Metadata:
+  DisplayName: Damage
+  Description: Deals 25 damage
 ```
 
 ### Gameplay Ability Definition
