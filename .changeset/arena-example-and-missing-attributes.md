@@ -14,3 +14,5 @@ The example controllers registered no `Health`, `MaxHealth` or `Mana`: those wer
 - **A queued instance is evaluated when it is queued (§9.4.2).** A `Snapshot` magnitude and `Duration` are fixed when the application is made; only the clocks wait for the instance to start.
 
 **Breaking for authored data:** a set of entities with an attribute document outside any attribute set, or with an override on an unregistered Attribute, no longer passes the reference check. The Python checker and `checkReferences` in `@ugas/spec` report the same issues.
+
+Also: a `Duration` that evaluates to a value that is not finite and greater than zero fails the application (§9.1), and `Snapshot` changes nothing on a `Duration` or an `Area.Radius` (§9.4.2).

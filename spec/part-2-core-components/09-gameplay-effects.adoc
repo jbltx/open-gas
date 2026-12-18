@@ -81,7 +81,9 @@ application:
 
 . the target does not have all tags in `ApplicationRequiredTags`;
 . the target has any tag in `ApplicationBlockedTags`;
-. a magnitude cannot be evaluated (§9.4.2: a missing `SetByCaller` key, an unknown Attribute);
+. a magnitude cannot be evaluated (§9.4.2: a missing `SetByCaller` key, an unknown Attribute), or
+  the `Duration` of a `HasDuration` effect evaluates to a value that is not finite and greater
+  than zero;
 . the effect is already at its `MaxInstances` on that target (§9.6).
 
 Tag tests use `MatchesTag` (§7.3). Both tag lists are *application-time* tests only. They are not
@@ -400,6 +402,9 @@ A live magnitude creates a dependency from the modified Attribute to the backing
 dependencies, together with attribute-referenced bounds (§5.4), MUST NOT form a cycle.
 
 An effect's `Duration` and `Area.Radius` are evaluated once, at application, whatever their type.
+`Snapshot` therefore changes nothing on them. A `Duration` has to come out finite and greater than
+zero: the schema requires it of a static `Value`, and an evaluated one that is not — a backing
+Attribute at `0`, say — fails the application (§9.1) and never yields an instance that ends at once.
 
 Two rules fix the moment of evaluation where it could otherwise be read two ways:
 
