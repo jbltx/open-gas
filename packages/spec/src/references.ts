@@ -244,6 +244,19 @@ export function checkReferences(
     }
   }
 
+  // §11.6: a Custom response curve is read by the In of its points, so no two share one.
+  for (const [src, mod] of of('input_modifier')) {
+    const xs = items(get(mapping(get(mod, 'Params')), 'CurvePoints'))
+      .map((point) => get(point, 'In'))
+      .filter((x): x is number => typeof x === 'number');
+    if (new Set(xs).size < xs.length) {
+      issues.push({
+        path: src,
+        message: `input modifier '${pyStr(get(mod, 'Name'))}' has CurvePoints with a repeated In (§11.6)`,
+      });
+    }
+  }
+
   for (const [src, effect] of of('gameplay_effect')) {
     magnitude(src, 'Duration', get(effect, 'Duration'));
     for (const mod of items(get(effect, 'Modifiers'))) {
@@ -385,6 +398,8 @@ export function checkReferences(
   for (const [, aset] of of('input_action_set')) {
     setActions.set(get(aset, 'Name'), new Set(items(get(aset, 'Actions'))));
   }
+  const actionTypes = new Map<unknown, unknown>();
+  for (const [, action] of of('input_action')) actionTypes.set(get(action, 'Name'), get(action, 'ValueType'));
   for (const [src, imap] of of('input_mapping')) {
     const setName = get(imap, 'ActionSet');
     expect(src, 'ActionSet', setName, 'input action set');
@@ -401,6 +416,18 @@ export function checkReferences(
       }
       expectAll(src, 'Bindings.Modifiers', get(binding, 'Modifiers'), 'input modifier');
       tags(src, 'Bindings.Tags.RequiredTags', get(mapping(get(binding, 'Tags')), 'RequiredTags'));
+      // §11.5: Forward and Backward compose Z, which an Axis2D action does not have.
+      if (actionTypes.get(action) === 'Axis2D') {
+        const composite = mapping(get(binding, 'CompositeInputs'));
+        for (const slot of ['Forward', 'Backward']) {
+          if (slot in composite) {
+            issues.push({
+              path: src,
+              message: `Bindings.CompositeInputs.${slot} is set for Axis2D action '${pyStr(action)}' (§11.5)`,
+            });
+          }
+        }
+      }
     }
   }
 

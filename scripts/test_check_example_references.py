@@ -564,6 +564,69 @@ def main() -> int:
             """),
         ),
         expect(
+            "Forward and Backward on an Axis2D composite are reported (§11.5)",
+            run(actions=f"""
+                $schema: {BASE}input_action.json
+                Name: Move
+                ValueType: Axis2D
+                ---
+                $schema: {BASE}input_action_set.json
+                Name: OnFoot
+                Actions: [Move]
+            """, keys=f"""
+                $schema: {BASE}input_mapping.json
+                ActionSet: OnFoot
+                Bindings:
+                  - Action: Move
+                    CompositeInputs:
+                        Up: {{Device: Keyboard, Input: Keyboard.W}}
+                        Forward: {{Device: Keyboard, Input: Keyboard.E}}
+                        Backward: {{Device: Keyboard, Input: Keyboard.Q}}
+            """),
+            "keys.yaml: Bindings.CompositeInputs.Forward is set for Axis2D action 'Move' (§11.5)",
+            "keys.yaml: Bindings.CompositeInputs.Backward is set for Axis2D action 'Move' (§11.5)",
+        ),
+        expect(
+            "Forward and Backward on an Axis3D composite are fine",
+            run(actions=f"""
+                $schema: {BASE}input_action.json
+                Name: Move
+                ValueType: Axis3D
+                ---
+                $schema: {BASE}input_action_set.json
+                Name: OnFoot
+                Actions: [Move]
+            """, keys=f"""
+                $schema: {BASE}input_mapping.json
+                ActionSet: OnFoot
+                Bindings:
+                  - Action: Move
+                    CompositeInputs:
+                        Up: {{Device: Keyboard, Input: Keyboard.W}}
+                        Forward: {{Device: Keyboard, Input: Keyboard.E}}
+                        Backward: {{Device: Keyboard, Input: Keyboard.Q}}
+            """),
+        ),
+        expect(
+            "an input modifier's CurvePoints share no In (§11.6)",
+            run(mods=f"""
+                $schema: {BASE}input_modifier.json
+                Name: Twice
+                Type: ResponseCurve
+                Params:
+                  CurveType: Custom
+                  CurvePoints: [{{In: 0.5, Out: 0.2}}, {{In: 0, Out: 0}}, {{In: 0.5, Out: 0.8}}]
+                ---
+                $schema: {BASE}input_modifier.json
+                Name: Unordered
+                Type: ResponseCurve
+                Params:
+                  CurveType: Custom
+                  CurvePoints: [{{In: 1, Out: 1}}, {{In: 0, Out: 0}}]
+            """),
+            "mods.yaml: input modifier 'Twice' has CurvePoints with a repeated In (§11.6)",
+        ),
+        expect(
             "an attribute written as a document of its own is not an entity (§6.2)",
             run(attr=f"""
                 $schema: {BASE}attribute.json
