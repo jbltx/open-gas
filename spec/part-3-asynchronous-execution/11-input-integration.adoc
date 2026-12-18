@@ -63,11 +63,18 @@ Each Action declares a value type and a trigger behavior:
 | Fire every frame while input is nonzero.
 
 | OnTap
-| Fire once on press-then-release within `TapThreshold` seconds.
+| Fire once at a release that comes at most `TapThreshold` seconds after its press.
 
 | OnDoubleTap
-| Fire on two taps within `DoubleTapWindow` seconds.
+| Fire once at the release that completes a second tap, pressed at most `DoubleTapWindow` seconds after the first tap's release.
 |===
+
+===== Taps
+
+Press and release are the Action turning on and off (§11.10 rule _When an Action is on_). Their times are the tick times of the input calls that make them (§11.10 rule _An input change is an outside call_). A _tap_ is a press and the next release with `release time - press time <= TapThreshold`.
+
+. *`OnTap`.* The Action triggers at the release call that completes a tap. It is decided at that call; nothing is scheduled. A press held longer than `TapThreshold` triggers nothing.
+. *`OnDoubleTap`.* The Action triggers at the release call that completes a second tap whose press time minus the first tap's release time is at most `DoubleTapWindow`. After it triggers, the count starts again: a third tap is the first tap of a new pair and does not pair with the second. A press that comes after the window is the press of a new first tap. A press held longer than `TapThreshold` is no tap and clears the pending first tap.
 
 [source,yaml]
 ----
@@ -242,7 +249,7 @@ A binding with a `HoldThreshold` turns on when its value has been nonzero, after
 
 _Axis binding_: When the bound Action's value type is `Axis2D` or `Axis3D`, the `Inputs` array is not a chord. Its entries supply the components of the Action's value in declaration order — the first entry is X, the second Y, the third Z — and each component is read independently every frame, so an entry at rest contributes zero and does not prevent the binding from producing a value. The array MUST contain either one entry per component (two for `Axis2D`, three for `Axis3D`), each naming a single-axis input such as `Mouse.Axis.X` or `Gamepad.LeftStick.Y`, or exactly one entry naming an input that already reports a vector of that size, such as `Gamepad.RightStick`. This is what makes the `Look` binding above a 2D look vector and not a chord. The composed vector is the raw value that enters the binding's `Modifiers` pipeline (§11.6). An `Axis1D` Action takes its value from a single entry.
 
-_Composite binding_: The `CompositeInputs` object composes multiple digital inputs into an axis value. The directional slots (`Up`, `Down`, `Left`, `Right`, `Forward`, `Backward`) map to a normalized vector suitable for Axis2D or Axis3D actions. This is how WASD keys produce a 2D movement vector on keyboard.
+_Composite binding_: The `CompositeInputs` object composes multiple digital inputs into an axis value. This is how WASD keys produce a 2D movement vector on keyboard. Each slot is `1` while its input is held and `0` otherwise; an unset slot is `0`. The value is X `= Right - Left`, Y `= Up - Down`, Z `= Forward - Backward`, scaled to length 1 when its length is above 1. An `Axis2D` Action uses X and Y, an `Axis3D` Action all three. `Forward` and `Backward` are for `Axis3D` only: on an `Axis2D` Action they are an authoring error. Opposite inputs held together cancel: W and S give the zero vector, so the binding is off (§11.10 rule _When an Action is on_).
 
 ===== Platform Filtering
 
@@ -269,10 +276,10 @@ An Input Modifier is a reusable processing step applied to raw input values as t
 | Description
 
 | DeadZone
-| Clamps values below `InnerThreshold` to zero and above `OuterThreshold` to 1.0. Shape is `Axial` (per-axis) or `Radial` (magnitude of 2D vector).
+| Rescales values between `InnerThreshold` and `OuterThreshold` to the range 0 to 1, with `0` at or below `InnerThreshold` and full value at or above `OuterThreshold`; the output is continuous. Shape is `Axial` (per component) or `Radial` (length of the whole vector). See _Vector Values_.
 
 | Sensitivity
-| Linear multiplier applied to the value. Per-axis multipliers available for 2D actions.
+| Linear multiplier applied to the value. Per-component multipliers `MultiplierX`, `MultiplierY`, `MultiplierZ`.
 
 | ResponseCurve
 | Non-linear response curve. Types: `Linear`, `Exponential` (with `Exponent`), `SCurve`, `Custom` (with explicit `CurvePoints`).
@@ -284,7 +291,7 @@ An Input Modifier is a reusable processing step applied to raw input values as t
 | Scales axes by arbitrary factors (`ScaleX`, `ScaleY`, `ScaleZ`).
 
 | AxisSwizzle
-| Reorders axes (e.g. `SwizzleOrder: "YXZ"` swaps X and Y).
+| Reorders axes (e.g. `SwizzleOrder: "YXZ"` swaps X and Y). See _Vector Values_.
 
 | RadialScaling
 | Normalizes input to a maximum radius, clamping to the unit circle.
@@ -293,10 +300,10 @@ An Input Modifier is a reusable processing step applied to raw input values as t
 | Normalizes the input vector to unit length.
 
 | TriggerThreshold
-| Converts an analog value to digital: values above `PressThreshold` count as pressed.
+| Converts an analog value to digital, per component: `sign(c)` when `\|c\|` is strictly above `PressThreshold`, `0` otherwise.
 
 | Clamp
-| Clamps the value between `Min` and `Max`.
+| Clamps each component between `Min` and `Max`.
 
 | Custom
 | Engine-specific implementation via `CalculatorClass`.
@@ -317,7 +324,7 @@ Metadata:
 
 ===== Parameter Defaults
 
-A parameter that a modifier leaves out takes its default. `InvertX` and `InvertY` default to `false`, and `PressThreshold` to `0.5`. The other defaults change nothing: `InnerThreshold` `0`, `OuterThreshold` `1`, `DeadZoneShape` `Axial`, `Multiplier` `1`, `MultiplierX` and `MultiplierY` the value of `Multiplier`, `CurveType` `Linear`, `Exponent` `1`, `ScaleX`, `ScaleY` and `ScaleZ` `1`, `SwizzleOrder` `XYZ`, `MaxRadius` `1`; `Min` and `Max` bound nothing. A `Custom` curve without `CurvePoints` is linear.
+A parameter that a modifier leaves out takes its default. `InvertX` and `InvertY` default to `false`, and `PressThreshold` to `0.5`. The other defaults change nothing (`InnerThreshold` `0` and `OuterThreshold` `1` change no value of length at most 1): `InnerThreshold` `0`, `OuterThreshold` `1`, `DeadZoneShape` `Axial`, `Multiplier` `1`, `MultiplierX`, `MultiplierY` and `MultiplierZ` the value of `Multiplier`, `CurveType` `Linear`, `Exponent` `1`, `ScaleX`, `ScaleY` and `ScaleZ` `1`, `SwizzleOrder` `XYZ`, `MaxRadius` `1`; `Min` and `Max` bound nothing. A `Custom` curve without `CurvePoints` is linear.
 
 ===== One-Component Values
 
@@ -328,6 +335,20 @@ A `Digital` or `Axis1D` binding carries a value of one component. Each modifier 
 * `AxisSwizzle` keeps the value when `SwizzleOrder` starts with `X`, and gives `0` otherwise.
 * `RadialScaling` clamps the value to the range from `-MaxRadius` to `MaxRadius`.
 * `Normalize` gives the sign of the value: `-1`, `0` or `1`.
+
+===== Vector Values
+
+These formulas cover values of one, two and three components. `c` is one component, `v` the whole value, and `m` the Euclidean length of `v` over all its components (two for `Axis2D`, three for `Axis3D`). `sign(0)` is `0`.
+
+* *`DeadZone`.* With `I = InnerThreshold` and `O = OuterThreshold`:
+** `Axial`, for each component, with `a = |c|`: `0` when `a <= I`; `sign(c)` when `a >= O`; otherwise `sign(c) × (a - I) / (O - I)`.
+** `Radial`, on the whole value: the zero vector when `m <= I`; `v / m` when `m >= O`; otherwise `(v / m) × (m - I) / (O - I)`. On a one-component value `Radial` is the same as `Axial`.
+** When `I >= O` there is no middle band: `0` (or the zero vector) when the length is at or below `I`, `sign(c)` (or `v / m`) above it.
+* *`Sensitivity`.* X is multiplied by `MultiplierX`, Y by `MultiplierY`, Z by `MultiplierZ`.
+* *`ResponseCurve`.* The curve `f` applies to the length and keeps the direction: the output is `v × f(m) / m`, and the zero vector stays zero. On one component this is `sign(c) × f(|c|)`. `Linear`: `f(t) = t`. `Exponential`: `f(t) = t^Exponent`. `SCurve`: `f(t) = u² × (3 - 2u)` with `u = min(t, 1)`; it has no parameter.
+* *`Clamp`.* For each component: `min(max(c, Min), Max)`.
+* *`TriggerThreshold`.* For each component: `sign(c)` when `|c| > PressThreshold`, otherwise `0`. A stick becomes an eight-way digital pad, and a trigger gives `0` or `1`.
+* *`AxisSwizzle`.* Letter `i` of `SwizzleOrder` names the input component that output component `i` takes: `YXZ` gives `(in.Y, in.X, in.Z)`. A letter that names a component the value does not have gives `0`, and a letter beyond the value's size is ignored. The valid strings are the six orders of `XYZ`, and `XY` and `YX`, the same as `XYZ` and `YXZ`.
 
 ===== Pipeline Processing
 
@@ -443,6 +464,8 @@ The sections above describe input per frame. This one fixes how input meets tick
 
 . *An input change is an outside call.* A change of a Device Input reaches the runtime as a call, made at the current tick time. Changes are processed in the order of the calls. They are calls made from outside an ability: at one instant they come before the waits, periodic executions and expiries due at it (§9.3 rule 4, §10.7 rule 8).
 . *When an Action is on.* A binding is on when its value is nonzero after its modifier pipeline (§11.6), or, for a chord, when all of its inputs are, and it is not hidden by a consuming binding (§11.2). A binding with a `HoldThreshold` is on only once its hold has completed (rule _Hold thresholds_). An Action is on when at least one of its bindings is on, among the mappings that apply to its Action Set: the mappings of the current platform together with the mappings that name no platform (§11.5). Several bindings of one Action are alternatives; several `Inputs` of one `Digital` binding are a chord.
+. *One value per Action.* When several bindings of an Action are on, the Action's value is the value of one of them: the binding with the highest binding `Priority`, and on a tie the first in the order of rule _One call, several Actions_ (the platform's mapping first, then the mapping that names no platform, bindings in declaration order). Values are never summed. Only bindings of the set that owns the Action count (§11.3).
+. *Vector inputs.* A change of a Device Input that reports a vector, such as `Gamepad.LeftStick` or `Mouse.Axis`, is one input call that carries all its components. Its component inputs, such as `Gamepad.LeftStick.X` and `Gamepad.LeftStick.Y`, are views of the same value: they change with it, in that one call, so a diagonal move makes no intermediate value and no extra edge. A call may also name a component input; it then changes that component alone.
 . *Edges.* `OnPressed` triggers when the Action turns on, and `OnReleased` when it turns off. Every edge triggers, in call order: a press and a release delivered between two updates are a press and a release, not nothing.
 . *One call, several Actions.* When one input call changes several Actions, their edges trigger, and their holds start, in this order: Action Sets in descending `Priority`, then by `Name` in ordinal string order (rule _Equal priority_), and within a set, the mapping of the current platform first, then the mapping that names no platform (§11.5), the bindings of each in their declaration order. A set has at most one mapping of each kind (§11.5), so this order has no tie.
 . *`WhileHeld`.* A `WhileHeld` Action triggers when it turns on, and then once at each later update of the runtime while it is still on, after the input calls of that update. It and buffered retries (§11.7) are the two triggers whose count depends on the update rate. An ability bound to it is paced by its own cooldown or duration, and it activates again at the first update at or after the instant its requirements pass.

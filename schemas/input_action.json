@@ -38,19 +38,19 @@
         "OnDoubleTap"
       ],
       "default": "OnPressed",
-      "description": "When this action fires its trigger event. OnPressed fires once on activation. WhileHeld fires every frame while input is nonzero. OnTap requires press-then-release within TapThreshold."
+      "description": "When this action fires its trigger event. OnPressed fires once on activation. WhileHeld fires every frame while input is nonzero. OnTap fires at a release at most TapThreshold after its press; OnDoubleTap at the release of a second tap (§11.2)."
     },
     "TapThreshold": {
       "type": "number",
       "minimum": 0,
       "default": 0.2,
-      "description": "Maximum hold duration (seconds) for OnTap and OnDoubleTap"
+      "description": "Maximum seconds of tick time from press to release, inclusive, for a tap of OnTap and OnDoubleTap"
     },
     "DoubleTapWindow": {
       "type": "number",
       "minimum": 0,
       "default": 0.3,
-      "description": "Maximum gap (seconds) between two taps for OnDoubleTap"
+      "description": "Maximum seconds of tick time, inclusive, from the release of the first tap to the press of the second for OnDoubleTap"
     },
     "ConsumeInput": {
       "type": "boolean",
