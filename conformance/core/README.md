@@ -10,7 +10,8 @@ activation, prediction and persistence protocols, and from `../valid/` and
 `../invalid/`, which are schema fixtures.
 
 The scenario format defined here also writes what needs a full runtime: several
-controllers, magnitudes read from another controller, ability activation. Those
+controllers, magnitudes read from another controller, ability activation, scenes with
+regions and movement. Those
 scenarios are series E. They live in [`../engine/`](../engine/), not here, because the
 reference implementation does not run them; see [Engine parts](#engine-parts).
 
@@ -37,7 +38,7 @@ renumbered, and its file is `<id>.json`.
 | **T** | Tag reference counts: several grants of one tag, removal order, parent counts (`AllTagCounts`), owned tags | §7.2, §7.3, §9.7 |
 | **M** | Magnitudes at a level: a curve at, between and outside its points, `Value × Curve`, a `Duration` read from a curve, each instance at its own level, a merge that changes the level, a queued instance, an unresolved or refused curve | §9.1, §9.4.2, §9.6, §9.9 |
 | **G** | Genre-pack signature mechanics, built from each pack's real entity files | pack specs |
-| **E** | Scenarios that use an [engine part](#engine-parts). Kept in `../engine/`; this corpus holds none | §8, §9.4.2, §10, §17 |
+| **E** | Scenarios that use an [engine part](#engine-parts). Kept in `../engine/`; this corpus holds none | §8, §9.4.2, §10, §17, §18 |
 
 `manifest.json` lists every scenario id. The runner requires the directory to hold
 exactly those files plus `README.md`, `format.schema.json` and `manifest.json`, so a
@@ -167,7 +168,8 @@ ability's task sequence is written out as timeline entries — `ApplyEffectToOwn
 becomes an application, `RemoveEffectFromOwner` a `remove_at`, a held input the
 interval between them — and the entry's `comment` names the ability and the tasks.
 Engine seams (a threshold reaction, a region entering) appear the same way, as an
-application at the time the seam would fire.
+application at the time the seam would fire. A scenario of series E can write a region
+itself: see [Scenes, regions and movement](#scenes-regions-and-movement).
 
 `duration` is how far the clock is advanced. Time is in the runtime's tick-time units
 (§9.2): a scenario time is the amount passed to the runtime's update, so an engine
@@ -367,12 +369,104 @@ The harness around the runtime is part of what a scenario means:
   advance the clock in any steps. `E05` asserts such times as event times: run it in
   one update and in many.
 
+### Scenes, regions and movement
+
+A scenario may state a scene (§18.3) in place of its controllers. The scene is written
+with the field names of the `scene` entity, so a runtime feeds it to its own scene
+loader. Its placements are the controllers.
+
+```json
+"world": {
+  "configurations": [
+    {"name": "Soldier", "attributes": [{"Name": "Health", "BaseValue": 100}],
+     "owned_tags": ["Unit"], "active_effects": ["Wound"], "team": "red"}
+  ],
+  "effects": [ ... ],
+  "scene": {
+    "Name": "S",
+    "Placements": [{"Controller": "Soldier", "InstanceId": "elite", "Position": [0, 0, 0],
+                    "Team": "blue", "StartupTags": ["Rank.Elite"], "StartupEffects": ["EliteArmor"],
+                    "AttributeOverrides": {"Health": 300}}],
+    "Regions": [{"Name": "Swamp", "Shape": "Sphere", "Origin": [10, 0, 0], "Radius": 5,
+                 "Filter": {"RequireTags": ["Unit"]}, "AppliedEffects": ["Slow"], "GrantedTags": ["Zone.Swamp"]}]
+  }
+}
+```
+
+- **`world.scene`** replaces `attributes`, `owned_tags` and `controllers`, and needs
+  `world.configurations`: the controller configurations the placements name, in the
+  format's own keys. A configuration has `name`, `attributes`, optional `owned_tags`,
+  `active_effects` (effect names, applied by the controller to itself at level 1, in
+  listed order, §4.3 step 6) and `team`.
+- **`pack.scene`** replaces `controller` and `controllers`. It is the `Name` of a scene
+  entity of the pack (`"pack": {"name": "racing", "scene": "TestTrack"}`), or a scene
+  written inline whose `Controller`, `StartupEffects` and `AppliedEffects` name the
+  pack's entities.
+- **A scene** has `Name`, `Placements` (at least one) and optional `Regions`. A
+  placement has `Controller` and `InstanceId`, and optional `Position`, `Team`,
+  `StartupTags`, `StartupEffects` and `AttributeOverrides`. A region has the fields of
+  §17.4, and its `Filter` has only `RequireTags` and `ExcludeTags`. `Extends`,
+  `SpawnPoints`, `Metadata`, `PlayerIndex`, `Rotation` and `Enabled` are not written:
+  the schema refuses them inline, and the runner refuses a pack scene that extends
+  another or has a disabled placement.
+- **The placements are the controllers.** The `InstanceId` is the controller's id
+  everywhere else in the scenario, and declared order is GC identifier order (§17.2).
+  `Position` is the anchor, and a placement without one is a non-spatial controller
+  (§17.1). `Team` is the controller's team, and `AttributeOverrides` are Base Values in
+  place of the configuration's.
+- A scene scenario is always written in the several-controllers form, even with one
+  placement: every `apply` names its `target`, every `state`, `executions` and `events`
+  check its `controller`.
+
+Two timeline entries move controllers and evaluate regions:
+
+| Entry | Meaning |
+|---|---|
+| `{"at": 2, "move": "car", "to": [45, 0, 0]}` | Sets that controller's anchor. Nothing else happens until the next evaluation. |
+| `{"at": 2, "evaluate": "regions"}` | One §17.4 evaluation, processed whole at its place in file order: every entry (regions in declared order, controllers in creation order, each region's `AppliedEffects` in listed order, then its `GrantedTags`), then every exit in the same order. |
+
+Both take an optional `id` and `comment`. The `after` moment of an `evaluate` entry is
+after all its entries and exits. A `move` may also name a controller of the
+several-controllers form that has a `position`; an `evaluate` needs a scene.
+
+A scene a runtime must refuse to load (§18.2) is checked with
+`{"check": "scene", "loaded": false}`; its observation is `{"loaded": false}`. A
+scenario with that check has it as its only expectation, an empty timeline and
+`duration` 0, and no trace.
+
+The harness around the runtime is part of what a scene scenario means:
+
+- **Load.** At `t = 0` the placements are created in declared order, each one
+  completely before the next: its `AttributeOverrides` as Base Values, its
+  configuration's owned tags, its configuration's startup effects, its `StartupTags`,
+  then its `StartupEffects` in listed order (§18.2 rule 3). Then membership is
+  evaluated once, then the timeline runs.
+- **Membership is evaluated at load and at each `evaluate` entry, and at no other
+  time.** A runtime with an evaluation cadence of its own turns it off for the run. An
+  evaluation reads the current positions. Region effects have no instigator and level
+  1 (§17.4).
+- **A move is followed by an evaluation.** In a scenario whose scene has regions, the
+  last `move` of an instant is followed by an `evaluate` at that instant. The runner
+  enforces it.
+- **Boundaries are exact.** A position on the surface of a region is written only
+  where the test is exact in single and double precision: integer coordinates,
+  axis-aligned shapes, 3-4-5 triangles (`E34`). A rotated shape (`E35`) has no point
+  near its surface.
+
+The runner checks what the schema cannot: that a placement's `Controller` names a
+configuration (of the world, or of the pack), that `StartupEffects`, `AppliedEffects`
+and `active_effects` name effects, that a `move` names a controller with a position,
+the move-then-evaluate rule, and that a `scene` check stands alone.
+`test_core_conformance.py` also checks that every inline scene of the corpus is a valid
+`scene` entity (`schemas/scene.yaml`).
+
 ### Order within one instant, with engine parts
 
 Events due at the same time are processed in this order (§9.3 rules 4 and 6, §10.7
 rule 8):
 
-1. timeline entries, in file order, applications and activations alike;
+1. timeline entries, in file order: applications, activations, moves and region
+   evaluations alike;
 2. explicit removals (`remove_at`) and cancellations (`cancel_at`), in timeline order;
 3. the waits due at that instant, in the order they began waiting, each followed at
    once by the tasks after it, up to the next task that waits;
@@ -383,6 +477,9 @@ With several controllers this is one order for all of them, not one per controll
 (§9.3 rule 4): every execution due at an instant, on any controller, comes before every
 expiry due at it. `E07` pins it with a buff that expires on one controller at the
 instant an execution on another reads it.
+
+An evaluation at an instant therefore precedes the waits, executions and expiries due
+at it: in `E33` an evaluation at the instant a buff expires still sees the buff's tag.
 
 Steps 1 and 2 are the calls made from outside an ability, and they come before a wait
 due at the same instant: in `E05` an application made at the instant a wait is due
@@ -419,7 +516,7 @@ conformance claim quotes that line.
 For each scenario:
 
 1. Build one Gameplay Controller from `world`, or from the pack's entity files as
-   described under `pack` (several, for a scenario of series E).
+   described under `pack` (several, or a scene, for a scenario of series E).
 2. Apply the timeline and advance the clock to `duration`. Any update step is valid:
    §9.3 requires the same result for one update of 1.0 as for ten of 0.1.
 3. Evaluate each entry of `expect`.
@@ -443,6 +540,7 @@ python scripts/run_core_conformance.py --results observed.json
 | `affordable` | `{"affordable": boolean}` |
 | `activation` | `{"outcome": "activated" \| "rejected"}` |
 | `active` | `{"active": boolean}` |
+| `scene` | `{"loaded": false}` when the runtime refused the scene |
 
 Every scenario must be present; a missing, extra or short entry fails.
 
@@ -499,6 +597,20 @@ what a grader keeps, and it means the same thing in every runtime.
   one controller comes before a later controller exists. `states` holds every
   controller all the same: one that is not created yet shows its `initial_states`
   entry.
+- **Scenes.** A scene scenario has `initial_states`, one entry per placement, also when
+  there is one. A state has `position` when the controller has an anchor, and in a
+  scene scenario `regions`: the names of the regions it is a member of, in declared
+  order. `initial_states` shows the `AttributeOverrides` as Base Values, the
+  configuration's owned tags, `position` and `regions: []`. A placement's `StartupTags`
+  have no event; they show in the state of the next event.
+- **Region events.** A `move` entry has one `moved` event, with the new `position` in
+  its state. An evaluation has, for each entry, the effect events of the region's
+  `AppliedEffects` (`applied`, `rejected`, `merged`, `queued`, each with its execution
+  on application), then `entered` with the region's `GrantedTags` in its state; for
+  each exit, the `removed` events in the order the region applied them, then `left`.
+  `entered` and `left` carry `region`, not `effect`. `entered` comes even when every
+  application was rejected. Their `timeline` is the index of the `evaluate` entry, and
+  is absent for the evaluation at load.
 
 The runner writes the reference implementation's traces, and compares a runtime's
 traces with them:
@@ -516,8 +628,8 @@ validated against the schema and not compared: two runtimes compare theirs with 
 other. Reference traces are generated, never written by hand and never stored here.
 The expectations of a scenario stay the authority, and a trace adds nothing to them.
 
-Not in a trace today: when an instance will expire, positions (fixed in a scenario),
-Gameplay Cues and presentation tasks.
+Not in a trace today: when an instance will expire, Gameplay Cues and presentation
+tasks.
 
 ## Reference implementation
 
@@ -537,8 +649,9 @@ for the reference implementation, not for the format: see [Engine parts](#engine
   tasks, cancellation and instancing. A scenario writes an ability's effect
   applications out by hand; `../behavior/` covers the activation protocol.
 - **More than one controller.** Instigator and target are the same GC. Targeting,
-  affiliation, areas, regions and `Source` versus `Target` captures are not exercised.
-  Regions, cones and line of sight are not written by the format at all.
+  affiliation, areas, scenes, regions and `Source` versus `Target` captures are not
+  exercised. Cones, line of sight, continuous motion and scene composition (`Extends`)
+  are not written by the format at all.
 - **Engine seams.** Execution Calculations (`ExecCalc_*`), custom magnitude
   calculators, threshold reactions and presentation tasks. A pack whose
   headline number comes out of a calculator is pinned through the inputs the calculator

@@ -9,7 +9,8 @@ The format is described in `conformance/core/README.md` and pinned by
 `conformance/core/format.schema.json`.
 
 The format also writes what only a full runtime executes: several controllers,
-an `AttributeBased` magnitude written inline, ability activation. Those are the
+an `AttributeBased` magnitude written inline, ability activation, a scene with
+its regions, moves and region evaluations. Those are the
 scenarios of series E, kept in `conformance/engine/`. The reference
 implementation refuses each of them by name; they are checked with `--results`.
 
@@ -39,6 +40,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -119,9 +121,10 @@ def load_json(path: Path):
         raise CorpusError(f"{path.name}: not valid JSON: {exc}") from exc
 
 
-def load_corpus(corpus: Path) -> list:
+def load_corpus(corpus: Path, genres: Path | None = None) -> list:
     """Load every scenario, in manifest order. Raises CorpusError listing every
-    problem with the file set, the manifest or a scenario's shape."""
+    problem with the file set, the manifest or a scenario's shape. `genres` is
+    where a scenario's pack scene is read from (default: this repository's)."""
     if not corpus.is_dir():
         raise CorpusError(f"corpus directory {corpus} does not exist")
     problems = []
@@ -193,7 +196,8 @@ def load_corpus(corpus: Path) -> list:
                                 f"the reference implementation does not run, and it "
                                 f"runs this one")
             else:
-                found = [f"{path.name}: {problem}" for problem in engine_problems(scenario)]
+                found = [f"{path.name}: {problem}"
+                         for problem in engine_problems(scenario, genres)]
                 problems.extend(found)
                 if not found:
                     scenarios.append(scenario)
@@ -224,18 +228,103 @@ def engine_parts(scenario: dict) -> list:
         parts.append("ability activation")
     if any(e["check"] == "active" for e in scenario["expect"]):
         parts.append("an `active` check")
+    if "scene" in world or "scene" in pack:
+        parts.append("a scene")
+    if any("move" in step for step in scenario["timeline"]):
+        parts.append("a `move` entry")
+    if any("evaluate" in step for step in scenario["timeline"]):
+        parts.append("a region evaluation")
     return parts
 
 
-def engine_problems(scenario: dict) -> list:
+def scene_of(scenario: dict, genres: Path | None = None) -> tuple:
+    """`(scene, pack index or None, problems)` of a scenario with a scene. A scene
+    a pack names is read from the pack's entity files; one written inline is the
+    scenario's own. `scene` is None when there is none or it cannot be read."""
+    if "world" in scenario:
+        return scenario["world"].get("scene"), None, []
+    pack = scenario["pack"]
+    if "scene" not in pack:
+        return None, None, []
+    try:
+        index = load_pack(genres or ROOT / "genres", pack["name"])
+    except CorpusError as exc:
+        return None, None, [str(exc)]
+    if isinstance(pack["scene"], dict):
+        return pack["scene"], index, []
+    scene = index.get("scene", {}).get(pack["scene"])
+    if scene is None:
+        return None, index, [f"pack {pack['name']!r} has no scene named {pack['scene']!r}"]
+    problems = []
+    if scene.get("Extends"):
+        problems.append(f"scene {pack['scene']!r} extends another scene, which the "
+                        f"format does not compose")
+    for number, placement in enumerate(scene.get("Placements", []), start=1):
+        where = f"scene {pack['scene']!r} placement {number}"
+        if placement.get("Enabled", True) is False:
+            problems.append(f"{where} is disabled, which the format does not instantiate")
+        handle = placement.get("InstanceId")
+        if not isinstance(handle, str) or not re.fullmatch(r"[a-z][a-z0-9-]*", handle):
+            problems.append(f"{where} has no InstanceId that is a handle "
+                            f"([a-z][a-z0-9-]*): got {handle!r}")
+    return scene, index, problems
+
+
+def engine_problems(scenario: dict, genres: Path | None = None) -> list:
     """What the schema cannot say about a scenario with engine parts: that its
-    handles exist. The reference implementation finds the same mistakes in the
-    scenarios it runs, by running them; nothing here runs these."""
+    handles and names exist, and the writing rules of a scene. The reference
+    implementation finds the same mistakes in the scenarios it runs, by running
+    them; nothing here runs these."""
     if not engine_parts(scenario):
         return []
     problems = []
     declared = scenario.get("world", scenario.get("pack")).get("controllers", [])
     controllers = [c["id"] for c in declared]
+    # Controllers with an anchor: a `move` names one of them.
+    anchored = {c["id"] for c in declared if "position" in c}
+    scene, index, found = scene_of(scenario, genres)
+    problems += found
+    regions = []
+    if scene is not None:
+        placements = scene.get("Placements", [])
+        controllers = [p.get("InstanceId") for p in placements]
+        anchored = {p.get("InstanceId") for p in placements if "Position" in p}
+        regions = scene.get("Regions", [])
+        if index is None:
+            world = scenario["world"]
+            configurations = [c["name"] for c in world["configurations"]]
+            effects = {e["Name"] for e in world.get("effects", [])}
+            for duplicate in sorted({c for c in configurations if configurations.count(c) > 1}):
+                problems.append(f"duplicate configuration name {duplicate!r}")
+            for configuration in world["configurations"]:
+                for name in configuration.get("active_effects", []):
+                    if name not in effects:
+                        problems.append(f"configuration {configuration['name']!r} names "
+                                        f"unknown effect {name!r}")
+        else:
+            configurations = list(index.get("gameplay_controller", {}))
+            effects = set(index.get("gameplay_effect", {}))
+        for placement in placements:
+            where = f"placement {placement.get('InstanceId')!r}"
+            if placement.get("Controller") not in configurations:
+                problems.append(f"{where} names unknown configuration "
+                                f"{placement.get('Controller')!r}")
+            for name in placement.get("StartupEffects", []):
+                if name not in effects:
+                    problems.append(f"{where} names unknown effect {name!r}")
+        for region in regions:
+            for name in region.get("AppliedEffects", []):
+                if name not in effects:
+                    problems.append(f"region {region.get('Name')!r} names unknown "
+                                    f"effect {name!r}")
+        names = [r.get("Name") for r in regions]
+        for duplicate in sorted({n for n in names if names.count(n) > 1}):
+            problems.append(f"duplicate region name {duplicate!r}")
+    scene_checks = [e for e in scenario["expect"] if e["check"] == "scene"]
+    if scene_checks and (len(scenario["expect"]) != 1 or scenario["timeline"]
+                         or scenario["duration"] != 0):
+        problems.append("a `scene` check stands alone: it is the only expectation, "
+                        "the timeline is empty and the duration is 0")
     for duplicate in sorted({c for c in controllers if controllers.count(c) > 1}):
         problems.append(f"duplicate controller id {duplicate!r}")
 
@@ -249,15 +338,18 @@ def engine_problems(scenario: dict) -> list:
         if step["at"] < previous:
             problems.append(f"{where}: timeline is not in time order at t={step['at']}")
         previous = step["at"]
-        for key in ("source", "target", "controller"):
+        for key in ("source", "target", "controller", "move"):
             known(step.get(key), f"{where}: {key}")
+        if "move" in step and step["move"] in controllers and step["move"] not in anchored:
+            problems.append(f"{where}: moves {step['move']!r}, which has no position")
         for key in ("remove_at", "cancel_at"):
             if step.get(key, step["at"]) < step["at"]:
                 problems.append(f"{where}: {key} is before the entry's own time")
         if "id" in step:
             if step["id"] in kinds:
                 problems.append(f"{where}: duplicate timeline id {step['id']!r}")
-            kinds[step["id"]] = "activate" if "activate" in step else "apply"
+            kinds[step["id"]] = next(k for k in ("activate", "apply", "move", "evaluate")
+                                     if k in step)
     for number, expectation in enumerate(scenario["expect"], start=1):
         where = f"expect[{number}]"
         known(expectation.get("controller"), f"{where}: controller")
@@ -272,6 +364,19 @@ def engine_problems(scenario: dict) -> list:
         if wanted and kinds.get(expectation["id"]) != wanted:
             problems.append(f"{where}: id {expectation['id']!r} is not the id of an "
                             f"`{wanted}` entry")
+    if regions:
+        # The last `move` of an instant is followed by an `evaluate` at that instant:
+        # nothing evaluates membership but the harness (README, "Scenes").
+        last_move, last_evaluate = {}, {}
+        for number, step in enumerate(scenario["timeline"], start=1):
+            if "move" in step:
+                last_move[step["at"]] = number
+            if "evaluate" in step:
+                last_evaluate[step["at"]] = number
+        for at, number in last_move.items():
+            if last_evaluate.get(at, 0) < number:
+                problems.append(f"timeline[{number}]: the last `move` at t={at:g} is not "
+                                f"followed by an `evaluate` at that instant")
     return problems
 
 
@@ -851,6 +956,10 @@ def compare(expectation: dict, observed, rel_tol: float = REL_TOL,
         if observed.get("active") is not expectation["active"]:
             problems.append(f"active: expected {expectation['active']!r}, got "
                             f"{observed.get('active')!r}")
+    elif check == "scene":
+        if observed.get("loaded") is not expectation["loaded"]:
+            problems.append(f"loaded: expected {expectation['loaded']!r}, got "
+                            f"{observed.get('loaded')!r}")
     return problems
 
 
@@ -915,7 +1024,7 @@ def reference_traces(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None) 
     A scenario with engine parts has no reference trace."""
     genres = genres or corpus.parent.parent / "genres"
     return {s["id"]: Reference(s, genres).trace_document()
-            for s in load_corpus(corpus) if not engine_parts(s)}
+            for s in load_corpus(corpus, genres) if not engine_parts(s)}
 
 
 def write_traces(out: Path, corpus: Path = DEFAULT_CORPUS, genres: Path | None = None) -> int:
@@ -937,7 +1046,7 @@ def check_traces(directory: Path, corpus: Path = DEFAULT_CORPUS, genres: Path | 
     validated against the schema and not compared."""
     genres = genres or corpus.parent.parent / "genres"
     validator = trace_validator()
-    scenarios = load_corpus(corpus)
+    scenarios = load_corpus(corpus, genres)
     known = {s["id"] for s in scenarios}
     failures, compared, validated = [], 0, 0
     for path in sorted(directory.iterdir()):
@@ -998,7 +1107,7 @@ def run(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None, results=None,
         raise ValueError("a tolerance applies to `results` only: the reference "
                          "implementation is held to the corpus's own")
     genres = genres or corpus.parent.parent / "genres"
-    scenarios = load_corpus(corpus)
+    scenarios = load_corpus(corpus, genres)
     failures, checks = [], 0
     if results is not None:
         unknown = sorted(set(results) - {s["id"] for s in scenarios})

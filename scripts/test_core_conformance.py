@@ -570,7 +570,8 @@ parts_seen = {part for s in engine for part in R.engine_parts(s)}
 check("the engine scenarios cover every engine part",
       parts_seen == {"several controllers", "an AttributeBased magnitude written inline",
                      "ability activation", "an `active` check",
-                     "an AttributeBased Duration written inline"}, f"got {sorted(parts_seen)}")
+                     "an AttributeBased Duration written inline", "a scene", "a `move` entry",
+                     "a region evaluation"}, f"got {sorted(parts_seen)}")
 check("an AttributeBased Duration written inline is an engine part, a curve Duration is not",
       R.engine_parts({"world": {"effects": [{"Duration": {"Type": "AttributeBased",
                                                           "BackingAttribute": "Focus"}}]},
@@ -595,7 +596,7 @@ check("so the engine corpus without --results exits 1, with a summary that count
 def echo(scenario):
     """The observations of a runtime that agrees with every expectation."""
     keys = ("current", "base", "tags", "all_tags", "count", "outcome", "sequence",
-            "affordable", "active")
+            "affordable", "active", "loaded")
     return [{k: e[k] for k in keys if k in e} for e in scenario["expect"]]
 agreeing = json.loads(json.dumps({s["id"]: echo(s) for s in engine}))
 agreed = R.run(ENGINE, GENRES, agreeing)
@@ -940,6 +941,234 @@ check("a pack's curve entities are the world's curves (level 1 gives the shipped
 check("and a pack application at another level reads the curve there",
       any("current.MoveSpeed: expected 250, got 375.0" in f for f in curve_in_a_pack(3)),
       f"got {curve_in_a_pack(3)[:2]!r}")
+
+print("== 16. Scenes, regions and movement ==")
+SWAMP = "E23-a-region-applies-on-entry-and-removes-its-own-instance-on-exit"
+FILTER = "E25-a-filter-reads-tags-granted-earlier-in-the-evaluation"
+REFUSED = "E22-an-override-on-an-unregistered-attribute-refuses-the-scene"
+LANES = "E32-a-region-filter-requires-and-excludes-tags"
+DUELSCENE = "E17-placements-are-the-controllers"
+TRACK = "E36-racing-test-track"
+by_id = {s["id"]: s for s in engine}
+check("the reference refuses a scene, a move and a region evaluation by name",
+      R.engine_parts(by_id[SWAMP]) == ["a scene", "a `move` entry", "a region evaluation"]
+      and any("a scene" in f for f in R.run(ENGINE, GENRES)["failures"]))
+check("a scene check is compared: loaded false passes",
+      R.compare({"check": "scene", "loaded": False}, {"loaded": False}) == [])
+check("and a scene the runtime loaded fails it",
+      "loaded: expected False" in engine_results(
+          lambda r: observation(r, REFUSED, "scene").update({"loaded": True})))
+check("as does an answer that is not a boolean",
+      R.compare({"check": "scene", "loaded": False}, {"loaded": 0}) != [])
+
+# The schema: what the format's scene leaves out, and where a scene may be.
+expect_engine_failure("a scene in the format has no Extends",
+                      SWAMP, lambda s: s["world"]["scene"].update({"Extends": ["Base"]}), "world/scene")
+expect_engine_failure("no SpawnPoints",
+                      SWAMP, lambda s: s["world"]["scene"].update({"SpawnPoints": []}), "world/scene")
+expect_engine_failure("a placement has no PlayerIndex",
+                      SWAMP, lambda s: s["world"]["scene"]["Placements"][0].update({"PlayerIndex": 0}),
+                      "world/scene/Placements/0")
+expect_engine_failure("nor Enabled",
+                      SWAMP, lambda s: s["world"]["scene"]["Placements"][0].update({"Enabled": True}),
+                      "world/scene/Placements/0")
+expect_engine_failure("a placement needs an InstanceId",
+                      SWAMP, lambda s: s["world"]["scene"]["Placements"][0].pop("InstanceId"),
+                      "world/scene/Placements/0")
+expect_engine_failure("that is a handle",
+                      SWAMP, lambda s: s["world"]["scene"]["Placements"][0].update({"InstanceId": "Inside"}),
+                      "world/scene/Placements/0/InstanceId")
+expect_engine_failure("a scene has at least one placement",
+                      SWAMP, lambda s: s["world"]["scene"].update({"Placements": []}),
+                      "world/scene/Placements")
+expect_engine_failure("a region filter has no Affiliation",
+                      LANES, lambda s: s["world"]["scene"]["Regions"][0]["Filter"].update({"Affiliation": "Hostile"}),
+                      "world/scene/Regions/0/Filter")
+expect_engine_failure("a region applies an effect or grants a tag",
+                      SWAMP, lambda s: [s["world"]["scene"]["Regions"][0].pop(k)
+                                        for k in ("AppliedEffects", "GrantedTags")],
+                      "world/scene/Regions/0")
+expect_engine_failure("a sphere has a radius",
+                      SWAMP, lambda s: s["world"]["scene"]["Regions"][0].pop("Radius"),
+                      "world/scene/Regions/0")
+expect_engine_failure("a box has no negative half extent",
+                      "E35-a-box-follows-its-orientation",
+                      lambda s: s["world"]["scene"]["Regions"][0].update({"HalfExtents": [10, -1, 1]}),
+                      "world/scene/Regions/0/HalfExtents/1")
+expect_engine_failure("a scene needs configurations",
+                      SWAMP, lambda s: s["world"].pop("configurations"), "world")
+expect_engine_failure("a scene does not go with controllers",
+                      SWAMP, lambda s: s["world"].update({"controllers": [
+                          {"id": "x", "attributes": [{"Name": "A", "BaseValue": 1}]},
+                          {"id": "y", "attributes": [{"Name": "A", "BaseValue": 1}]}]}), "world")
+expect_engine_failure("configurations need a scene",
+                      "E01-source-attribute-scales-an-instant",
+                      lambda s: s["world"].update({"configurations": [
+                          {"name": "C", "attributes": [{"Name": "A", "BaseValue": 1}]}]}), "world")
+expect_engine_failure("a pack scene does not go with pack controllers",
+                      TRACK, lambda s: s["pack"].update({"controllers": [
+                          {"id": "a", "controller": "GC_PlayerVehicle"},
+                          {"id": "b", "controller": "GC_PlayerVehicle"}]}), "pack")
+expect_engine_failure("with a scene an application names its target",
+                      SWAMP, lambda s: s["timeline"][2].pop("target"), "timeline/2")
+expect_engine_failure("a move is a move and nothing else",
+                      SWAMP, lambda s: s["timeline"][0].update({"apply": "Slow"}), "timeline/0")
+expect_engine_failure("a move goes to x, y, z",
+                      SWAMP, lambda s: s["timeline"][0].update({"to": [1, 2]}), "timeline/0")
+expect_engine_failure("an evaluation evaluates regions",
+                      SWAMP, lambda s: s["timeline"][1].update({"evaluate": "anchors"}), "timeline/1")
+expect_engine_failure("an evaluation has no target",
+                      SWAMP, lambda s: s["timeline"][1].update({"target": "walker"}), "timeline/1")
+expect_engine_failure("a scenario without a scene evaluates no regions",
+                      DUEL, lambda s: s["timeline"].append({"at": 2, "evaluate": "regions"}), "timeline/3")
+expect_engine_failure("and has no scene check",
+                      DUEL, lambda s: s["expect"].append({"check": "scene", "loaded": False}), "expect/11")
+expect_engine_failure("a single-controller scenario moves nothing",
+                      NITRO, lambda s: s["timeline"].append({"at": 2, "move": "car", "to": [1, 0, 0]}),
+                      "timeline/")
+check("several controllers with positions may move without a scene",
+      not R.engine_problems({**by_id[DUEL], "timeline": by_id[DUEL]["timeline"] + [
+          {"at": 2, "move": "rival", "to": [3, 0, 0]}]}))
+
+# The runner: names, handles and the writing rules.
+expect_engine_failure("a placement names a configuration of the world",
+                      SWAMP, lambda s: s["world"]["scene"]["Placements"][0].update({"Controller": "Runner"}),
+                      "placement 'inside' names unknown configuration 'Runner'")
+expect_engine_failure("a startup effect names an effect of the world",
+                      SWAMP, lambda s: s["world"]["scene"]["Placements"][0].update({"StartupEffects": ["Haste"]}),
+                      "placement 'inside' names unknown effect 'Haste'")
+expect_engine_failure("a region names effects of the world",
+                      SWAMP, lambda s: s["world"]["scene"]["Regions"][0].update({"AppliedEffects": ["Mire"]}),
+                      "region 'Swamp' names unknown effect 'Mire'")
+expect_engine_failure("a configuration names effects of the world",
+                      SWAMP, lambda s: s["world"]["configurations"][0].update({"active_effects": ["Mire"]}),
+                      "configuration 'Walker' names unknown effect 'Mire'")
+expect_engine_failure("a pack scene's placement names a configuration of the pack",
+                      DUELSCENE, lambda s: s["pack"]["scene"]["Placements"][0].update({"Controller": "GC_Nobody"}),
+                      "placement 'hero' names unknown configuration 'GC_Nobody'")
+expect_engine_failure("two placements with one InstanceId",
+                      SWAMP, lambda s: s["world"]["scene"]["Placements"][1].update({"InstanceId": "inside"}),
+                      "duplicate controller id 'inside'")
+expect_engine_failure("a check names a placement",
+                      SWAMP, lambda s: s["expect"][0].update({"controller": "outside"}),
+                      "controller names unknown controller 'outside'")
+expect_engine_failure("a move names a placement",
+                      SWAMP, lambda s: s["timeline"][0].update({"move": "runner"}),
+                      "move names unknown controller 'runner'")
+expect_engine_failure("a move names a placement that has a position",
+                      SWAMP, lambda s: s["world"]["scene"]["Placements"][1].pop("Position"),
+                      "moves 'walker', which has no position")
+expect_engine_failure("the last move of an instant is followed by an evaluation",
+                      SWAMP, lambda s: s["timeline"].pop(1),
+                      "the last `move` at t=1 is not followed by an `evaluate` at that instant")
+expect_engine_failure("an evaluation before the move does not count",
+                      SWAMP, lambda s: s["timeline"].__setitem__(slice(0, 2), s["timeline"][1::-1]),
+                      "the last `move` at t=1 is not followed")
+expect_engine_failure("an evaluation at another instant does not count",
+                      SWAMP, lambda s: s["timeline"][1].update({"at": 1.5}),
+                      "the last `move` at t=1 is not followed")
+expect_engine_failure("a scene check stands alone",
+                      REFUSED, lambda s: s["expect"].append(
+                          {"check": "state", "controller": "first", "at": 0, "current": {"Health": 100}}),
+                      "a `scene` check stands alone")
+expect_engine_failure("with an empty timeline",
+                      REFUSED, lambda s: s["timeline"].append({"at": 0, "apply": "X", "target": "first"}),
+                      "a `scene` check stands alone")
+expect_engine_failure("and duration 0",
+                      REFUSED, lambda s: s.update({"duration": 1}), "a `scene` check stands alone")
+expect_engine_failure("an after on an evaluation names an entry",
+                      FILTER, lambda s: s["expect"][0].update({"at": None}) or s["expect"][0].pop("at")
+                      or s["expect"][0].update({"after": "nothing"}),
+                      "after names unknown timeline id 'nothing'")
+
+
+def scene_problems(change):
+    """`engine_problems` of the racing track scenario on a copy of the racing pack
+    whose shipped scene is rewritten by `change(document)`."""
+    with tempfile.TemporaryDirectory(prefix="ugas-scene-") as tmp:
+        genres = Path(tmp) / "genres"
+        shutil.copytree(GENRES / "racing", genres / "racing")
+        path = genres / "racing" / "entities" / "scene_test_track.yaml"
+        import yaml
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        change(document)
+        path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+        return R.engine_problems(by_id[TRACK], genres)
+
+
+check("the shipped scene a pack scenario names is read and accepted",
+      R.engine_problems(by_id[TRACK], GENRES) == [] and scene_problems(lambda d: None) == [])
+check("a pack scene that extends another is refused",
+      any("extends another scene" in p for p in scene_problems(lambda d: d.update({"Extends": ["Base"]}))))
+check("a disabled placement in a pack scene is refused",
+      any("is disabled" in p for p in scene_problems(
+          lambda d: d["Placements"][0].update({"Enabled": False}))))
+check("an enabled one is accepted",
+      scene_problems(lambda d: d["Placements"][0].update({"Enabled": True})) == [])
+check("a pack scene placement without an InstanceId is refused",
+      any("has no InstanceId that is a handle" in p for p in scene_problems(
+          lambda d: d["Placements"][0].pop("InstanceId"))))
+check("as is one whose InstanceId is not a handle",
+      any("has no InstanceId that is a handle" in p for p in scene_problems(
+          lambda d: d["Placements"][0].update({"InstanceId": "Player Car"}))))
+check("a pack scene's region names an effect of the pack",
+      any("region 'MudPatch' names unknown effect 'GE_Biome_Tar'" in p for p in scene_problems(
+          lambda d: d["Regions"][1].update({"AppliedEffects": ["GE_Biome_Tar"]}))))
+expect_engine_failure("a pack scenario names a scene of the pack",
+                      TRACK, lambda s: s["pack"].update({"scene": "NoTrack"}),
+                      "pack 'racing' has no scene named 'NoTrack'")
+
+# Parity: an inline scene of the format is a valid scene entity.
+import yaml  # noqa: E402
+from jsonschema import Draft7Validator  # noqa: E402
+SCENE_SCHEMA = Draft7Validator(yaml.safe_load((ROOT / "schemas" / "scene.yaml").read_text(encoding="utf-8")))
+inline = [(s["id"], s.get("world", s.get("pack", {})).get("scene")) for s in engine]
+inline = [(i, scene) for i, scene in inline if isinstance(scene, dict)]
+problems = [f"{i}: {e.message}" for i, scene in inline for e in SCENE_SCHEMA.iter_errors(scene)]
+check("every inline scene of the corpus is a valid scene entity (schemas/scene.yaml)",
+      len(inline) >= 19 and problems == [], f"got {len(inline)} scenes, {problems[:3]}")
+check("and the parity test bites: a scene without Placements is not one",
+      bool(list(SCENE_SCHEMA.iter_errors({"Name": "S"}))))
+
+# Traces of a scene scenario.
+STATE = {"current": {"Armor": 10}, "base": {"Armor": 10}, "tags": {"Unit": 1},
+         "position": [0, 0, 0], "regions": []}
+INSIDE = {**STATE, "position": [10, 0, 0], "tags": {"Unit": 1, "Zone.Swamp": 1}, "regions": ["Swamp"]}
+SCENE_TRACE = {
+    "scenario": "E00-example", "duration": 1,
+    "initial_states": {"walker": STATE},
+    "events": [
+        {"at": 1, "event": "moved", "timeline": 0, "controller": "walker",
+         "states": {"walker": {**STATE, "position": [10, 0, 0]}}},
+        {"at": 1, "event": "applied", "effect": "Slow", "timeline": 1, "controller": "walker",
+         "states": {"walker": {**STATE, "position": [10, 0, 0]}}},
+        {"at": 1, "event": "entered", "region": "Swamp", "timeline": 1, "controller": "walker",
+         "states": {"walker": INSIDE}},
+        {"at": 1, "event": "left", "region": "Swamp", "timeline": 1, "controller": "walker",
+         "states": {"walker": STATE}}]}
+check("the trace schema accepts one placement, positions, regions and region events",
+      not list(validator.iter_errors(SCENE_TRACE)),
+      f"got {[e.message for e in validator.iter_errors(SCENE_TRACE)][:2]}")
+
+
+def scene_trace_invalid(change):
+    changed = copy.deepcopy(SCENE_TRACE)
+    change(changed)
+    return bool(list(validator.iter_errors(changed)))
+
+
+check("the trace schema rejects an entry without its region",
+      scene_trace_invalid(lambda t: t["events"][2].pop("region")))
+check("a region on an effect event",
+      scene_trace_invalid(lambda t: t["events"][1].update({"region": "Swamp"})))
+check("an effect on a move",
+      scene_trace_invalid(lambda t: t["events"][0].update({"effect": "Slow"})))
+check("a region event named like an effect event",
+      scene_trace_invalid(lambda t: t["events"][2].update({"event": "applied"})))
+check("a position that is not x, y, z",
+      scene_trace_invalid(lambda t: t["events"][0]["states"]["walker"].update({"position": [1, 2]})))
+check("a region listed twice",
+      scene_trace_invalid(lambda t: t["events"][2]["states"]["walker"].update({"regions": ["Swamp", "Swamp"]})))
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

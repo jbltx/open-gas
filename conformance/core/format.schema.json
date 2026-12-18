@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "UGAS core behavioural conformance scenario",
-  "description": "One scenario: a world of one or several Gameplay Controllers, a timeline of effect applications and ability activations, and expectations. conformance/core holds the scenarios on a single controller that the reference implementation runs; conformance/engine holds those that need a full runtime. See README.md in the same directory.",
+  "description": "One scenario: a world of one or several Gameplay Controllers, or a scene of placements and regions, a timeline of effect applications, ability activations, moves and region evaluations, and expectations. conformance/core holds the scenarios on a single controller that the reference implementation runs; conformance/engine holds those that need a full runtime. See README.md in the same directory.",
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "series", "title", "spec", "timeline", "duration", "expect"],
@@ -11,20 +11,23 @@
   ],
   "allOf": [
     {
-      "description": "A scenario with several controllers names one wherever one is meant; a scenario with one controller never does.",
+      "description": "A scenario with several controllers, or with a scene, names one wherever one is meant; a scenario with one controller never does.",
       "if": {
         "anyOf": [
           {"required": ["world"], "properties": {"world": {"required": ["controllers"]}}},
-          {"required": ["pack"], "properties": {"pack": {"required": ["controllers"]}}}
+          {"required": ["pack"], "properties": {"pack": {"required": ["controllers"]}}},
+          {"required": ["world"], "properties": {"world": {"required": ["scene"]}}},
+          {"required": ["pack"], "properties": {"pack": {"required": ["scene"]}}}
         ]
       },
       "then": {
         "properties": {
           "timeline": {
             "items": {
-              "if": {"required": ["activate"]},
-              "then": {"required": ["controller"]},
-              "else": {"required": ["target"]}
+              "allOf": [
+                {"if": {"required": ["apply"]}, "then": {"required": ["target"]}},
+                {"if": {"required": ["activate"]}, "then": {"required": ["controller"]}}
+              ]
             }
           },
           "expect": {
@@ -39,10 +42,32 @@
         "properties": {
           "timeline": {
             "items": {
-              "not": {"anyOf": [{"required": ["source"]}, {"required": ["target"]}, {"required": ["controller"]}]}
+              "not": {
+                "anyOf": [
+                  {"required": ["source"]}, {"required": ["target"]}, {"required": ["controller"]},
+                  {"required": ["move"]}, {"required": ["evaluate"]}
+                ]
+              }
             }
           },
           "expect": {"items": {"not": {"required": ["controller"]}}}
+        }
+      }
+    },
+    {
+      "description": "Only a scenario with a scene evaluates regions or has a `scene` check.",
+      "if": {
+        "not": {
+          "anyOf": [
+            {"required": ["world"], "properties": {"world": {"required": ["scene"]}}},
+            {"required": ["pack"], "properties": {"pack": {"required": ["scene"]}}}
+          ]
+        }
+      },
+      "then": {
+        "properties": {
+          "timeline": {"items": {"not": {"required": ["evaluate"]}}},
+          "expect": {"items": {"properties": {"check": {"not": {"const": "scene"}}}}}
         }
       }
     },
@@ -76,7 +101,7 @@
     "world": {"$ref": "#/definitions/world"},
     "pack": {"$ref": "#/definitions/pack"},
     "timeline": {
-      "description": "Effect applications and ability activations in time order. Entries sharing an instant are processed in file order.",
+      "description": "Effect applications, ability activations, moves and region evaluations in time order. Entries sharing an instant are processed in file order.",
       "type": "array",
       "items": {"$ref": "#/definitions/step"}
     },
@@ -106,9 +131,17 @@
     "world": {
       "type": "object",
       "additionalProperties": false,
-      "if": {"required": ["controllers"]},
-      "then": {"not": {"anyOf": [{"required": ["attributes"]}, {"required": ["owned_tags"]}]}},
-      "else": {"required": ["attributes"]},
+      "if": {"required": ["scene"]},
+      "then": {
+        "required": ["configurations"],
+        "not": {"anyOf": [{"required": ["attributes"]}, {"required": ["owned_tags"]}, {"required": ["controllers"]}]}
+      },
+      "else": {
+        "not": {"required": ["configurations"]},
+        "if": {"required": ["controllers"]},
+        "then": {"not": {"anyOf": [{"required": ["attributes"]}, {"required": ["owned_tags"]}]}},
+        "else": {"required": ["attributes"]}
+      },
       "properties": {
         "attributes": {"$ref": "#/definitions/attributes"},
         "effects": {"type": "array", "items": {"$ref": "#/definitions/effect"}},
@@ -132,8 +165,103 @@
               "owned_tags": {"$ref": "#/definitions/owned_tags"}
             }
           }
+        },
+        "configurations": {
+          "description": "With `scene`: the controller configurations its placements name, in place of `attributes`, `owned_tags` and `controllers`. The reference implementation does not run them.",
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/definitions/configuration"}
+        },
+        "scene": {
+          "description": "A scene (18.3) with the `scene` entity's field names. Its placements are the controllers, created in declared order, each named by its `InstanceId`.",
+          "$ref": "#/definitions/scene"
         }
       }
+    },
+    "vec3": {
+      "description": "x, y, z.",
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {"type": "number"}
+    },
+    "quat": {
+      "description": "A quaternion x, y, z, w.",
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {"type": "number"}
+    },
+    "configuration": {
+      "description": "A controller configuration that a placement names, in the format's own keys: its attributes, its OwnedTags, its startup effects (`active_effects`, applied by itself to itself at level 1 in listed order, 4.3 step 6) and its Team.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "attributes"],
+      "properties": {
+        "name": {"$ref": "#/definitions/name"},
+        "attributes": {"$ref": "#/definitions/attributes"},
+        "owned_tags": {"$ref": "#/definitions/owned_tags"},
+        "active_effects": {"type": "array", "items": {"$ref": "#/definitions/name"}},
+        "team": {"type": "string", "minLength": 1}
+      }
+    },
+    "scene": {
+      "description": "A scene entity (schemas/scene.yaml) without `$schema`, `Extends`, `SpawnPoints` and `Metadata`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Name", "Placements"],
+      "properties": {
+        "Name": {"$ref": "#/definitions/name"},
+        "Placements": {"type": "array", "minItems": 1, "items": {"$ref": "#/definitions/placement"}},
+        "Regions": {"type": "array", "items": {"$ref": "#/definitions/region"}}
+      }
+    },
+    "placement": {
+      "description": "A placement (18.2) without `PlayerIndex`, `Rotation` and `Enabled`. `InstanceId` is required: it is the controller's id in the rest of the scenario.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Controller", "InstanceId"],
+      "properties": {
+        "Controller": {"$ref": "#/definitions/name"},
+        "InstanceId": {"$ref": "#/definitions/id"},
+        "Position": {"$ref": "#/definitions/vec3"},
+        "Team": {"type": "string", "minLength": 1},
+        "StartupTags": {"$ref": "#/definitions/tags"},
+        "StartupEffects": {"type": "array", "items": {"$ref": "#/definitions/name"}},
+        "AttributeOverrides": {"type": "object", "additionalProperties": {"type": "number"}}
+      }
+    },
+    "region": {
+      "description": "A region (17.4) with the `scene` entity's field names. A `Filter` has `RequireTags` and `ExcludeTags` only.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Name", "Shape", "Origin"],
+      "anyOf": [{"required": ["AppliedEffects"]}, {"required": ["GrantedTags"]}],
+      "properties": {
+        "Name": {"$ref": "#/definitions/name"},
+        "Shape": {"enum": ["Sphere", "Box", "Capsule"]},
+        "Origin": {"$ref": "#/definitions/vec3"},
+        "Radius": {"type": "number", "exclusiveMinimum": 0},
+        "HalfExtents": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": 0}},
+        "Orientation": {"$ref": "#/definitions/quat"},
+        "P0": {"$ref": "#/definitions/vec3"},
+        "P1": {"$ref": "#/definitions/vec3"},
+        "Filter": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "RequireTags": {"$ref": "#/definitions/tags"},
+            "ExcludeTags": {"$ref": "#/definitions/tags"}
+          }
+        },
+        "AppliedEffects": {"type": "array", "minItems": 1, "items": {"$ref": "#/definitions/name"}},
+        "GrantedTags": {"type": "array", "minItems": 1, "items": {"$ref": "#/definitions/tag"}}
+      },
+      "allOf": [
+        {"if": {"properties": {"Shape": {"const": "Sphere"}}}, "then": {"required": ["Radius"]}},
+        {"if": {"properties": {"Shape": {"const": "Box"}}}, "then": {"required": ["HalfExtents"]}},
+        {"if": {"properties": {"Shape": {"const": "Capsule"}}}, "then": {"required": ["P0", "P1", "Radius"]}}
+      ]
     },
     "attributes": {
       "type": "array",
@@ -284,20 +412,38 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["name"],
-      "if": {"required": ["controllers"]},
+      "if": {"required": ["scene"]},
       "then": {
         "not": {
           "anyOf": [
             {"required": ["controller"]},
+            {"required": ["controllers"]},
             {"required": ["attributes"]},
             {"required": ["base_values"]},
             {"required": ["startup_effects"]}
           ]
         }
       },
-      "else": {"required": ["controller"]},
+      "else": {
+        "if": {"required": ["controllers"]},
+        "then": {
+          "not": {
+            "anyOf": [
+              {"required": ["controller"]},
+              {"required": ["attributes"]},
+              {"required": ["base_values"]},
+              {"required": ["startup_effects"]}
+            ]
+          }
+        },
+        "else": {"required": ["controller"]}
+      },
       "properties": {
         "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+        "scene": {
+          "description": "A scene in place of the controllers: the `Name` of a scene entity of the pack, or a scene written inline whose names are the pack's entities. The reference implementation does not run it.",
+          "oneOf": [{"$ref": "#/definitions/name"}, {"$ref": "#/definitions/scene"}]
+        },
         "controller": {"$ref": "#/definitions/pack_controller"},
         "attributes": {"$ref": "#/definitions/pack_attributes"},
         "base_values": {"$ref": "#/definitions/pack_base_values"},
@@ -355,18 +501,50 @@
       "type": "boolean"
     },
     "step": {
-      "description": "One timeline entry: an effect application (`apply`) or an ability activation (`activate`).",
+      "description": "One timeline entry: an effect application (`apply`), an ability activation (`activate`), a move (`move`) or a region evaluation (`evaluate`).",
       "type": "object",
       "additionalProperties": false,
       "required": ["at"],
-      "if": {"required": ["activate"]},
-      "then": {
-        "not": {"anyOf": [{"required": ["apply"]}, {"required": ["source"]}, {"required": ["remove_at"]}, {"required": ["level"]}]}
-      },
-      "else": {
-        "required": ["apply"],
-        "not": {"anyOf": [{"required": ["controller"]}, {"required": ["cancel_at"]}]}
-      },
+      "oneOf": [
+        {
+          "required": ["apply"],
+          "not": {
+            "anyOf": [
+              {"required": ["activate"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
+              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]}
+            ]
+          }
+        },
+        {
+          "required": ["activate"],
+          "not": {
+            "anyOf": [
+              {"required": ["apply"]}, {"required": ["source"]}, {"required": ["remove_at"]}, {"required": ["level"]},
+              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]}
+            ]
+          }
+        },
+        {
+          "required": ["move", "to"],
+          "not": {
+            "anyOf": [
+              {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
+              {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
+              {"required": ["evaluate"]}
+            ]
+          }
+        },
+        {
+          "required": ["evaluate"],
+          "not": {
+            "anyOf": [
+              {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
+              {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
+              {"required": ["move"]}, {"required": ["to"]}
+            ]
+          }
+        }
+      ],
       "properties": {
         "id": {
           "description": "Handle for expectations that refer to this entry.",
@@ -404,6 +582,18 @@
           "description": "When the activation this entry started is cancelled (CancelAbility).",
           "type": "number",
           "minimum": 0
+        },
+        "move": {
+          "description": "The controller whose anchor is set to `to`: a teleport, and nothing else happens until the next region evaluation.",
+          "$ref": "#/definitions/id"
+        },
+        "to": {
+          "description": "With `move`: the controller's new anchor, x, y, z.",
+          "$ref": "#/definitions/vec3"
+        },
+        "evaluate": {
+          "description": "One evaluation of region membership (17.4) at this instant, at its place in file order.",
+          "const": "regions"
         },
         "comment": {"type": "string"}
       }
@@ -547,6 +737,17 @@
             "at": {"type": "number", "minimum": 0},
             "ability": {"$ref": "#/definitions/name"},
             "active": {"type": "boolean"},
+            "comment": {"type": "string"}
+          }
+        },
+        {
+          "description": "A scene the runtime must refuse to load (18.2): it instantiates no placement and no region. Such a scenario has this one expectation, an empty timeline and duration 0.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check", "loaded"],
+          "properties": {
+            "check": {"const": "scene"},
+            "loaded": {"const": false},
             "comment": {"type": "string"}
           }
         }

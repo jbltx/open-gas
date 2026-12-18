@@ -24,9 +24,9 @@
       "$ref": "#/definitions/state"
     },
     "initial_states": {
-      "description": "Several controllers: the state of each once created, before any startup effect.",
+      "description": "Several controllers, or a scene: the state of each once created, before any startup effect. A placement's state has its AttributeOverrides as Base Values, its configuration's owned tags, its `position` and `regions: []`.",
       "type": "object",
-      "minProperties": 2,
+      "minProperties": 1,
       "propertyNames": {
         "pattern": "^[a-z][a-z0-9-]*$"
       },
@@ -123,6 +123,23 @@
             "type": "integer",
             "minimum": 1
           }
+        },
+        "position": {
+          "description": "The controller's anchor (17.1) as x, y, z. Present when it has one.",
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number"
+          }
+        },
+        "regions": {
+          "description": "In a scenario with a scene: the names of the regions the controller is a member of, in declared order.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
         }
       }
     },
@@ -150,7 +167,10 @@
             "rejected",
             "activated",
             "ended",
-            "cancelled"
+            "cancelled",
+            "moved",
+            "entered",
+            "left"
           ]
         },
         "effect": {
@@ -161,13 +181,17 @@
           "description": "The Name of the ability, for an ability event.",
           "type": "string"
         },
+        "region": {
+          "description": "The Name of the region, for `entered` and `left`.",
+          "type": "string"
+        },
         "timeline": {
-          "description": "The position, from 0, of the timeline entry that directly caused the event. Absent for anything that follows later.",
+          "description": "The position, from 0, of the timeline entry that directly caused the event: an application, an activation, a move, or the evaluation an entry or exit belongs to. Absent for anything that follows later and for the evaluation at load.",
           "type": "integer",
           "minimum": 0
         },
         "controller": {
-          "description": "Several controllers: the controller the effect is on, or that owns the ability.",
+          "description": "Several controllers: the controller the effect is on, that owns the ability, that moved, or that entered or left the region.",
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]*$"
         },
@@ -178,7 +202,7 @@
         "states": {
           "description": "Several controllers: the state of every controller after the event. A controller that is not created yet (the event is a startup effect of a controller declared before it) has its `initial_states` entry.",
           "type": "object",
-          "minProperties": 2,
+          "minProperties": 1,
           "propertyNames": {
             "pattern": "^[a-z][a-z0-9-]*$"
           },
@@ -193,8 +217,17 @@
             "effect"
           ],
           "not": {
-            "required": [
-              "ability"
+            "anyOf": [
+              {
+                "required": [
+                  "ability"
+                ]
+              },
+              {
+                "required": [
+                  "region"
+                ]
+              }
             ]
           },
           "properties": {
@@ -216,8 +249,17 @@
             "ability"
           ],
           "not": {
-            "required": [
-              "effect"
+            "anyOf": [
+              {
+                "required": [
+                  "effect"
+                ]
+              },
+              {
+                "required": [
+                  "region"
+                ]
+              }
             ]
           },
           "properties": {
@@ -228,6 +270,59 @@
                 "ended",
                 "cancelled"
               ]
+            }
+          }
+        },
+        {
+          "required": [
+            "region"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "effect"
+                ]
+              },
+              {
+                "required": [
+                  "ability"
+                ]
+              }
+            ]
+          },
+          "properties": {
+            "event": {
+              "enum": [
+                "entered",
+                "left"
+              ]
+            }
+          }
+        },
+        {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "effect"
+                ]
+              },
+              {
+                "required": [
+                  "ability"
+                ]
+              },
+              {
+                "required": [
+                  "region"
+                ]
+              }
+            ]
+          },
+          "properties": {
+            "event": {
+              "const": "moved"
             }
           }
         }
