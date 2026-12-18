@@ -36,6 +36,7 @@ scenario is wrong, and the specification decides which.
 | `E05` | A wait is due at its own time, whatever the update step; a call made at the instant a wait is due is processed before it | §8.4, §9.3, §10.7 |
 | `E06` | A wait due at the instant of a periodic execution completes before it | §5.2, §9.3, §10.7 |
 | `E07` | An execution on one controller precedes an expiry on another at the same instant, whichever was created first | §9.3, §9.4.2 |
+| `E08` | Of two hostile targets equally near, an ability without a supplied target hits the one created first | §10.8, §17.2 |
 
 `E05` and `E06` only tell a runtime apart when the clock is advanced in large steps as
 well as small ones. Run them, like the core corpus, at several step sizes.

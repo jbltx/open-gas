@@ -516,7 +516,11 @@ the `Team` of each GC (§17.2).
   of `Nearest(ownerAnchor, 1, filter)` (§17.2) that lies within range.
 
 Range is the task's `MaxRange`, falling back to the ability's `MaxRange` (§8.7); when neither is
-set or the value is `0`, range is unbounded. Because rule 2 is a deterministic §17.2 query, an
+set or the value is `0`, range is unbounded. With an unbounded range no distance is measured: rule 1
+selects a supplied target even when it or the owner has no anchor, and rule 2 selects the nearest
+candidate at any distance. With a range, a missing anchor on either side is out of range (§17.3).
+Rule 2 is a spatial query, so an owner without an anchor selects nobody. When two candidates are
+equally near, the one created first is selected (the §17.2 tie-break). Because rule 2 is a deterministic §17.2 query, an
 ability authored with `ApplyEffectToTarget` behaves the same on a runtime that has no targeting
 presentation at all.
 

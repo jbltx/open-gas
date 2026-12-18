@@ -114,8 +114,12 @@ interface SpatialQuery {
   `ExcludeSelf` do not. `ExcludeSelf` matches every other GC regardless of team and is the appropriate
   default for area effects.
 . *Determinism.* For a fixed world state and identical inputs, a query MUST return the same set, and
-  ordered queries (`Nearest`) MUST return a stable order, with ties broken deterministically (e.g. by
-  GC id). This is required for the predicted spatial queries of §17.7.
+  ordered queries (`Nearest`) MUST return a stable order, with ties broken by ascending _GC
+  identifier_. The GC identifier is the GC's position in the creation order of its world: of two
+  GCs, the one created first comes first. A scene creates its placements in declaration order
+  (§18.3), so among placed instances it is placement order. On a networked title the order is the
+  authority's, not the order in which replicas reached a client, and a restored world keeps the
+  order its GCs had at capture (§14). This is required for the predicted spatial queries of §17.7.
 . *Non-spatial GCs* (§17.1) are never returned.
 . *Cost.* Queries are not free. Their tick cadence is governed by the §10.6 spatial task budgets
   (gameplay-critical hit/target detection every frame; ambient/aura acquisition every 50–100 ms).
