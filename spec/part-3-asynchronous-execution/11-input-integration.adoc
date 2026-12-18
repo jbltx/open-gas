@@ -404,4 +404,15 @@ Implementations MUST respect the `bIsRebindable` flag on bindings. Only bindings
 
 When a player remaps a binding, the runtime SHOULD check for conflicts (two bindings in the same Action Set using the same Device Input) and either warn the player or swap the conflicting binding.
 
+==== 11.9 Input Routing
+
+The sections above say what a device input becomes. This one says which GC receives it: the "owning GC" of §11.3.
+
+. *Local players.* A runtime has zero or more _local players_, numbered from `0`. The number is the player's `PlayerIndex`. Each device feeds one local player; how devices are assigned to players is the runtime's concern.
+. *Controlled GC.* A local player controls at most one GC at a time, and a GC is controlled by at most one local player. A scene placement with `PlayerIndex: n` (§18.2) is the GC that player `n` controls once the scene is loaded. Title code MAY give a player another GC at any time: a respawn, a vehicle, a possessed creature.
+. *What control means.* The Action Sets of a player are activated from the tags of the GC it controls (§11.3). When one of the player's Actions triggers, that GC attempts to activate each of its grants whose `InputID` names the Action (§4.6).
+. *GCs nobody controls.* A GC that no local player controls receives no input. Its grants MAY still carry an `InputID`: its abilities are activated by code (AI, title logic), so one controller configuration serves a player and a bot.
+. *Not state.* Which GC a player controls is not GC state. It is not saved (§14), and it says nothing about affiliation (§17.2): a bot on the player's side is not controlled by the player.
+. *Networked titles.* `PlayerIndex` numbers the players of one machine. Which machine's player controls which GC is decided by the title's session logic; a placement's `PlayerIndex` is then the default for a single machine.
+
 '''

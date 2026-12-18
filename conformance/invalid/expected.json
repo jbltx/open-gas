@@ -163,6 +163,10 @@
     "keyword": "minLength",
     "path": "Placements/0/Team"
   },
+  "scene_placement_negative_player_index.yaml": {
+    "keyword": "minimum",
+    "path": "Placements/0/PlayerIndex"
+  },
   "scene_position_two_items.yaml": {
     "keyword": "minItems",
     "path": "Placements/0/Position"

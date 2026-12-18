@@ -43,6 +43,11 @@
             "type": "string",
             "description": "Stable identity for this instance, used as the persistence key"
           },
+          "PlayerIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The local player whose input is routed to this instance, numbered from 0 (§11.9). Omitted = the instance receives no input. Unique among the enabled placements of a loaded world"
+          },
           "Position": {
             "type": "array",
             "description": "World position as x, y, z",
