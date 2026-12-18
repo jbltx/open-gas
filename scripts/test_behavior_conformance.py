@@ -249,6 +249,23 @@ class BehaviorConformanceTests(unittest.TestCase):
                     self.assertRegex(out.getvalue(), rf"^Behavior conformance OK \({len(observations)} scenarios, \d+ steps\)\n$")
                     self.assertEqual(err.getvalue(), "")
 
+    def test_no_async_fixture_needs_a_pending_conflict_between_two_costs(self):
+        """README, model `async`: an adapter may map each (ability, cost) pair to its own
+        ability. That holds while no fixture starts an ability at one cost when an attempt
+        of that name at another cost is pending."""
+        seen = []
+        start = AsyncActivation.start
+        def watching(model, id, ability="Spell", cost=10, timeout=None):
+            holder = model.current.get(ability)
+            if id not in model.attempts and holder is not None:
+                held = model.attempts[holder]
+                if held["phase"] == "pending" and held["cost"] != cost:
+                    seen.append((id, ability))
+            return start(model, id, ability=ability, cost=cost, timeout=timeout)
+        with patch.object(AsyncActivation, "start", watching):
+            run(CORPUS, failures=[])
+        self.assertEqual(seen, [])
+
     def test_corpus_pins_the_orders_and_identity_rules_it_documents(self):
         """Each rule below is undone in the model; exactly its own scenario must then fail."""
         def failing(**patches):
