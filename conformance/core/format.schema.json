@@ -61,9 +61,9 @@
     "id": {
       "description": "Stable identifier; equals the file name without .json.",
       "type": "string",
-      "pattern": "^[CBPXTGE][0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
+      "pattern": "^[CBPXTMGE][0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
     },
-    "series": {"enum": ["C", "B", "P", "X", "T", "G", "E"]},
+    "series": {"enum": ["C", "B", "P", "X", "T", "M", "G", "E"]},
     "title": {"type": "string", "minLength": 1},
     "spec": {
       "description": "Sections of the specification the scenario pins, e.g. \"5.3\".",
@@ -112,6 +112,11 @@
       "properties": {
         "attributes": {"$ref": "#/definitions/attributes"},
         "effects": {"type": "array", "items": {"$ref": "#/definitions/effect"}},
+        "curves": {
+          "description": "The curves a magnitude may name (9.4.2), shared by every controller of the world.",
+          "type": "array",
+          "items": {"$ref": "#/definitions/curve"}
+        },
         "owned_tags": {"$ref": "#/definitions/owned_tags"},
         "controllers": {
           "description": "Several controllers, created in declared order, in place of `attributes` and `owned_tags`. The reference implementation does not run them.",
@@ -162,14 +167,19 @@
       "oneOf": [{"type": "number"}, {"$ref": "#/definitions/name"}]
     },
     "effect": {
-      "description": "A Gameplay Effect with the entity schema's field names. Duration is a plain number and so is Magnitude (the value a ScalableFloat with a static Value resolves to), unless Magnitude is an AttributeBased object.",
+      "description": "A Gameplay Effect with the entity schema's field names. Duration and Magnitude are plain numbers (the value a ScalableFloat with a static Value resolves to), or a ScalableFloat object that reads a curve; a Magnitude may also be an AttributeBased object.",
       "type": "object",
       "additionalProperties": false,
       "required": ["Name", "DurationPolicy"],
       "properties": {
         "Name": {"$ref": "#/definitions/name"},
         "DurationPolicy": {"enum": ["Instant", "HasDuration", "Infinite"]},
-        "Duration": {"type": "number", "exclusiveMinimum": 0},
+        "Duration": {
+          "type": ["number", "object"],
+          "if": {"type": "object"},
+          "then": {"$ref": "#/definitions/scalable"},
+          "else": {"exclusiveMinimum": 0}
+        },
         "Period": {
           "type": "object",
           "additionalProperties": false,
@@ -191,7 +201,11 @@
               "Magnitude": {
                 "type": ["number", "object"],
                 "if": {"type": "object"},
-                "then": {"$ref": "#/definitions/attribute_based"}
+                "then": {
+                  "if": {"required": ["Type"], "properties": {"Type": {"const": "ScalableFloat"}}},
+                  "then": {"$ref": "#/definitions/scalable"},
+                  "else": {"$ref": "#/definitions/attribute_based"}
+                }
               },
               "Channel": {"type": "string", "minLength": 1}
             }
@@ -215,6 +229,36 @@
           "then": {"not": {"anyOf": [{"required": ["Period"]}, {"required": ["GrantedTags"]}]}}
         }
       ]
+    },
+    "scalable": {
+      "description": "A ScalableFloat magnitude that reads a curve (9.4.2), with the entity schema's field names: Curve(level), or Value × Curve(level) when Value is present. The level is the one the application is made at. A static value is written as a plain number instead.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Type", "Curve"],
+      "properties": {
+        "Type": {"const": "ScalableFloat"},
+        "Value": {"type": "number"},
+        "Curve": {"$ref": "#/definitions/name"}
+      }
+    },
+    "curve": {
+      "description": "A curve with the entity schema's field names (9.4.2). The schema does not require the points to ascend or the names to differ: a scenario may hold a curve a runtime refuses.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Name", "Points"],
+      "properties": {
+        "Name": {"$ref": "#/definitions/name"},
+        "Points": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["In", "Out"],
+            "properties": {"In": {"type": "number"}, "Out": {"type": "number"}}
+          }
+        }
+      }
     },
     "attribute_based": {
       "description": "An AttributeBased magnitude (9.4.2) with the entity schema's field names and defaults: Source reads the instigator, Coefficient 1, both additives 0, Snapshot false. The reference implementation does not run it when written inline.",
@@ -313,7 +357,7 @@
       "required": ["at"],
       "if": {"required": ["activate"]},
       "then": {
-        "not": {"anyOf": [{"required": ["apply"]}, {"required": ["source"]}, {"required": ["remove_at"]}]}
+        "not": {"anyOf": [{"required": ["apply"]}, {"required": ["source"]}, {"required": ["remove_at"]}, {"required": ["level"]}]}
       },
       "else": {
         "required": ["apply"],
@@ -333,6 +377,11 @@
         "target": {
           "description": "With `apply`: the controller the effect is applied to, required when there are several. With `activate`: the target the activation carries, if any.",
           "$ref": "#/definitions/id"
+        },
+        "level": {
+          "description": "With `apply`: the Level the application is made at (9.9), which a curve reads. Omitted: 1.",
+          "type": "integer",
+          "minimum": 1
         },
         "remove_at": {
           "description": "When the instance this application refers to is removed explicitly (RemoveActiveGameplayEffect).",

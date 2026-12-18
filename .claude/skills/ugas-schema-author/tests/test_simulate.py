@@ -1473,6 +1473,36 @@ tr = S.run_trace(world([
 check("executions continue on the original cadence after an extension",
       [t for k, t in kinds(tr) if k == "tick"] == [1.5, 3.0, 4.5, 6.0]
       and tr.count("expire", until=6.0) == 1, f"got {kinds(tr)}")
+# §9.6: the latest application's magnitudes replace the instance's, as when it is
+# made at another level. The latest, not the largest and not the sum.
+def shield(at, value):
+    return eff("Shield", "HasDuration", at=at, duration=8.0, execution_policy="RunInMerge",
+               mods=[("Armor", "Add", value)])
+tr = S.run_trace(world([shield(0.0, 5.0), shield(2.0, 20.0), shield(4.0, 10.0)],
+                       {"Armor": 10.0}), 20.0)
+check("a merge replaces the magnitude with the latest application's",
+      [tr.value_at("Armor", t) for t in (1.0, 3.0, 5.0, 11.9, 12.0)]
+      == [15.0, 30.0, 20.0, 20.0, 10.0],
+      f"got {[tr.value_at('Armor', t) for t in (1.0, 3.0, 5.0, 11.9, 12.0)]}")
+def regen(at, value):
+    return eff("Regen", "HasDuration", at=at, duration=4.0, period=1.0,
+               execution_policy="RunInMerge", mods=[("Health", "Add", value)])
+tr = S.run_trace(world([regen(0.0, 1.0), regen(1.5, 10.0)]), 20.0)
+check("executions after a merge write the latest magnitude, on the old schedule",
+      [t for k, t in kinds(tr) if k == "tick"] == [1.0, 2.0, 3.0, 4.0, 5.0]
+      and tr.base_values_at(1.0)["Health"] == 1001.0
+      and tr.base_values_at(6.0)["Health"] == 1041.0, f"got {tr.base_values_at(6.0)}")
+# The merged instance keeps its place among the modifiers: an Override tie with an
+# effect applied after it is still won by that later effect (§5.3).
+tr = S.run_trace(world([
+    eff("Brand", "HasDuration", at=0.0, duration=8.0, execution_policy="RunInMerge",
+        mods=[("Armor", "Override", 50.0)]),
+    eff("Seal", "HasDuration", at=1.0, duration=20.0, mods=[("Armor", "Override", 70.0)]),
+    eff("Brand", "HasDuration", at=2.0, duration=8.0, execution_policy="RunInMerge",
+        mods=[("Armor", "Override", 60.0)])], {"Armor": 10.0}), 30.0)
+check("a merge at a new magnitude does not make the instance the last applied",
+      tr.value_at("Armor", 0.5) == 50.0 and tr.value_at("Armor", 3.0) == 70.0,
+      f"got {tr.value_at('Armor', 3.0)}")
 # Infinite on either side: the merged instance has no end.
 for label, first, second in (
     ("a timed instance merged with an Infinite application",

@@ -47,6 +47,20 @@
     "G14-shooter-aim-down-sights",
     "G15-sports-sprint-drain",
     "G16-combat-block-slows-movement",
+    "M01-curve-at-a-point",
+    "M02-linear-between-two-points",
+    "M03-flat-outside-the-points",
+    "M04-value-times-curve",
+    "M05-one-point-is-a-constant",
+    "M06-each-instance-keeps-its-level",
+    "M07-duration-from-a-curve",
+    "M08-every-execution-uses-the-level",
+    "M09-merge-takes-the-latest-level",
+    "M10-merge-level-changes-later-executions",
+    "M11-unresolved-curve-fails-the-application",
+    "M12-a-refused-curve-resolves-nothing",
+    "M13-queued-instance-keeps-its-level",
+    "M14-duration-that-evaluates-to-zero-fails",
     "P01-duration-over-period-executions",
     "P02-execute-on-application-adds-one",
     "P03-execution-at-expiry-precedes-removal",
@@ -90,6 +104,7 @@
     "X18-tag-tests-match-whole-segments",
     "X19-application-and-removal-at-one-instant",
     "X20-queued-instance-executes-in-the-order-it-started",
-    "X21-queued-instance-is-last-applied-from-its-start"
+    "X21-queued-instance-is-last-applied-from-its-start",
+    "X22-merge-does-not-make-the-instance-last-applied"
   ]
 }
