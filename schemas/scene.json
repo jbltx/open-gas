@@ -129,7 +129,7 @@
           },
           "Origin": {
             "type": "array",
-            "description": "Sphere or box centre, or capsule reference point, as x, y, z",
+            "description": "World position as x, y, z. Sphere or box centre; for a capsule, the point P0 and P1 are measured from (§17.4)",
             "items": {
               "type": "number"
             },
@@ -152,7 +152,7 @@
           },
           "Orientation": {
             "type": "array",
-            "description": "Box rotation as a quaternion x, y, z, w",
+            "description": "Box rotation as a quaternion x, y, z, w; identity if absent",
             "items": {
               "type": "number"
             },
@@ -161,7 +161,7 @@
           },
           "P0": {
             "type": "array",
-            "description": "First capsule endpoint as x, y, z",
+            "description": "First capsule end point, as an x, y, z offset from Origin (§17.4)",
             "items": {
               "type": "number"
             },
@@ -170,7 +170,7 @@
           },
           "P1": {
             "type": "array",
-            "description": "Second capsule endpoint as x, y, z",
+            "description": "Second capsule end point, as an x, y, z offset from Origin (§17.4)",
             "items": {
               "type": "number"
             },
