@@ -210,6 +210,7 @@ class Prediction:
         self.ready = True
         self.next_base = 1
         self.frame_actions = 0
+        self.rolls = {}  # Base:Sub -> raw words drawn by surviving speculative nodes
 
     def _apply(self, request, replay=False, subs=None):
         allowed = set(subs) if subs is not None else {n["sub"] for n in request["nodes"]}
@@ -227,6 +228,11 @@ class Prediction:
             self.state["mana"] -= node["cost"]
             self.state["cooldowns"].append(label)
             applied.append(node["sub"])
+            if node.get("draws"):
+                # §9.5: one stream per (Seed of the Base, Sub), started again on every execution,
+                # so a replay draws the same words again instead of continuing the stream.
+                stream = RNG(request["seed"], node["sub"])
+                self.rolls[label] = [stream.raw() for _ in range(node["draws"])]
             if label in self.cancelled:
                 continue  # ended locally: cost and cooldown stay, no owned tag, no presentation
             self.state["tags"].append(label)
@@ -261,11 +267,13 @@ class Prediction:
             period["count"] += count
             self.state["mana"] += count * self.tick_mana
 
-    def submit(self, base, nodes, predictable=True, local_failure=False, late_nonpredictable=False):
+    def submit(self, base, nodes, predictable=True, local_failure=False, late_nonpredictable=False,
+               seed="42"):
         payload = {"base": base, "nodes": deepcopy(nodes), "predictable": predictable,
-                   "local_failure": local_failure, "late_nonpredictable": late_nonpredictable}
+                   "local_failure": local_failure, "late_nonpredictable": late_nonpredictable, "seed": seed}
         # Identity is compared after defaults: an omitted optional node field equals its default.
-        identity = {**payload, "nodes": [{"target": None, "authority_only": False, "blocked_by": [], **node}
+        identity = {**payload, "nodes": [{"target": None, "authority_only": False, "blocked_by": [], "draws": 0,
+                                          **node}
                                          for node in nodes]}
         if base <= self.watermark:
             return  # retired identity; cannot execute again
@@ -297,10 +305,12 @@ class Prediction:
         self.frame_actions += len(nodes)
         before = deepcopy(self.state)
         overlays = self.overlays.copy()
+        rolls = deepcopy(self.rolls)
         subs = self._apply(request)
         if request["local_failure"] or request["late_nonpredictable"]:
             self.state = before
             self.overlays = overlays
+            self.rolls = rolls
             self.trace.append("unwind:" + str(base))
             return
         if not subs:
@@ -312,6 +322,7 @@ class Prediction:
         self.state = deepcopy(self.baseline)
         self.state["tags"] = [tag for tag in self.state["tags"] if tag not in self.cancelled]
         self.overlays.clear()
+        self.rolls = {}
 
     def _discard(self, reason):
         self._show_baseline()
@@ -447,7 +458,8 @@ class Prediction:
                 "pending": sorted(set(self.requests) - set(self.terminal)), "journal": [a["request"]["base"] for r in self.journal for a in r["actions"] if a["kind"] == "request"],
                 "history_frames": len(self.journal),
                 "ready": self.ready, "revision": self.revision, "watermark": self.watermark,
-                "epoch": self.epoch, "trace": self.trace[:]}
+                "epoch": self.epoch, "trace": self.trace[:],
+                "rolls": deepcopy(self.rolls)}
 
 
 MODELS = {"rng": RNG, "async": AsyncActivation, "prediction": Prediction}

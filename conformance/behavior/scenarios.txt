@@ -88,6 +88,8 @@ R3-child-stream.json
 R3-numeric-representation.json
 R4-authority-fallback.json
 R4-late-nonpredictable.json
+R4-replay-restores-stream.json
+R4-streams-per-seed-and-sub.json
 R5-default-integer-range.json
 R5-integer-bounds.json
 R5-integer-rejection.json

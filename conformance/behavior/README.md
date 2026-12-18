@@ -17,11 +17,12 @@ directory that is not listed (so a scenario saved as `.jsn` or `.json.bak` is no
 skipped), and when `scenarios.txt` itself is absent. Add a scenario by adding its file and its
 line. Series prefixes: `A` asynchronous activation, `N` network prediction, `R` RNG.
 
-A series can be adopted alone, with one exception: `R4-authority-fallback` and
-`R4-late-nonpredictable` show the two fallbacks of §9.5 rule 4 (prediction declined,
-prediction unwound). They observe no draw: passing them says nothing about a stream surviving
-replay. They use the `prediction` model, so a runtime finishes series R only once it
-implements that model.
+A series can be adopted alone, with one exception: the `R4` fixtures use the `prediction`
+model, so a runtime finishes series R only once it implements that model.
+`R4-authority-fallback` and `R4-late-nonpredictable` show the two fallbacks of §9.5 rule 4
+(prediction declined, prediction unwound) and that neither leaves a draw.
+`R4-replay-restores-stream` and `R4-streams-per-seed-and-sub` show §9.5 rule 3: a predicted
+node draws from the stream of its Seed and Sub, and replay draws the same words again.
 
 ## Fixture format
 
@@ -218,7 +219,7 @@ order. A cancelled node adds its cooldown and no tag.
 
 | Operation | Arguments (default) | Meaning |
 |---|---|---|
-| `submit` | `base`, `nodes`, `predictable` (true), `local_failure` (false), `late_nonpredictable` (false) | One independent input: a root (Sub 0, `parent: null`) and its same-frame dependents in increasing Sub order. Each node charges `cost` and grants a cooldown and a tag labelled `Base:Sub`. An optional `target` (a non-empty string) creates a presentation overlay only, never a mutation of another GC; `authority_only` suppresses even that. An optional `blocked_by` (labels, default none) makes the node ineligible while the shown state holds any of them in `tags`, `cooldowns` or `effects`. The client predicts when it can and submits to authority exactly once either way. `predictable: false` stands for any failed eligibility check; the other two flags make prediction fail after partial work, which is unwound. An adapter may realise `predictable: false` with any eligibility failure it has, for example a request with no seed, as long as it is part of the request's payload. Repeating a `base` with the same payload is a retransmission; a `base` at or below the watermark is retired and ignored. |
+| `submit` | `base`, `nodes`, `predictable` (true), `local_failure` (false), `late_nonpredictable` (false), `seed` (`"42"`) | One independent input: a root (Sub 0, `parent: null`) and its same-frame dependents in increasing Sub order. Each node charges `cost` and grants a cooldown and a tag labelled `Base:Sub`. An optional `target` (a non-empty string) creates a presentation overlay only, never a mutation of another GC; `authority_only` suppresses even that. An optional `blocked_by` (labels, default none) makes the node ineligible while the shown state holds any of them in `tags`, `cooldowns` or `effects`. An optional `draws` (0 to 16, default 0) is the number of raw words the node draws each time it is applied, from the `ugas-pcg32-v1` stream of (`seed`, its Sub); `seed` is the Seed the server assigned to the Base, as unsigned decimal text. The client predicts when it can and submits to authority exactly once either way. `predictable: false` stands for any failed eligibility check; the other two flags make prediction fail after partial work, which is unwound. An adapter may realise `predictable: false` with any eligibility failure it has, for example a request with no seed, as long as it is part of the request's payload. Repeating a `base` with the same payload is a retransmission; a `base` at or below the watermark is retired and ignored. |
 | `advance` | `milliseconds`, `frames` (1), `simulation_ms` (`milliseconds`) | Advance local monotonic time by `milliseconds` over `frames` simulated steps. `simulation_ms` is the game time those steps simulate; it differs from `milliseconds` under pause or time scale and does not affect the window. Both totals are split across the frames: step *i* ends at floor(total × *i* / frames) and the last step ends exactly at the total. With `frames: 0` only the clock moves and expiry is checked: nothing is simulated or recorded and per-frame action capacity is not reset; `simulation_ms` must then be absent or zero. |
 | `update` | `revision`, `state`, `outcomes`, `resolved_through` (0), `included` (none), `checkpoint_frame` (0), `complete_history` (true), `epoch` (current), `owner` (current) | An authoritative update. It is ignored without error when `epoch` or `owner` does not match or `revision` is not newer. That test comes first: an ignored update is not validated, so its content raises no error and forces no resynchronization. `outcomes` lists complete per-Base results (`accepted` has one boolean per node, in Sub order). `included` lists Bases that `state` already represents and that have no outcome in this update. A Base with an outcome in `outcomes` is incorporated without being listed. No node of an incorporated Base is replayed. `checkpoint_frame` is the client frame `state` represents: recorded steps at or before it are not replayed. `resolved_through` is the contiguous terminal watermark, counted in Bases. `complete_history: false` says the replay suffix is unavailable. |
 | `receipt` | `base` | The server received the request. It resolves nothing. |
@@ -242,6 +243,7 @@ keep that true.
 | `watermark` | integer | Last accepted `resolved_through`. |
 | `epoch` | integer | Current connection epoch. |
 | `trace` | array, event order | See below. |
+| `rolls` | object keyed by `Base:Sub` | Raw words (as `output` in model `rng`) drawn by each surviving speculative node that draws. |
 
 Trace entries:
 
@@ -299,6 +301,12 @@ Within one `update`, the replay entries appear in journal order, followed by `up
   update (decreasing or impossible watermark, watermark over a pending input, unknown,
   duplicate, partial or dependency-violating outcomes, or a changed terminal outcome) fails
   with its error, applies nothing, and forces resynchronization.
+- Draws (§9.5): a node's stream is started again from (`seed`, Sub) each time the node is
+  applied, so a replay draws the same words again; it does not continue the stream. `rolls`
+  holds only surviving speculation: each replay rebuilds it, expiry, resynchronization and
+  `reconnect` empty it, an unwound prediction leaves nothing, and a Base that an update
+  incorporates has no entry. A cancelled node still draws. The model covers draws made when a
+  node is applied, not draws by a periodic effect after its activation.
 - A cancel record is kept until its request is at or below the watermark and an accepted
   update's `state` no longer lists the node's tag. `reconnect` frees all.
 
