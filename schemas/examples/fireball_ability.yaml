@@ -2,8 +2,8 @@
 # An offensive magic ability with tag-based requirements. Its Tasks are the whole ability: a
 # runtime needs no code for it (§10.7). The two presentation tasks only change how the cast looks,
 # and a runtime without them completes them at once. The cast time is a WaitDelay, and the hit is
-# an ApplyEffectToTarget on the nearest hostile controller in range (§10.8). Who is hostile is the
-# runtime's team model (§17.2): the arena scene marks the two sides with Faction tags.
+# an ApplyEffectToTarget on the nearest hostile controller in range (§10.8). Who is hostile is
+# answered by the team model (§17.2).
 
 $schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_ability.json
 Name: FireballAbility
