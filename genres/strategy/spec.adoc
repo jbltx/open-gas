@@ -62,8 +62,8 @@ Effects on top of the core Universal Gameplay Ability System specification.
   `OwnedTags` (§4.3) and every ability requires it. The registry declares it so the pack resolves on
   its own. There is no `State.Dead` in this pack: destroying a unit at `Health` `0` is an engine seam.
 * Which side a unit is on is *not* a tag. Abilities filter targets with the relative `Affiliation`
-  of §17.2 (`Hostile`, `Allied`), resolved against the acting unit by the engine's team model, so the
-  same data serves every player.
+  of §17.2 (`Hostile`, `Allied`), resolved against the acting unit from the `Team` of each GC, so
+  the same data serves every player.
 * Unit state (`Unit.State.Constructing`, `Unit.State.Slowed`, …) is mutated *only through Effects*
   (§3.1, §9.7) — abilities gate on tags and apply Effects, they never write tags directly. The income
   cadence is the core periodic-effect mechanism (§9.3), the tech stacking is the core modifier
@@ -258,7 +258,7 @@ Defined in `entities/tag_registry.yaml` (additive only):
 * *Cooldowns* — `Cooldown.Ability.Attack|Train|AreaStrike`, granted by the cooldown effects.
 * *Lifecycle* — `State.Alive`, held through each configuration's `OwnedTags`.
 
-There are no faction tags: sides are the engine's team model, queried through `Affiliation`.
+There are no faction tags: a side is the `Team` of a GC (§17.2), queried through `Affiliation`.
 
 [[genre-abilities]]
 == Genre Abilities
@@ -363,8 +363,8 @@ pack to play as intended.
 
 | Spatial queries and affiliation
 | `Affiliation: Hostile` / `Allied`, `MaxRange`, `Radius`
-| Give units a spatial anchor and provide the team model that decides which GCs are hostile or
-  allied to the acting unit (§17.2). No faction tag is involved.
+| Give units a spatial anchor, and give each unit the `Team` of the player it belongs to, which
+  decides which GCs are hostile or allied to the acting unit (§17.2). No faction tag is involved.
 
 | Presentation task
 | `WaitTargetData` (`TargetingMethod: BuildingPlacement`)

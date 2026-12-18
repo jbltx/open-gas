@@ -108,8 +108,8 @@ Defined in `entities/tag_registry.yaml` (additive only):
 * *Items* — `Item.Equipped.*`, `Item.Type.*`, `Item.Rarity.Legendary`.
 * *Classes* — `Class.Barbarian|Sorcerer|Rogue`.
 
-There are no team tags: who is hostile to whom is the runtime's team model, queried through
-`Affiliation` (core spec §10.8).
+There are no team tags: who is hostile to whom follows from the `Team` of each GC (core spec
+§17.2), queried through `Affiliation` (core spec §10.8).
 
 [[genre-abilities]]
 == Genre Abilities
@@ -183,8 +183,8 @@ pack plays as described.
 
 | Spatial queries and affiliation
 | `MaxRange`, `Radius`, `Affiliation: Hostile` on both abilities
-| Provide the core spec §17.2 spatial index and a team model in which monsters are `Hostile` to
-  the hero. `GA_BasicAttack` uses a target supplied with the activation when there is one.
+| Provide the core spec §17.2 spatial index, and give the hero and the monsters two different
+  `Team` values (core spec §17.2). `GA_BasicAttack` uses a target supplied with the activation when there is one.
 
 | Title logic
 | `GE_Weapon_FireSword`, `GE_Regeneration`, `GE_Stunned`

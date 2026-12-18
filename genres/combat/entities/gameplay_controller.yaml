@@ -2,7 +2,7 @@
 # Base Values are the FighterCombatSet defaults. No startup effects: every state in this pack is
 # applied during play (GE_Blocking by GA_Block, stuns by the hit resolution, GE_Stagger by the
 # Poise threshold seam). OwnedTags lists only what a fighter in a match always has; which fighter is
-# hostile to which is the runtime's team model (Affiliation), not a tag.
+# hostile to which follows from the Team of each fighter (core spec 17.2), not from a tag.
 #
 # Worked example - this fighter holds Block and takes one heavy hit (attacker AttackPower 20 x the
 # heavy's move multiplier 2.5 = 50 raw). ExecCalc_MeleeResolution writes the results to the Base

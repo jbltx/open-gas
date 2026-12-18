@@ -6,6 +6,7 @@ Placements:
     PlayerIndex: 0
     Position: [0, 0, 0]
     Rotation: [0, 0, 0, 1]
+    Team: Red
 Regions:
   - Name: MudPatch
     Shape: Sphere

@@ -2,7 +2,7 @@
 # The core lifecycle tag it uses (State.Alive) is declared at the end so the pack resolves as a
 # standalone entity set. Each state tag's description names the effect that grants it and what
 # applies that effect. Team membership is NOT a tag: abilities filter targets with a relative
-# Affiliation (core spec 10.8), answered by the engine's team model.
+# Affiliation (core spec 10.8), answered from the Team of each GC (core spec 17.2).
 
 $schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_tag.json
 Tags:

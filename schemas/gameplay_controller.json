@@ -233,6 +233,11 @@
       },
       "description": "Config: tags this GC always has, granted through one runtime-generated Infinite effect at initialisation (§4.3). Never part of a snapshot (§14)"
     },
+    "Team": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Config: the team every GC created from this configuration is on, unless a scene placement names another (§17.2). Two GCs of one team are Allied, of two teams Hostile; a GC without a team is Neutral to every other. Never part of a snapshot"
+    },
     "ReplicationMode": {
       "type": "string",
       "enum": [

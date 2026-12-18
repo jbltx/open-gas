@@ -316,12 +316,8 @@ Tags:
     AllowMultiple: false
 
   # Scene tags (arena_scene.yaml)
-  - Tag: Faction.Player
-    Description: Entity is on the player's side
-    AllowMultiple: false
-
-  - Tag: Faction.Enemy
-    Description: Entity is hostile to the player
+  - Tag: Rank.Runt
+    Description: A weaker instance of its kind
     AllowMultiple: false
 
   - Tag: Zone.Hazard.Fire
@@ -1141,7 +1137,11 @@ $defs:
 
 ```yaml
 # Example: Fireball Ability
-# Demonstrates an offensive magic ability with tag-based requirements
+# An offensive magic ability with tag-based requirements. Its Tasks are the whole ability: a
+# runtime needs no code for it (§10.7). The two presentation tasks only change how the cast looks,
+# and a runtime without them completes them at once. The cast time is a WaitDelay, and the hit is
+# an ApplyEffectToTarget on the nearest hostile controller in range (§10.8). Who is hostile is
+# answered by the team model (§17.2).
 
 $schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_ability.json
 Name: FireballAbility
@@ -1166,14 +1166,19 @@ Tasks:
     Params:
       MontageToPlay: Anim_CastFireball
       PlayRate: 1.0
-  - Type: WaitGameplayEvent
+  - Type: WaitDelay
     Params:
-      EventTag: Event.Montage.CastPoint
+      Duration: 0.5  # cast time, in tick-time units
   - Type: SpawnProjectile
     Params:
       ProjectileClass: Projectile_Fireball
       Speed: 2000.0
       Gravity: -980.0
+  - Type: ApplyEffectToTarget
+    Params:
+      EffectClass: SimpleDamageEffect
+      Affiliation: Hostile
+      MaxRange: 20
 Metadata:
   DisplayName: Fireball
   Description: Launch a ball of fire at the target, dealing damage on impact
@@ -1387,6 +1392,11 @@ properties:
       pattern: "^[A-Z][a-zA-Z0-9]*(\\.[A-Z][a-zA-Z0-9]*)*$"
     description: "Config: tags this GC always has, granted through one runtime-generated Infinite effect at initialisation (§4.3). Never part of a snapshot (§14)"
 
+  Team:
+    type: string
+    minLength: 1
+    description: "Config: the team every GC created from this configuration is on, unless a scene placement names another (§17.2). Two GCs of one team are Allied, of two teams Hostile; a GC without a team is Neutral to every other. Never part of a snapshot"
+
   ReplicationMode:
     type: string
     enum: [Minimal, Mixed, Full, None]
@@ -1439,8 +1449,10 @@ AttributeSets:
 GrantedAbilities:
   - AbilityClass: FireballAbility
     Level: 1
+    InputID: Fire
 OwnedTags:
   - State.Alive
+  - State.CanCast
 ReplicationMode: Mixed
 Metadata:
   DisplayName: Player Character
@@ -2371,6 +2383,10 @@ properties:
             type: number
           minItems: 4
           maxItems: 4
+        Team:
+          type: string
+          minLength: 1
+          description: The instance's team, in place of the one its controller configuration names (§17.2). Two instances of one team are Allied, of two teams Hostile; without a team, Neutral
         StartupTags:
           type: array
           description: Tags held by the instance for its lifetime, granted through one runtime-generated Infinite effect (§18.2)
@@ -2568,6 +2584,8 @@ properties:
 # Example: Arena Scene
 # A small combat arena — a player, two enemies, a hazard zone, and a respawn point.
 # PlayerCharacter and Goblin name the controller configurations in arena_controllers.yaml (§18.2).
+# Team puts each instance on a side (§17.2): the goblins are Hostile to the player and Allied with
+# each other. StartupTags classify an instance; they do not decide who is hostile.
 # The lava pit shows both region forms (§17.4): an effect applied on entry and removed on exit,
 # and the GrantedTags shorthand.
 
@@ -2578,20 +2596,19 @@ Placements:
     InstanceId: player-1
     PlayerIndex: 0  # the first local player's input is routed to this instance (§11.9)
     Position: [0, 0, 0]
-    StartupTags:
-      - Faction.Player
+    Team: Player
   - Controller: Goblin
     InstanceId: goblin-1
     Position: [5, 0, 3]
+    Team: Enemy
     StartupTags:
-      - Faction.Enemy
+      - Rank.Runt
     AttributeOverrides:
       Health: 60
   - Controller: Goblin
     InstanceId: goblin-2
     Position: [-4, 0, 6]
-    StartupTags:
-      - Faction.Enemy
+    Team: Enemy
 Regions:
   - Name: LavaPit
     Shape: Sphere

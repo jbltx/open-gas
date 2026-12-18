@@ -255,8 +255,8 @@ pack plays as described.
 
 | Spatial queries and affiliation
 | `Radius`, `Affiliation: Hostile` on `GA_GroundPound`
-| Provide the core spec §17.2 spatial index and a team model in which enemies are `Hostile` to the
-  hero.
+| Provide the core spec §17.2 spatial index, and give the hero and the enemies two different
+  `Team` values (core spec §17.2).
 |===
 
 The pack uses no execution calculation, magnitude calculator, curve table, custom input modifier,

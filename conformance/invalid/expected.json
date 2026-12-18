@@ -159,6 +159,10 @@
     "keyword": "required",
     "path": "Params"
   },
+  "scene_placement_empty_team.yaml": {
+    "keyword": "minLength",
+    "path": "Placements/0/Team"
+  },
   "scene_placement_negative_player_index.yaml": {
     "keyword": "minimum",
     "path": "Placements/0/PlayerIndex"

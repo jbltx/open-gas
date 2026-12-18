@@ -493,7 +493,8 @@ instigator and the ability as `SourceAbility` (§9.9).
 `SpatialFilter` fields `RequireTags`, `ExcludeTags` and `Affiliation`. `Affiliation` is relative to
 the owning GC and defaults to `ExcludeSelf`. An ability that must only hit enemies says
 `Affiliation: Hostile`; it does not test for an absolute tag such as `Team.Hostile`, which would be
-wrong the moment the ability is granted to the other team.
+wrong the moment the ability is granted to the other team. Who is hostile to the owner follows from
+the `Team` of each GC (§17.2).
 
 `ApplyEffectToTarget` selects its single target by the first rule that applies:
 

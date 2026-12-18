@@ -276,7 +276,7 @@
                 "items": {"type": "number"}
               },
               "team": {
-                "description": "The team the consumer's team model puts the controller in (17.2): two controllers of one team are Allied, of two teams Hostile, and a controller without a team is Neutral to every other.",
+                "description": "The controller's Team (17.2), in place of the one its configuration names: two controllers of one team are Allied, of two teams Hostile, and a controller without a team is Neutral to every other.",
                 "type": "string",
                 "minLength": 1
               }

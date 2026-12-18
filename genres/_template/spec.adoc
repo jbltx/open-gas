@@ -122,7 +122,7 @@ The skeleton shows one effect of each kind:
 
 | Spatial queries and affiliation
 | `MaxRange`, `Affiliation: Hostile` on `GA_Example`
-| Provide the core spec §17.2 spatial index and a team model.
+| Provide the core spec §17.2 spatial index, and give each side its own `Team` (core spec §17.2).
 
 | Title logic
 | `GE_ExampleStunned`

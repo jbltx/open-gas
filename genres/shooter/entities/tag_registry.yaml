@@ -1,7 +1,7 @@
 # Shooter genre tag taxonomy. ADDITIVE: introduces genre-specific tags only.
 # The core lifecycle tag it uses (State.Alive) is declared at the end so the pack resolves as a
 # standalone entity set. Team membership is NOT a tag: GA_Fire filters its target with a relative
-# Affiliation (core spec 10.8), answered by the engine's team model.
+# Affiliation (core spec 10.8), answered from the Team of each GC (core spec 17.2).
 
 $schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_tag.json
 Tags:
