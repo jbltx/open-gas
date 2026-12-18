@@ -967,6 +967,8 @@ struct EffectContext {
 }
 ----
 
+An application made with no instigator named is self-applied: the target GC is its instigator, as for a scene instance's startup effects (§18.2). Only a region-applied effect has no instigator (§17.4). When the instigator GC no longer exists, a live `Source` read keeps its last value (§9.4.2) and a cue notification has no instigator (§12.4).
+
 ===== Handle Patterns
 
 Handles provide lightweight references to specs and active effects:
