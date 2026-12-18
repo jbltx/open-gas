@@ -1,5 +1,71 @@
 # ugas
 
+## 1.0.0-draft.19
+
+### Patch Changes
+
+- 269bf01: [Fixed] Four points a runtime found open in asynchronous validation (§8.8) are stated.
+
+  - **Timeouts have an order (§8.8.1).** Several due timeouts are delivered in deadline order, then in the order their attempts became pending. A timeout is not a tick-time event: where one call advances both clocks, tick-time events are processed first.
+  - **The timeout is real time in milliseconds (§8.8.1)**, the adapter's default included. A runtime with no clock of its own takes the monotonic clock from its host.
+  - **A request names a grant by its handle (§8.8.1).** Nothing chooses between two grants of one ability.
+  - **The `async` behaviour model** takes `cost` as a request argument. Its README says an adapter may map each (ability, cost) pair to its own ability, and a test keeps the fixtures compatible with that. It also says the two `R4` fixtures need the `prediction` model.
+
+- 153d255: [Added] A conformance scenario may write an `AttributeBased` `Duration` (an engine part); engine scenarios E13 and E14 pin a Duration evaluated at 0 and a queued instance's Duration.
+- 683482a: [Added] Conformance scenarios for rules a runtime audit found unpinned: `X23` (a Modifier on an unregistered attribute is skipped), `E09` (a target exactly at `MaxRange` is in range), `E10` (evaluate, then write), `E11` (a queued instance snapshots when queued) and `E12` (a merge captures a `Snapshot` again). §9.6 now says a `RunInMerge` re-application evaluates every magnitude again, recapturing a `Snapshot` from the latest application's source. The reference runner now skips such Modifiers before evaluating their magnitudes, as §9.1 says.
+- 7bf3eaf: [Added] The reference checker reports input mappings that repeat a pair of `ActionSet` and `Platform`, a mapping with no `Platform` counting as its own value (§11.5). Every mapping of the pair is reported.
+- 181d3c4: [Changed] Gameplay Cue notifications are stated (§9.7, §12.3, §12.4).
+
+  - A cue's lifetime follows the count of active effect instances that carry its tag, not a granted tag's count.
+  - `Instant` effects send `Execute`; durational effects send `Add` and `Remove`; periodic effects also send `Execute` at each execution, after the `Add`.
+  - Queued `RunInSequence` instances count for no cue until they start; a `RunInMerge` sends nothing.
+  - `CueContext` is defined: cue tag, notification type, target, effect name, `Level`, `EffectContext`, tick time.
+
+- f5d1be5: [Added] The core conformance corpus covers levels and curves: series M, fourteen scenarios the reference implementation runs.
+
+  - **Format.** A timeline `apply` takes an optional `level` (default 1). A world has `curves`, written as the `curve` entity writes them. A `Duration` or `Magnitude` that reads a curve is `{"Type": "ScalableFloat", "Curve": ...}` with an optional `Value`. A pack scenario reads the pack's `curve` entities and the `Level` of a startup effect.
+  - **Series M.** A curve at, between and outside its points; `Value × Curve`; a one-point curve; a `Duration` read from a curve; each instance at its own level; a `RunInMerge` re-application at another level, also on a periodic effect; a queued instance; an unresolved curve, a refused curve and a `Duration` that evaluates to zero, each failing the application.
+  - **§9.6.** A merged instance keeps its place wherever effects are ordered by when they were applied: a merge does not make it the last applied. `X22` pins it.
+  - The reference simulator replaces a merged instance's magnitudes with the latest application's, as §9.6 already said.
+
+- 86d78ee: [Added] A curve is data: the new `curve` entity type (`schemas/curve.json`) holds the points that a `ScalableFloat` magnitude reads through `Curve` (§9.4.2).
+
+  - `Points` are objects with `In` and `Out`, in strictly ascending `In`, as `CurvePoints` already are on an input modifier. The curve is linear between two points and flat outside them. A runtime refuses a curve whose points are out of order.
+  - `Magnitude.Curve` names a `curve` by `Name`, and curve names are unique in a data set. The reference checker (`check_example_references.py` and `checkReferences` in `@ugas/spec`) reports a `Curve` that names none, a repeated name, and points that are not ascending.
+  - A refused curve, or two curves of one name, does not stop the data set from loading: the runtime reports it, and a magnitude that names it fails its application.
+  - §9.9 says where an application's `Level` comes from: the grant for an ability's cost, cooldown and task effects, the entry for a startup effect, `1` for a scene's startup effects, a region and an API call that gives none. A `Level` is an integer of at least 1.
+  - Curve tables are no longer an engine seam (§15.5). A data set that named a curve supplied by engine code now needs a `curve` document for it.
+  - The example `SimpleDamageEffect` scales with level through the new `DamageByLevel` example curve; it still deals 25 at level 1.
+
+- 6e097da: [Fixed] The dependency cycle rule now says that a live magnitude on a periodic effect's `Multiply` modifier is live and counts (§9.4.2), and that a restore brings back the dependencies of restored instances without running the application tests again (§14.4).
+- 11b67fd: [Fixed] §11.10 orders the bindings of one call across mappings: the current platform's mapping first, then the one that names no platform. §11.5 makes a repeated pair of `ActionSet` and `Platform` an authoring error that a runtime refuses. Rule _Hold thresholds_ now states that outside calls, including a release, and changes of the active Action Sets at a hold's instant are processed before the hold completes.
+- 93079c8: [Fixed] The input and cue chapters settle six open points.
+
+  - A hold's press time is the tick time of its input call; a hold is ordered like a wait begun at its press, and one call that changes several Actions orders them by set priority, set name and binding order.
+  - A completed hold is an edge, and its trigger can be buffered.
+  - A set that becomes active under a held input starts no hold.
+  - A buffered entry is governed by the set it came through.
+  - After a `RunInMerge`, cue notifications carry the latest application's context.
+  - An application with no instigator named is self-applied.
+
+- ea9e33b: [Changed] §11 input: a consuming binding hides its Device Inputs from other Actions' bindings of strictly lower binding Priority, and an Action turned off by hiding triggers no OnReleased; a hidden binding stays off until its input returns to zero. A binding is on when its value is nonzero after modifiers; each modifier is defined on a one-component value, with parameter defaults. Each player has one input buffer, configured per Action Set; the chapter says what enters it, and the buffer drains at each update, and clears on the first activation. HoldThreshold turns a binding on at an exact tick time. Action tags are metadata with no defined behaviour.
+- 24d86a1: [Added] An application or a `RunInMerge` merge whose live magnitude would close a dependency cycle fails and changes nothing (§9.1, §9.4.2, §9.6), with engine scenarios E15 and E16. A queued `RunInSequence` instance's live dependencies count from the moment it is queued.
+- 79189ee: [Changed] Client cancellation of a predicted attempt now ends the local activation (§8.8.5): its owned tag and presentation go, its cost and cooldown stay, and the cancel record is re-applied on replay and over any State that still shows the attempt active, until the request is past the watermark and State no longer shows it. Replay and the first prediction run every §8.3 activation check, and the attempt being replayed is not a conflict with itself (§13.8.5). The behaviour model gains an optional `blocked_by` on a node for the checks other than cost. New fixtures `N6-cancel-ends-local-activation`, `N6-cancel-wins`, `N2-replay-rechecks-blocking-state` and `N1-blocked-at-prediction`. **Breaking for adapters that compare `state`:** in `N5-reconnect-clears-identities` and `N3-numeric-representation` the cancelled attempt's tag is no longer in `state.tags` after `cancel`.
+- bb3ba7d: [Added] The behaviour model's `prediction` model draws RNG words: `submit` takes a `seed`, a node takes `draws`, and the new `rolls` observation shows the words each surviving speculative node drew. A node draws from the stream of its Base's Seed and its Sub, and replay draws the same words again (§9.5). New fixtures `R4-replay-restores-stream` and `R4-streams-per-seed-and-sub`. `R4-authority-fallback` and `R4-late-nonpredictable` now draw and expect `rolls: {}`, so an adapter that passes them today must now report draws.
+- b3aad58: [Changed] Prediction text (§13.4, §13.5, §13.7, §13.8, §8.8) now says what the behaviour model does: the window counts the step about to be simulated, a request is one Base with its nodes, an attempt is `(Base, Sub)` on the wire, the watermark counts Bases, an outcome implies incorporation, a record's step comes before its actions, and `Predicted` gates only async-validated abilities. `PredictedInputRecord.Sequence` and `PredictionUpdate.CheckpointSequence` are removed, and `PredictionUpdate.IncludedAttempts` is renamed `IncludedBases`. The behaviour runner compares `state.period.elapsed` within `1e-9` (loosened with `--rel-tol` and `--abs-tol` under `--results`), and the new fixture `N9-watermark-allocation-boundary` pins the watermark's upper bound. No existing fixture changes.
+- c8d1ea3: [Changed] Scenes and regions: a region evaluation is one instant, its order among the events of that instant is fixed, and evaluation instants are inputs of a run (§17.4, §9.3). Loading a scene ends with one evaluation (§18.3). Exits are decided at each region's turn and removed in application order. A scene with an authoring error is not loaded at all, a disabled placement is not instantiated, and unknown startup or region effect names are authoring errors (§18.2). Box orientation, the boundary note and the override wording are stated (§17.2, §17.4, §18.2). The scene schema now refuses a region `Filter` with `Affiliation` or `MaxResults`: only `RequireTags` and `ExcludeTags` are accepted there. `HalfExtents` components are at least 0.
+- d4f8509: [Added] The conformance scenario format writes a scene (placements and regions, inline or a pack's scene entity), `move` and `evaluate` timeline entries and a `scene` check, and run traces gain positions, region membership and `moved` / `entered` / `left` events; engine scenarios E17 to E36 pin placement start-up order, region entry and exit, filters, overlapping regions and region shapes.
+- 163feae: [Fixed] The run trace format states four points about positions, regions and scenes.
+
+  - A state has `position` whenever its controller has an anchor, also outside scenes.
+  - `regions` changes at the `entered` and `left` events.
+  - A `scene` observation is `{"loaded": true}` for a scene that loads.
+
+- 789bc86: [Added] The `@ugas/spec` npm package ships the authoring skills `gameplay-creator-assistant` and `ugas-schema-author` under `skills/`, so one version pin covers the spec, the schemas and the skills. A skill run from the package validates against the package's own schema bundle.
+- e7625c7: [Fixed] A run trace with several controllers says what `states` holds for a controller that is not created yet: its `initial_states` entry. Controllers are created in declared order, each with its startup effects, so the startup events of one come before the next exists.
+- 952a7d7: [Fixed] `scripts/check_yaml_portability.py` no longer crashes on a plain scalar that YAML 1.1 resolves as a number or a timestamp but cannot convert, such as `0b_`, `0x_` or `2001-13-45`. It reports it as not portable.
+- 9062ad7: [Added] A UGAS YAML document must read the same under YAML 1.1 and YAML 1.2 (§1.3, Data Formats). Plain scalars that the two versions read differently, such as `yes`, `010`, `1:30` or `2001-12-14`, must be quoted. `scripts/check_yaml_portability.py` enforces it in CI.
+
 ## 1.0.0-draft.18
 
 ### Patch Changes
