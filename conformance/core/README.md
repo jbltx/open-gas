@@ -260,6 +260,8 @@ that the rest of the scenario uses.
     names. Two controllers with the same `team` are `Allied`, with different teams
     `Hostile`, and a controller without one is `Neutral` to every other. This is the
     default team model: a consumer runs the scenarios with it.
+- Declared order is also the order of the GC identifiers (§17.2): of two candidates
+  equally near, a query returns the one declared first. `E08` pins it.
 - Controllers are created in declared order, each one completely (its owned tags,
   then its startup effects, applied by itself to itself) before the next, all at
   `t = 0` and before the timeline.
