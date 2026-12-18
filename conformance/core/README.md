@@ -430,7 +430,8 @@ after all its entries and exits. A `move` may also name a controller of the
 several-controllers form that has a `position`; an `evaluate` needs a scene.
 
 A scene a runtime must refuse to load (§18.2) is checked with
-`{"check": "scene", "loaded": false}`; its observation is `{"loaded": false}`. A
+`{"check": "scene", "loaded": false}`. A runtime observes `{"loaded": false}` for a
+scene it refuses and `{"loaded": true}` for one that loads. A
 scenario with that check has it as its only expectation, an empty timeline and
 `duration` 0, and no trace.
 
@@ -540,7 +541,7 @@ python scripts/run_core_conformance.py --results observed.json
 | `affordable` | `{"affordable": boolean}` |
 | `activation` | `{"outcome": "activated" \| "rejected"}` |
 | `active` | `{"active": boolean}` |
-| `scene` | `{"loaded": false}` when the runtime refused the scene |
+| `scene` | `{"loaded": false}` when the runtime refused the scene, `{"loaded": true}` when it loaded it |
 
 Every scenario must be present; a missing, extra or short entry fails.
 
@@ -598,8 +599,9 @@ what a grader keeps, and it means the same thing in every runtime.
   controller all the same: one that is not created yet shows its `initial_states`
   entry.
 - **Scenes.** A scene scenario has `initial_states`, one entry per placement, also when
-  there is one. A state has `position` when the controller has an anchor, and in a
-  scene scenario `regions`: the names of the regions it is a member of, in declared
+  there is one. A state has `position` when the controller has an anchor, in every
+  scenario with a scene or without one, and no `position` key when it has none. In a
+  scene scenario it also has `regions`: the names of the regions it is a member of, in declared
   order. `initial_states` shows the `AttributeOverrides` as Base Values, the
   configuration's owned tags, `position` and `regions: []`. A placement's `StartupTags`
   have no event; they show in the state of the next event.
@@ -610,7 +612,10 @@ what a grader keeps, and it means the same thing in every runtime.
   each exit, the `removed` events in the order the region applied them, then `left`.
   `entered` and `left` carry `region`, not `effect`. `entered` comes even when every
   application was rejected. Their `timeline` is the index of the `evaluate` entry, and
-  is absent for the evaluation at load.
+  is absent for the evaluation at load. A state's `regions` changes at these events:
+  `entered` is the first event whose state lists the region, so the effect events of the
+  entry before it do not list it yet; `left` is the first whose state no longer lists
+  it, so the `removed` events of the exit before it still list it.
 
 The runner writes the reference implementation's traces, and compares a runtime's
 traces with them:
