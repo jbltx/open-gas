@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import dataclasses
 import heapq
 import math
 import sys
@@ -972,6 +973,41 @@ def remove_duration_modifiers(
         ]
 
 
+def replace_duration_modifiers(
+    owner_id: int,
+    old: List[Modifier],
+    new: List[Modifier],
+    attributes: Dict[str, AttributeState],
+    priority: int = 0,
+) -> None:
+    """Give a running instance the modifiers of a later application (§9.6 RunInMerge).
+
+    When the two lists differ only in their values, each value is replaced where it
+    stands, so the instance keeps its place among the modifiers of its attributes
+    (the order an `Override` tie is broken by, §5.3). Otherwise the old modifiers
+    are removed and the new ones registered.
+    """
+    def shape(mods: List[Modifier]) -> list:
+        return [(m.attribute, m.operation, m.channel) for m in mods if m.attribute in attributes]
+
+    if shape(old) != shape(new):
+        remove_duration_modifiers(owner_id, attributes)
+        add_duration_modifiers(owner_id, new, attributes, priority)
+        return
+    fields = {"Add": "add_modifiers", "Multiply": "multiply_modifiers",
+              "AddPost": "add_post_modifiers", "Override": "override_entries"}
+    pending: Dict[tuple, List[float]] = {}
+    for mod in new:
+        if mod.attribute in attributes:
+            pending.setdefault((mod.attribute, mod.operation), []).append(mod.value)
+    for (attribute, operation), values in pending.items():
+        entries = getattr(attributes[attribute], fields[operation])
+        position = 1 if operation != "Multiply" else 2
+        for index, entry in enumerate(entries):
+            if entry[0] == owner_id:
+                entries[index] = entry[:position] + (values.pop(0),) + entry[position + 1:]
+
+
 def parse_simulation(sim_def: Any) -> Dict[str, float]:
     """Validate the `simulation` block and return it.
 
@@ -1370,6 +1406,23 @@ class Engine:
                     if new_end > inst.expire_at:
                         inst.expire_at = new_end
                         self._push(new_end, PHASE_EXPIRE, inst.uid, 0, inst)
+            # The latest application's magnitudes replace the instance's (§9.6):
+            # a merge at another level re-evaluates them. The periodic schedule
+            # is untouched; later executions write the new values.
+            if effect.modifiers != inst.definition.modifiers:
+                held = inst.definition.modifiers
+                if inst.definition.period is not None:
+                    replace_duration_modifiers(
+                        inst.uid,
+                        [m for m in held if m.operation == "Multiply"],
+                        [m for m in effect.modifiers if m.operation == "Multiply"],
+                        self.attributes, inst.definition.priority)
+                else:
+                    replace_duration_modifiers(
+                        inst.uid, held, effect.modifiers, self.attributes,
+                        inst.definition.priority)
+                inst.definition = dataclasses.replace(
+                    inst.definition, modifiers=effect.modifiers)
             self._handles[effect.instance_id] = inst
             self._emit(now, "merge", effect.name)
             return

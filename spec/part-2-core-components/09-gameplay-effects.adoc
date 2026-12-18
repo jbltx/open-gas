@@ -745,6 +745,8 @@ exists under the key does not create a second one. Instead, on the existing inst
 * `Level`, `SetByCaller` magnitudes and the `EffectContext` are replaced by those of the latest
   application, and magnitudes are re-evaluated from them;
 * the periodic schedule is *not* reset, and `ExecuteOnApplication` does not fire again;
+* the instance keeps its place wherever effects are ordered by when they were applied (§5.3,
+  §9.3 rule 4): a merge does not make it the last applied;
 * modifiers and granted tags stay present once; no tag event or cue fires for the merge.
 
 The application returns the handle of the existing instance.

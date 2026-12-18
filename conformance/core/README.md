@@ -35,6 +35,7 @@ renumbered, and its file is `<id>.json`.
 | **P** | Periodic execution: execution count, execution at expiry, 60 executions in one second, order of opposing periodics at a bound, a non-periodic modifier reverts while a periodic one does not, a removal at the instant of an execution or expiry, an execution on application that precedes a removal at the same instant | §9.2, §9.3 |
 | **X** | Execution policies and application failure: `RunInParallel`, `RunInSequence`, `RunInMerge`, `MaxInstances`, instance handles and explicit removal, an instance applied and removed at one instant, `ApplicationRequiredTags` / `ApplicationBlockedTags` | §9.1, §9.3, §9.6 |
 | **T** | Tag reference counts: several grants of one tag, removal order, parent counts (`AllTagCounts`), owned tags | §7.2, §7.3, §9.7 |
+| **M** | Magnitudes at a level: a curve at, between and outside its points, `Value × Curve`, a `Duration` read from a curve, each instance at its own level, a merge that changes the level, a queued instance, an unresolved or refused curve | §9.1, §9.4.2, §9.6, §9.9 |
 | **G** | Genre-pack signature mechanics, built from each pack's real entity files | pack specs |
 | **E** | Scenarios that use an [engine part](#engine-parts). Kept in `../engine/`; this corpus holds none | §8, §9.4.2, §10, §17 |
 
@@ -96,11 +97,20 @@ Exactly one of `world` and `pack`.
   `DurationPolicy`, `Duration`, `Period` (`Period`, `ExecuteOnApplication`),
   `Modifiers` (`Attribute`, `Operation`, `Magnitude`, `Channel`), `GrantedTags`,
   `ApplicationRequiredTags`, `ApplicationBlockedTags`, `ExecutionPolicy`,
-  `MaxInstances`, `Priority`. Two simplifications: `Duration` and `Magnitude` are
-  plain numbers (what a `ScalableFloat` with a static `Value` resolves to), and nothing
-  else of the effect schema is present. Defaults are the specification's:
-  `ExecuteOnApplication` false, `ExecutionPolicy` `RunInParallel`, `Priority` 0, no
-  `MaxInstances`.
+  `MaxInstances`, `Priority`. Two simplifications: a `Duration` or `Magnitude` with a
+  static value is a plain number (what a `ScalableFloat` with a static `Value` resolves
+  to), and nothing else of the effect schema is present. Defaults are the
+  specification's: `ExecuteOnApplication` false, `ExecutionPolicy` `RunInParallel`,
+  `Priority` 0, no `MaxInstances`.
+
+  A `Duration` or `Magnitude` that reads a curve is written as the entity schema writes
+  it: `{"Type": "ScalableFloat", "Curve": "<name>"}`, with an optional `Value`. It is
+  `Curve(level)`, or `Value × Curve(level)`, at the level of the application (§9.4.2).
+- `curves`: the curves a magnitude may name, with the field names of the `curve` entity
+  schema — `Name` and `Points`, each point an `In` and an `Out`. The format does not
+  require the points to ascend, the names to differ or a named curve to exist: a
+  scenario may hold what a runtime refuses, and its expectations then say that the
+  application fails (`M11`, `M12`).
 - `owned_tags`: tags the controller holds for its whole life (a controller's
   `OwnedTags`). Per §9.7 they are one grant from a generated Infinite effect, applied
   first at `t = 0`.
@@ -114,10 +124,10 @@ scenario needs are found by their `$schema` and `Name`, never by file name.
   world is created from. Attributes are those of the attribute sets the controller
   registers, at the set's `DefaultBaseValue` unless the controller gives a `BaseValue`.
   The controller's `OwnedTags` become `owned_tags`, and its `ActiveEffects` are applied
-  at `t = 0` in declared order, after the owned tags and before the timeline. Only an
-  entry's `EffectClass` is read (§4.2). A `Level` changes nothing, since a magnitude that
-  depends on a level is a curve and a curve is refused (below); any other field is
-  snapshot state, which is ignored when a controller is created from a configuration.
+  at `t = 0` in declared order, after the owned tags and before the timeline. An
+  entry's `EffectClass` is read, and its `Level`, `1` when it gives none (§4.6, §9.9);
+  any other field is snapshot state, which is ignored when a controller is created
+  from a configuration. The pack's `curve` entities are the world's curves.
 - `attributes` (optional): restrict the world to these attributes. Modifiers on other
   attributes are dropped; effects keep their tags and timing. The restriction must be
   closed: an in-scope attribute may not be bounded by an out-of-scope one.
@@ -129,8 +139,9 @@ scenario needs are found by their `$schema` and `Name`, never by file name.
 A consumer converts a pack effect to the neutral shape above. `EffectTags`,
 `GameplayCues` and `Metadata` do not change the attribute or tag state of one
 controller and are ignored. The reference adapter refuses everything else it cannot
-express — `Executions`, `GrantedAbilities`, `Area`, a curve, a `SetByCaller` or
-`CustomCalculation` magnitude — so a scenario never silently drops behaviour. An
+express — `Executions`, `GrantedAbilities`, `Area`, a `SetByCaller` or
+`CustomCalculation` magnitude — so a scenario never silently drops behaviour. A
+`ScalableFloat` that reads a `Curve` is kept as it is. An
 `AttributeBased` magnitude is accepted only when it is constant for the whole
 scenario: the backing attribute is in scope, has static bounds and is modified by no
 effect of the scenario. It then equals
@@ -146,6 +157,7 @@ an instant are applied in file order.
 | `at` | When the effect is applied. |
 | `apply` | The effect's `Name`. |
 | `id` | Optional handle that expectations refer to. |
+| `level` | Optional. The `Level` the application is made at (§9.9), which a curve reads. Omitted: `1`. |
 | `remove_at` | Optional. When the instance this application refers to is removed explicitly (`RemoveActiveGameplayEffect(handle)`): the instance it started, the existing instance if it merged, or its queue entry if it is still queued. Nothing happens if the application failed or the instance has already ended. |
 | `comment` | What the entry stands for. |
 
@@ -525,7 +537,12 @@ for the reference implementation, not for the format: see [Engine parts](#engine
   headline number comes out of a calculator is pinned through the inputs the calculator
   reads (see `G08`), not through its output.
 - **Live magnitudes.** `AttributeBased` magnitudes that change during a scenario,
-  `Snapshot`, `SetByCaller`, `Level` and curves. Only constant magnitudes appear.
+  `Snapshot` and `SetByCaller`. A magnitude is a constant or a curve read at the level
+  of its application (series M).
+- **Levels that come from an ability.** A scenario gives the level of each application
+  itself. That an ability's cost, cooldown and task effects are applied at the level of
+  its grant (§9.9) is not exercised, and an `affordable` check gives no level, so its
+  cost effect reads no curve.
 - **A periodic effect's `Multiply` in the Current Value.** `P10` pins that a periodic
   execution never writes a `Multiply` to the Base Value; it does not pin how that
   modifier shows in the Current Value while the effect is active.

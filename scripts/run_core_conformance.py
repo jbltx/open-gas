@@ -68,11 +68,15 @@ SUPPORT_FILES = frozenset({"README.md", "format.schema.json", "manifest.json",
 FORMAT_SCHEMA = "format.schema.json"
 TRACE_SCHEMA = "trace.schema.json"
 # The series the reference implementation runs, and the one it does not.
-SERIES = "CBPXTG"
+SERIES = "CBPXTMG"
 ENGINE_SERIES = "E"
 
 # The name of the generated effect that holds a controller's `OwnedTags` (§9.7).
 OWNED_TAGS_EFFECT = "<OwnedTags>"
+# The simulator has no application that fails for its magnitudes. An application
+# whose curve cannot be resolved (§9.4.2) is given this required tag, which no
+# controller holds, so it fails as §9.1 says: rejected, and nothing changes.
+UNRESOLVED_CURVE_TAG = "Reference.UnresolvedCurve"
 
 # Simulator event kind -> the corpus's vocabulary.
 EVENT_NAMES = {
@@ -209,7 +213,7 @@ def engine_parts(scenario: dict) -> list:
     parts = []
     if "controllers" in world or "controllers" in pack:
         parts.append("several controllers")
-    if any(isinstance(modifier["Magnitude"], dict)
+    if any(isinstance(modifier["Magnitude"], dict) and not is_scalable(modifier["Magnitude"])
            for effect in world.get("effects", [])
            for modifier in effect.get("Modifiers", [])):
         parts.append("an AttributeBased magnitude written inline")
@@ -268,6 +272,49 @@ def engine_problems(scenario: dict) -> list:
     return problems
 
 
+# ------------------------------------------------------------------ curves (§9.4.2)
+class UnresolvedCurve(Exception):
+    """A magnitude names a curve the runtime cannot resolve."""
+
+
+def is_scalable(magnitude) -> bool:
+    return isinstance(magnitude, dict) and magnitude.get("Type") == "ScalableFloat"
+
+
+def usable_curves(documents) -> dict:
+    """`{Name: Points}` of the curves a runtime resolves. A curve whose points are
+    not in strictly ascending `In` is refused, and so is every curve of a repeated
+    name; a magnitude that names one of those names nothing."""
+    documents = list(documents)
+    names = [document["Name"] for document in documents]
+    return {
+        document["Name"]: document["Points"] for document in documents
+        if names.count(document["Name"]) == 1
+        and all(b["In"] > a["In"] for a, b in zip(document["Points"], document["Points"][1:]))
+    }
+
+
+def curve_value(points: list, x: float) -> float:
+    """Linear between two neighbouring points, the first or last `Out` outside them."""
+    if x <= points[0]["In"]:
+        return float(points[0]["Out"])
+    for a, b in zip(points, points[1:]):
+        if x <= b["In"]:
+            return a["Out"] + (b["Out"] - a["Out"]) * (x - a["In"]) / (b["In"] - a["In"])
+    return float(points[-1]["Out"])
+
+
+def magnitude_at(magnitude, level: int, curves: dict) -> float:
+    """A neutral magnitude at a level: the number itself, or `Value × Curve(level)`
+    with `Value` 1 when it is absent."""
+    if not is_scalable(magnitude):
+        return magnitude
+    points = curves.get(magnitude["Curve"])
+    if points is None:
+        raise UnresolvedCurve(magnitude["Curve"])
+    return magnitude.get("Value", 1.0) * curve_value(points, level)
+
+
 # ------------------------------------------------------------- genre-pack adapter
 def schema_kind(document) -> str:
     url = document.get("$schema", "") if isinstance(document, dict) else ""
@@ -304,12 +351,16 @@ CONVERTED_EFFECT_FIELDS = frozenset({
 INERT_EFFECT_FIELDS = frozenset({"$schema", "EffectTags", "GameplayCues", "Metadata"})
 
 
-def scalar_magnitude(magnitude, what: str) -> float:
-    if (isinstance(magnitude, dict) and magnitude.get("Type") == "ScalableFloat"
-            and set(magnitude) <= {"Type", "Value"} and "Value" in magnitude):
-        return float(magnitude["Value"])
-    raise CorpusError(f"{what}: only a ScalableFloat with a static Value can be "
-                      f"modelled here, got {magnitude!r}")
+def scalar_magnitude(magnitude, what: str):
+    """A pack `ScalableFloat` in the corpus's neutral shape: a number when it is a
+    static `Value`, the object itself when it reads a `Curve`."""
+    if is_scalable(magnitude) and magnitude.get("CurveInput", "Level") == "Level":
+        if set(magnitude) <= {"Type", "Value"} and "Value" in magnitude:
+            return float(magnitude["Value"])
+        if set(magnitude) <= {"Type", "Value", "Curve", "CurveInput"} and "Curve" in magnitude:
+            return {k: magnitude[k] for k in ("Type", "Value", "Curve") if k in magnitude}
+    raise CorpusError(f"{what}: only a ScalableFloat with a static Value or a Curve "
+                      f"can be modelled here, got {magnitude!r}")
 
 
 def neutral_effect(document: dict, where: str) -> dict:
@@ -371,17 +422,17 @@ def pack_world(scenario: dict, genres: Path) -> dict:
                         f"{where}: {entry['Name']} is bounded by {bound!r}, which "
                         f"is outside the scenario's attributes")
 
-    startup = []
+    startup, startup_levels = [], []
     if spec.get("startup_effects", True):
         for active in controller.get("ActiveEffects", []):
-            # §4.2: a configuration entry needs only its EffectClass. A Level changes
-            # nothing here (a magnitude that depends on one is a curve, refused below),
-            # and every other field is snapshot state, "ignored when a GC is created
-            # from a configuration".
+            # §4.6: a configuration entry needs only its EffectClass, and may give a
+            # Level (1 when it does not, §9.9). Every other field is snapshot state,
+            # "ignored when a GC is created from a configuration".
             if not isinstance(active, dict) or "EffectClass" not in active:
                 raise CorpusError(f"{where}: startup effect entry {active!r} names no "
                                   f"EffectClass")
             startup.append(active["EffectClass"])
+            startup_levels.append(active.get("Level", 1))
     used = set(startup) | {step["apply"] for step in scenario["timeline"]}
     used |= {e["cost"] for e in scenario["expect"] if e["check"] == "affordable"}
     effects = []
@@ -412,6 +463,8 @@ def pack_world(scenario: dict, genres: Path) -> dict:
         "effects": effects,
         "owned_tags": list(controller.get("OwnedTags", [])),
         "startup": startup,
+        "startup_levels": startup_levels,
+        "curves": usable_curves(pack.get("curve", {}).values()),
     }
 
 
@@ -459,23 +512,43 @@ def neutral_world(scenario: dict, genres: Path) -> dict:
         "effects": world.get("effects", []),
         "owned_tags": world.get("owned_tags", []),
         "startup": [],
+        "startup_levels": [],
+        "curves": usable_curves(world.get("curves", [])),
     }
 
 
-def simulator_effect(effect: dict, apply_at: float, remove_at=None) -> dict:
+def simulator_effect(effect: dict, apply_at: float, remove_at=None, level: int = 1,
+                     curves=None) -> dict:
+    """One application of an effect, its magnitudes evaluated at `level`."""
+    curves = curves or {}
+    try:
+        values = [magnitude_at(m["Magnitude"], level, curves)
+                  for m in effect.get("Modifiers", [])]
+        duration = magnitude_at(effect.get("Duration"), level, curves)
+        if duration is not None and not duration > 0:
+            # §9.4.2: an evaluated Duration that is not greater than zero fails the
+            # application, as an unresolved curve does.
+            raise UnresolvedCurve(effect["Name"])
+    except UnresolvedCurve:
+        failed = {"name": effect["Name"], "duration_policy": "Instant",
+                  "apply_at": apply_at, "modifiers": [],
+                  "application_required_tags": [UNRESOLVED_CURVE_TAG]}
+        if remove_at is not None:
+            failed["remove_at"] = remove_at
+        return failed
     entry = {
         "name": effect["Name"],
         "duration_policy": effect["DurationPolicy"],
         "apply_at": apply_at,
         "modifiers": [
             {"attribute": m["Attribute"], "operation": m["Operation"],
-             "value": m["Magnitude"],
+             "value": value,
              **({"channel": m["Channel"]} if "Channel" in m else {})}
-            for m in effect.get("Modifiers", [])
+            for m, value in zip(effect.get("Modifiers", []), values)
         ],
     }
-    if "Duration" in effect:
-        entry["duration"] = effect["Duration"]
+    if duration is not None:
+        entry["duration"] = duration
     if "Period" in effect:
         entry["period"] = effect["Period"]["Period"]
         entry["execute_on_application"] = effect["Period"].get("ExecuteOnApplication", False)
@@ -517,8 +590,8 @@ def simulator_config(scenario: dict, world: dict) -> tuple:
         entries.append(simulator_effect(
             {"Name": OWNED_TAGS_EFFECT, "DurationPolicy": "Infinite",
              "GrantedTags": world["owned_tags"]}, 0.0))
-    for name in world["startup"]:
-        entries.append(simulator_effect(lookup(name), 0.0))
+    for name, level in zip(world["startup"], world["startup_levels"]):
+        entries.append(simulator_effect(lookup(name), 0.0, None, level, world["curves"]))
 
     indices = {}
     previous = 0.0
@@ -532,7 +605,8 @@ def simulator_config(scenario: dict, world: dict) -> tuple:
                 raise CorpusError(f"{where}: duplicate timeline id {step['id']!r}")
             indices[step["id"]] = len(entries)
         entries.append(simulator_effect(lookup(step["apply"]), step["at"],
-                                        step.get("remove_at")))
+                                        step.get("remove_at"), step.get("level", 1),
+                                        world["curves"]))
 
     attributes, clamping = {}, {}
     for attribute in world["attributes"]:
@@ -686,6 +760,10 @@ class Reference:
         for modifier in cost.get("Modifiers", []):
             value = scratch.get(modifier["Attribute"], base[modifier["Attribute"]])
             magnitude, operation = modifier["Magnitude"], modifier["Operation"]
+            if is_scalable(magnitude):
+                raise CorpusError(f"{self.scenario['id']}: an `affordable` check gives "
+                                  f"no level, so cost effect {cost_name!r} cannot read "
+                                  f"a curve")
             if operation in ("Add", "AddPost"):
                 value += magnitude
             elif operation == "Multiply":

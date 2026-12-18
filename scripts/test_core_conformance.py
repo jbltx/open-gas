@@ -829,5 +829,104 @@ with tempfile.TemporaryDirectory() as tmp:
     check("a stray file in the trace directory is reported",
           any(f.startswith("notes.txt") for f in failures))
 
+print("== 15. Levels and curves (series M) ==")
+DAMAGE = [{"In": 1, "Out": 25}, {"In": 5, "Out": 60}, {"In": 10, "Out": 90}]
+check("a curve is linear between two points and flat outside them",
+      [R.curve_value(DAMAGE, x) for x in (0, 1, 3, 5, 7, 10, 40)]
+      == [25.0, 25.0, 42.5, 60.0, 72.0, 90.0, 90.0],
+      str([R.curve_value(DAMAGE, x) for x in (0, 1, 3, 5, 7, 10, 40)]))
+check("a curve with one point is a constant",
+      [R.curve_value([{"In": 4, "Out": 7}], x) for x in (1, 4, 20)] == [7.0, 7.0, 7.0])
+check("a curve out of order, and every curve of a repeated name, resolves nothing",
+      sorted(R.usable_curves([
+          {"Name": "Good", "Points": DAMAGE},
+          {"Name": "Falling", "Points": [{"In": 5, "Out": 1}, {"In": 1, "Out": 2}]},
+          {"Name": "Level", "Points": [{"In": 1, "Out": 1}, {"In": 1, "Out": 2}]},
+          {"Name": "Twice", "Points": [{"In": 1, "Out": 3}]},
+          {"Name": "Twice", "Points": [{"In": 1, "Out": 4}]}])) == ["Good"])
+check("a pack magnitude that reads a curve is kept, with its Value",
+      R.scalar_magnitude({"Type": "ScalableFloat", "Value": 2, "Curve": "C",
+                          "CurveInput": "Level"}, "x")
+      == {"Type": "ScalableFloat", "Value": 2, "Curve": "C"}
+      and R.scalar_magnitude({"Type": "ScalableFloat", "Value": 2}, "x") == 2.0)
+try:
+    R.scalar_magnitude({"Type": "SetByCaller", "DataTag": "Data.X"}, "x")
+    refused = False
+except R.CorpusError:
+    refused = True
+check("a pack magnitude of another type is still refused", refused)
+
+M01, M09, M11, M12 = ("M01-curve-at-a-point", "M09-merge-takes-the-latest-level",
+                      "M11-unresolved-curve-fails-the-application",
+                      "M12-a-refused-curve-resolves-nothing")
+expect_failure("the level of an application decides the magnitude",
+               edit(M01, lambda s: s["timeline"][1].pop("level")),
+               "base.Health: expected 115, got 150.0")
+expect_failure("a merge at another level changes the magnitude",
+               edit(M09, lambda s: s["timeline"][2].update({"level": 3})),
+               "current.Power: expected 120, got 130.0")
+expect_failure("a curve the world holds is resolved (the failure in M11 is the missing curve)",
+               edit(M11, lambda s: s["world"]["curves"].append(
+                   {"Name": "NoSuchCurve", "Points": [{"In": 1, "Out": 1}]})),
+               "outcome: expected 'rejected', got 'applied'")
+expect_failure("points in ascending order are accepted (the failure in M12 is their order)",
+               edit(M12, lambda s: s["world"]["curves"][0]["Points"].reverse()),
+               "outcome: expected 'rejected', got 'applied'")
+expect_failure("a level is a whole number",
+               edit(M01, lambda s: s["timeline"][1].update({"level": 2.5})), "timeline/1/level")
+expect_failure("a level is at least 1",
+               edit(M01, lambda s: s["timeline"][1].update({"level": 0})), "timeline/1/level")
+expect_failure("a curve magnitude is closed",
+               edit(M01, lambda s: s["world"]["effects"][0]["Modifiers"][0]["Magnitude"]
+                    .update({"CurveInput": "Level"})),
+               "world/effects/0/Modifiers/0/Magnitude")
+expect_failure("a curve magnitude names a curve",
+               edit(M01, lambda s: s["world"]["effects"][0]["Modifiers"][0]["Magnitude"]
+                    .pop("Curve")),
+               "world/effects/0/Modifiers/0/Magnitude")
+expect_failure("a curve point is written In and Out",
+               edit(M01, lambda s: s["world"]["curves"][0]["Points"][0].update({"X": 1})),
+               "world/curves/0/Points/0")
+expect_failure("a static Duration is still greater than zero",
+               edit("X05-merge-end-is-the-latest",
+                    lambda s: s["world"]["effects"][0].update({"Duration": 0})),
+               "world/effects/0/Duration")
+expect_engine_failure("an activation has no level",
+                      NITRO, lambda s: s["timeline"][0].update({"level": 2}), "timeline/0")
+
+def curve_in_a_pack(level):
+    """G16 on a copy of the combat pack whose block reads a curve: -0.5 at level 1,
+    -0.25 at level 3. Returns the run's failures."""
+    with tempfile.TemporaryDirectory(prefix="ugas-core-") as tmp:
+        corpus = Path(tmp) / "conformance" / "core"
+        shutil.copytree(CORPUS, corpus)
+        for name in list(json.loads((corpus / "manifest.json").read_text())["scenarios"]):
+            if name != "G16-combat-block-slows-movement":
+                (corpus / f"{name}.json").unlink()
+        (corpus / "manifest.json").write_text(
+            json.dumps({"scenarios": ["G16-combat-block-slows-movement"]}), encoding="utf-8")
+        entities = Path(tmp) / "genres" / "combat" / "entities"
+        shutil.copytree(GENRES / "combat", entities.parent)
+        path = entities / "effect_blocking.yaml"
+        text = path.read_text(encoding="utf-8")
+        line = next(l for l in text.splitlines() if l.strip() == "Value: -0.5")
+        indent = line[:len(line) - len(line.lstrip())]
+        path.write_text(text.replace(line, f"{indent}Value: -1.0\n{indent}Curve: BlockByLevel"),
+                        encoding="utf-8")
+        (entities / "curves.yaml").write_text(
+            "$schema: https://ugas.jbltx.com/0/schemas/curve.json\nName: BlockByLevel\n"
+            "Points:\n  - {In: 1, Out: 0.5}\n  - {In: 3, Out: 0.25}\n", encoding="utf-8")
+        scenario = read(corpus, "G16-combat-block-slows-movement")
+        for step in scenario["timeline"]:
+            if level is not None:
+                step["level"] = level
+        write(corpus, scenario)
+        return R.run(corpus)["failures"]
+check("a pack's curve entities are the world's curves (level 1 gives the shipped numbers)",
+      curve_in_a_pack(None) == [], f"got {curve_in_a_pack(None)[:2]!r}")
+check("and a pack application at another level reads the curve there",
+      any("current.MoveSpeed: expected 250, got 375.0" in f for f in curve_in_a_pack(3)),
+      f"got {curve_in_a_pack(3)[:2]!r}")
+
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)
