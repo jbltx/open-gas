@@ -167,7 +167,7 @@
       "oneOf": [{"type": "number"}, {"$ref": "#/definitions/name"}]
     },
     "effect": {
-      "description": "A Gameplay Effect with the entity schema's field names. Duration and Magnitude are plain numbers (the value a ScalableFloat with a static Value resolves to), or a ScalableFloat object that reads a curve; a Magnitude may also be an AttributeBased object.",
+      "description": "A Gameplay Effect with the entity schema's field names. Duration and Magnitude are plain numbers (the value a ScalableFloat with a static Value resolves to), or a ScalableFloat object that reads a curve, or an AttributeBased object. On a Duration, Snapshot is allowed and changes nothing: a Duration is evaluated once, at application (9.4.2).",
       "type": "object",
       "additionalProperties": false,
       "required": ["Name", "DurationPolicy"],
@@ -177,7 +177,11 @@
         "Duration": {
           "type": ["number", "object"],
           "if": {"type": "object"},
-          "then": {"$ref": "#/definitions/scalable"},
+          "then": {
+            "if": {"required": ["Type"], "properties": {"Type": {"const": "ScalableFloat"}}},
+            "then": {"$ref": "#/definitions/scalable"},
+            "else": {"$ref": "#/definitions/attribute_based"}
+          },
           "else": {"exclusiveMinimum": 0}
         },
         "Period": {

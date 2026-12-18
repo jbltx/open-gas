@@ -217,6 +217,9 @@ def engine_parts(scenario: dict) -> list:
            for effect in world.get("effects", [])
            for modifier in effect.get("Modifiers", [])):
         parts.append("an AttributeBased magnitude written inline")
+    if any(isinstance(effect.get("Duration"), dict) and not is_scalable(effect["Duration"])
+           for effect in world.get("effects", [])):
+        parts.append("an AttributeBased Duration written inline")
     if any("activate" in step for step in scenario["timeline"]):
         parts.append("ability activation")
     if any(e["check"] == "active" for e in scenario["expect"]):

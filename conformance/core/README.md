@@ -106,6 +106,7 @@ Exactly one of `world` and `pack`.
   A `Duration` or `Magnitude` that reads a curve is written as the entity schema writes
   it: `{"Type": "ScalableFloat", "Curve": "<name>"}`, with an optional `Value`. It is
   `Curve(level)`, or `Value × Curve(level)`, at the level of the application (§9.4.2).
+  Either may also be an `AttributeBased` object, an [engine part](#an-attributebased-magnitude-or-duration-written-inline).
 - `curves`: the curves a magnitude may name, with the field names of the `curve` entity
   schema — `Name` and `Points`, each point an `In` and an `Out`. The format does not
   require the points to ascend, the names to differ or a named curve to exist: a
@@ -292,9 +293,10 @@ anchor of the entry's `target` as the origin (§17.3). Such an entry has no `id`
 `remove_at`; assert what it did with `state` and `events` on each controller. A
 scenario is written so that no result depends on a tie between two equal distances.
 
-### An `AttributeBased` magnitude written inline
+### An `AttributeBased` magnitude or Duration written inline
 
-In `world.effects`, a modifier's `Magnitude` is a number or an `AttributeBased` object
+In `world.effects`, a modifier's `Magnitude` or an effect's `Duration` is a number, a
+`ScalableFloat` object, or an `AttributeBased` object
 with the field names and defaults of the entity schema (§9.4.2):
 
 ```json
@@ -306,6 +308,11 @@ with the field names and defaults of the entity schema (§9.4.2):
 `source`) and is the default; `Target` reads the controller the effect is applied to.
 Nothing restricts the backing attribute: it may change during the scenario, which is
 how a live magnitude and a `Snapshot` are told apart (`E02`).
+
+A `Duration` is evaluated once, at application, whatever its type (§9.4.2), so
+`Snapshot` is accepted on it and changes nothing. One that evaluates to a value that
+is not finite and greater than zero fails the application (§9.1, `E13`); a queued
+instance evaluates it when it is queued (`E14`).
 
 A pack scenario needs nothing new for this: the pack's effects are read as they are.
 The limits under `pack` above (an `AttributeBased` magnitude only when it is constant,
