@@ -17,9 +17,10 @@ README, with the observations of the `activation` and `active` checks added ther
 
 ## Status
 
-Six scenarios: one for each part the format gained, and two for the timing of an
-ability's waits. They show how the parts are written, and they are a seed, not a
-corpus that covers the specification.
+The table below lists every scenario: one for each part the format gained, and the
+others for rules of order and timing that only show with abilities or with several
+controllers. They show how the parts are written, and they are a seed, not a corpus
+that covers the specification.
 
 Every expected value is worked out by hand from the sections the scenario cites, as
 in the core corpus. Unlike the core corpus, nothing in this repository executes them,
