@@ -558,7 +558,14 @@ class BehaviorConformanceTests(unittest.TestCase):
                         model.rolls[f'{request["base"]}:{node["sub"]}'] = [
                             stream.raw() for _ in range(node["draws"])]
         self.assertEqual(failing(_predict=leaky_predict),
-                         ["R4-authority-fallback", "R4-late-nonpredictable"])
+                         ["R4-authority-fallback", "R4-invalid-seed-text", "R4-late-nonpredictable"])
+        # §13.4: an invalid seed is a missing seed. A model that checks the seed's range only when
+        # a node draws predicts a request whose seed is out of range and that draws nothing.
+        with patch("behavior_model.valid_seed", lambda seed: seed.isdecimal()):
+            self.assertEqual(failing(), ["R4-invalid-seed-range"])
+        # A model that predicts with any seed and fails only when the stream is first read.
+        with patch("behavior_model.valid_seed", lambda seed: True):
+            self.assertEqual(failing(), ["R4-invalid-seed-range", "R4-invalid-seed-text"])
 
     def test_bad_fixture_cannot_silently_pass(self):
         original = load(CORPUS / "A1-success-duplicate.json")

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 import math
+import re
 
 MASK32 = (1 << 32) - 1
 MASK64 = (1 << 64) - 1
@@ -15,6 +16,12 @@ MASK64 = (1 << 64) - 1
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def valid_seed(seed):
+    """§13.4: a Seed is an unsigned 64-bit integer; anything else is a missing seed."""
+    return (isinstance(seed, str) and re.fullmatch(r"0|[1-9][0-9]*", seed) is not None
+            and int(seed) <= MASK64)
 
 
 class RNG:
@@ -289,7 +296,10 @@ class Prediction:
             require(parent is None if i == 0 else parent in seen, "invalid parent")
             seen.add(sub)
         self.next_base += 1
-        request = {**payload, "identity": identity, "time": self.now, "frame": self.frame}
+        # §13.4: an invalid seed is a missing seed, so the request is not predicted, whatever it
+        # draws. It takes the same path as any other request the client declines to predict.
+        request = {**payload, "predictable": predictable and valid_seed(seed),
+                   "identity": identity, "time": self.now, "frame": self.frame}
         self.requests[base] = request
         # §13.4: predict when possible, then submit exactly once either way.
         self._predict(request)

@@ -618,8 +618,7 @@
                       },
                       "seed": {
                         "type": "string",
-                        "pattern": "^(0|[1-9][0-9]*)$",
-                        "description": "Server-assigned Seed of the Base as unsigned decimal text. Defaults to \"42\"."
+                        "description": "Server-assigned Seed of the Base as unsigned decimal text. Defaults to \"42\". Any other text, or a value above 2^64-1, is an invalid seed (§13.4): the request is not predicted."
                       }
                     },
                     "required": [
