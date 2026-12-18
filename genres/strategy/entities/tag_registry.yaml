@@ -1,7 +1,7 @@
 # Strategy genre tag taxonomy. ADDITIVE: introduces genre-specific tags only.
 # The core lifecycle tag it uses (State.Alive) is declared at the end so the pack resolves as a
 # standalone entity set. Which side a unit is on is NOT a tag: targeting uses the relative
-# Affiliation filter (core spec §17.2), resolved by the engine's team model.
+# Affiliation filter (core spec §17.2), resolved from the Team of each GC.
 #
 # Two tag families drive the signature mechanic and never become attributes:
 #   - DamageType.* : carried by the attacker (its weapon), read by ExecCalc_ArmorMitigation.

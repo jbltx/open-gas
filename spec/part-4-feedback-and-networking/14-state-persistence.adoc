@@ -50,6 +50,9 @@ The following state is _derived_. It is recomputed on restore and is never read 
 | Runtime-generated effects
 | Never serialized. This covers the Infinite effect an active ability generates for its `ActivationOwnedTags` (§8.1), and the Infinite effects the runtime generates from a controller's `OwnedTags` (§4), a scene placement's `StartupTags` (§18.2) and a scene region the GC overlaps (§17.4). On load they are regenerated from their source — the controller config, the placement, and a fresh region-overlap evaluation — never from the snapshot.
 
+| Team
+| Not captured. A GC's `Team` is part of what it is created from (§17.2): a restored GC takes it from its configuration or placement again.
+
 | In-progress ability activations
 | Not captured. Restored grants are inactive, which is why the `ActivationOwnedTags` effect of an ability that was active at capture is not serialized. Cooldowns survive because a cooldown is an ordinary `HasDuration` effect and is serialized as one.
 |===

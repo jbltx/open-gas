@@ -43,7 +43,7 @@ the controller `GC_<Name>` in `gameplay_controller.yaml`; one `attribute_set.yam
 ## Engine seams
 
 List here, and in full in `spec.adoc`, everything a runtime must supply in engine code before the
-pack plays. The skeleton's own: what happens at `Health` 0; the spatial index and team model behind
+pack plays. The skeleton's own: what happens at `Health` 0; the spatial index and the `Team` of each side behind
 `GA_Example`'s `MaxRange` / `Affiliation: Hostile`; and whatever applies `GE_ExampleStunned`.
 
 ## Published spec

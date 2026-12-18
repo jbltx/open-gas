@@ -232,7 +232,9 @@ Use this as the completeness checklist:
    - An ability that applies an effect it should later take away ends its sequence with
      `RemoveEffectFromOwner`: ending an ability removes nothing else, and that cleanup task
      still runs when the ability is cancelled.
-   - Target enemies with `Affiliation: Hostile`, not with an absolute team tag.
+   - Target enemies with `Affiliation: Hostile`, not with an absolute team tag. A side is the
+     `Team` of a controller configuration or of a scene placement (§17.2): same team `Allied`,
+     different teams `Hostile`, no team `Neutral`.
    - Presentation tasks (`PlayMontage`, `SpawnProjectile`, `WaitTargetData`, …) are engine
      seams and never change Attributes or Tags; any other task `Type` is an extension task the
      engine must implement, or it refuses to grant the ability. Use one only when the core

@@ -223,8 +223,8 @@ Defined in `entities/tag_registry.yaml` (additive only):
 * *Hitzones* — `Hitzone.High|Mid|Low` (vocabulary for the calc's high/mid/low guard rules; no
   shipped entity reads them).
 
-There are no team tags: who is hostile to whom is the runtime's team model, queried through
-`Affiliation`.
+There are no team tags: who is hostile to whom follows from the `Team` of each GC (core spec
+§17.2), queried through `Affiliation`.
 
 [[genre-abilities]]
 == Genre Abilities
@@ -317,8 +317,8 @@ poise chip `10`, defender super gain `8`); the rest is the title's tuning. Per h
 
 | Spatial queries and affiliation
 | `MaxRange`, `Affiliation: Hostile` on the three attacks
-| Provide the core spec §17.2 spatial index and a team model in which the two fighters are
-  `Hostile` to each other.
+| Provide the core spec §17.2 spatial index, and give the two fighters two different `Team`
+  values (core spec §17.2).
 
 | Title logic
 | `State.Cutscene`

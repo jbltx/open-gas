@@ -256,10 +256,10 @@ that the rest of the scenario uses.
   - `position`: the controller's spatial anchor (§17.1) as `[x, y, z]`. A controller
     without one has no anchor. No controller has an orientation, so a `Cone` is not
     exercised.
-  - `team`: where the consumer's team model (§17.2) puts the controller. Two
-    controllers with the same `team` are `Allied`, with different teams `Hostile`, and
-    a controller without a `team` is `Neutral` to every other. The team model is an
-    engine seam; this is the one a consumer installs for a scenario.
+  - `team`: the controller's `Team` (§17.2), in place of the one its configuration
+    names. Two controllers with the same `team` are `Allied`, with different teams
+    `Hostile`, and a controller without one is `Neutral` to every other. This is the
+    default team model: a consumer runs the scenarios with it.
 - Controllers are created in declared order, each one completely (its owned tags,
   then its startup effects, applied by itself to itself) before the next, all at
   `t = 0` and before the timeline.
