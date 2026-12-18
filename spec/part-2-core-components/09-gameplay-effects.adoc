@@ -458,7 +458,7 @@ live magnitude on one is a dependency like any other. A `RunInMerge` re-applicat
 dependencies the instance would have after the merge (§9.6). An instance that waits in a
 `RunInSequence` queue contributes no modifiers yet (§9.6), but the dependencies of its live
 magnitudes stand from the moment it is queued until it ends or is removed from the queue. The check
-made at application is therefore final: nothing can fail when the instance starts running.
+made at application is therefore final: nothing can fail when the instance starts running. A load checks a restored state the same way, once, over all its running and waiting instances (§14.4).
 
 An effect's `Duration` and `Area.Radius` are evaluated once, at application, whatever their type.
 `Snapshot` therefore changes nothing on them. A `Duration` has to come out finite and greater than

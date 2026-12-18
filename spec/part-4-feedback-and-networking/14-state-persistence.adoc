@@ -279,6 +279,9 @@ A merged effect is a single logical instance regardless of how many times it was
 
 Restoring a GC from a snapshot MUST follow this sequence:
 
+[start=0]
+0. **Check.** Check the document as a whole (§14.4.1). Nothing below runs for a document that is refused.
+
 1. **Restore Attribute Base Values.** For each `SerializedAttributeSet`, set each attribute's stored Base Value to the serialized `BaseValue`, verbatim. The value MUST NOT be clamped on load: bounds can depend on modifiers that are not restored yet, and a stored Base is only ever clamped by the Base Value write rule of §5.4. Do NOT recompute Current Values yet.
 
 2. **Re-apply Active Effects.** For each `ActiveEffectRecord`, reconstruct the `EffectSpec` from the stored `EffectClass` definition, `Level`, `SetByCallerMagnitudes`, and `CapturedAttributes`, and create its instance on the GC using the restoration overrides (handle from `Handle`, duration from `RemainingDuration`, periodic state from `PeriodicState`, queue position from `ExecutionPolicyState`). Modifiers are added, Tags are granted and Abilities are granted exactly as for a normal application, but timers are initialized from the serialized state rather than from the effect's configured values, and the application-time side effects listed below are suppressed. After a restore the GC issues handles above `LastEffectHandle`.
@@ -289,11 +292,13 @@ Restoring a GC from a snapshot MUST follow this sequence:
 
 5. **Recompute Current Values.** With all modifiers back in place, trigger a full attribute recalculation. The resulting Current Values SHOULD match the pre-save state.
 
-6. **Validate.** Implementations SHOULD compare the restored Current Values against any `CurrentValue` debug copies stored in the snapshot. Mismatches indicate a restoration error or a data definition change between save and load.
+6. **Validate.** Compare each restored Current Value with the snapshot's `CurrentValue` copy, where it has one. A difference above the runtime's documented value tolerance refuses the load (`value-mismatch`, §14.4.1). This check belongs to the check of step 0: the GC is left exactly as it was before the restore began.
+
+A restore replaces the state of the GC it is made into: its Base Values, every running and waiting instance and its grants. Activations in progress on that GC end with no event and run no task.
 
 Restoration is not a new application. As for a prediction checkpoint (§13.8.3), restoring MUST NOT reapply Instant effects, re-consume costs, execute `ExecuteOnApplication` or the current period again, invoke gameplay callbacks, or emit cues: no burst cue is executed and no cue notification is sent for a restored effect. Once restoration completes, a client's Cue Manager starts the looping cues whose (target GC, cue tag) key is active in the restored state (§12.4); burst cues are never replayed.
 
-Restoring active and queued effect instances restores the dependencies of their live magnitudes as they stood at capture, a queued instance's included (§9.4.2). The application tests of §9.1, the cycle check among them, are not run again on restore.
+Restoring active and queued effect instances restores the dependencies of their live magnitudes as they stood at capture, a queued instance's included (§9.4.2). The application tests of §9.1, the cycle check among them, are not run again on restore: no record is tested on its own as it is re-applied. The restored state as a whole is checked once instead, at step 0: if the live magnitudes of the restored running and waiting instances, with the attribute-referenced bounds (§5.4), form a cycle (§9.4.2), the document is an invalid saved state and the load is refused (`dependency-cycle`, §14.4.1). A restore of one snapshot checks the restored GC and the GCs its magnitudes read. A faithful save never fails this check, since every application it holds was checked; an edited document, or one loaded against data whose bounds changed, can.
 
 [source,typescript]
 ----
@@ -336,6 +341,37 @@ function RestoreGC(gc: GameplayController, snapshot: GCSnapshot): void {
 ----
 
 `InQueueOrder` yields the running records in snapshot order, then the waiting records of each `RunInSequence` instance key in ascending `QueueIndex`.
+
+===== 14.4.1 Invalid Saved State
+
+A load is all or nothing. It checks the whole document before it changes anything. A document that fails a check is an _invalid saved state_. The load is refused, the target is left exactly as it was, and the runtime reports a reason from the table below that applies to the document. A runtime SHOULD make the checks in the order of the table and report the first that fails; when several fail, any one of their reasons is a correct report.
+
+[cols="1,3"]
+|===
+| Reason | When
+
+| `unsupported-version`
+| `Version` is not one the runtime reads.
+
+| `malformed`
+| The document breaks a rule of its form that needs no game data: a required field is missing or has the wrong type; a `Handle` is used twice in one snapshot; the `QueueIndex` values of one `EffectClass` are not `0 .. n−1`; a waiting record has a `PeriodElapsed` or an `ExecutionCount` that is not `0`; a `LastEffectHandle` is below a `Handle`.
+
+| `unknown-reference`
+| The document names something the restoring data does not have: an Attribute Set, an Attribute, an effect, an ability. Also an `OwnerActorID` that is not the identity of the GC restored into.
+
+| `content-mismatch`
+| A record disagrees with the definition it names: another `DurationPolicy`; a `PeriodicState` on an effect without a `Period`, or none on an effect with one; a `PeriodElapsed` that is not below the `Period`; an `ExecutionPolicyState` on an effect that is not `RunInSequence`, or none on one that is; two records of one `RunInMerge` effect. Also a magnitude that cannot be evaluated from the record (a missing `SetByCaller` key, a missing captured value, a curve the runtime cannot resolve, §9.4.2), and a registered Attribute for which the snapshot has no Base Value.
+
+| `dependency-cycle`
+| The live magnitudes of the restored running and waiting instances, with the attribute-referenced bounds (§5.4), form a cycle (§9.4.2).
+
+| `value-mismatch`
+| A recomputed Current Value differs from the snapshot's `CurrentValue` copy by more than the runtime's documented value tolerance (step 6).
+|===
+
+Three things are not invalid. A Modifier on an Attribute the GC does not register is skipped, as on application (§9.1). An `InstigatorGC` that names no GC of the restoring world is an instigator that no longer exists (§14.3.2). An effect whose `MaxInstances` is now below the number of its records is restored whole: the tests of §9.1 are not run again.
+
+A change of data that these checks cannot see, such as another magnitude or another `Period` value, is not detected: the restored instance follows the data it is loaded with. A title that loads saves made against other data changes the document before the load, as `AdvanceOfflineTime` does (§14.5). `CurrentValue` copies are optional in a snapshot (§14.2). A title that patches balance between save and load therefore leaves them out when it captures, or removes them from the document before the load; otherwise a patched magnitude on an active instance refuses the load (`value-mismatch`).
 
 ==== 14.5 Offline Duration Advancement
 
