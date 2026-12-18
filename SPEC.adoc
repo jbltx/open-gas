@@ -179,15 +179,6 @@ include::schemas/gameplay_controller.yaml[]
 ----
 
 
-==== Attribute Schema Definition
-
-
-[source,yaml]
-----
-include::schemas/attribute.yaml[]
-----
-
-
 ==== AttributeSet Schema Definition
 
 

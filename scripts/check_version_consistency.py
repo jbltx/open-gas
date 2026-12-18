@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PLACEHOLDER = "%%UGAS_VERSION%%"
 
 # A concrete pinned version in a canonical site URL, e.g.
-# https://ugas.jbltx.com/v1.0.0-draft.4/schemas/attribute.json
+# https://ugas.jbltx.com/v1.0.0-draft.4/schemas/attribute_set.json
 CONCRETE_URL = re.compile(r"ugas\.jbltx\.com/v[0-9][^/\s\"'#)>]*(?=/)")
 
 # Trees whose files are published with the placeholder substituted.

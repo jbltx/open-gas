@@ -31,16 +31,11 @@ OUTPUT = Path(".claude/skills/ugas-schema-author/references/schemas.md")
 # Each entry: schema stem -> (title, the spec section that defines it, one line on
 # what a document of this type is, example file under schemas/examples/ or None).
 SCHEMAS: dict[str, tuple[str, str, str, str | None]] = {
-    "attribute": (
-        "Attribute", "§5",
-        "One numeric gameplay value with a Base Value and a Current Value. A controller gets "
-        "an Attribute only through an Attribute Set (§6.2): write attributes inside a set, "
-        "not as documents of their own.",
-        None,
-    ),
     "attribute_set": (
-        "Attribute Set", "§6",
-        "A named group of Attributes that a Gameplay Controller registers together.",
+        "Attribute Set", "§5, §6",
+        "A named group of Attributes that a Gameplay Controller registers together. An "
+        "Attribute (one numeric gameplay value with a Base Value and a Current Value, §5) is "
+        "written here, as a member of a set, and nowhere else: there is no attribute document.",
         "combat_stats_attribute_set.yaml",
     ),
     "gameplay_tag": (

@@ -16,7 +16,7 @@ npm install @ugas/spec@next
 ```ts
 import {
   VERSION,        // '<version>'
-  ENTITY_TYPES,   // ['attribute', 'attribute_set', 'gameplay_ability', ...]
+  ENTITY_TYPES,   // ['attribute_set', 'gameplay_ability', 'gameplay_controller', ...]
   SCHEMA_IDS,     // { gameplay_effect: 'https://ugas.jbltx.com/v<version>/schemas/gameplay_effect.json', ... }
   schemas,        // per-type JSON Schemas
   bundle,         // schemas/bundle.json: every schema in one offline-resolvable document

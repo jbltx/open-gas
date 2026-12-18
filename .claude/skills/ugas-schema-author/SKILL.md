@@ -112,7 +112,7 @@ Rules that the schemas alone do not make obvious:
 Read `references/schemas.md` for the full schema definitions. Always refer to it when
 generating entity files — never guess at field names or allowed values.
 
-> The schema definitions are **bundled** in `references/schemas.md` — all 11 schemas, generated
+> The schema definitions are **bundled** in `references/schemas.md` — all 10 schemas, generated
 > verbatim from the UGAS repository's `schemas/` (never edit it by hand) — so authoring works
 > fully offline. The `$schema` URL you stamp is a canonical *identifier*, not a runtime fetch.
 > If you need spec prose beyond the schemas (mechanic semantics, section references), read `spec/`
@@ -318,8 +318,8 @@ balancing spreadsheet with rows of attributes, columns for base values, categori
 1. Read the spreadsheet (use the `xlsx` skill if available for `.xlsx` files)
 2. Map columns to UGAS schema fields
 3. Generate one YAML file per entity. Attributes always go inside an Attribute Set: a
-   controller registers sets only (§6.2), so an attribute written as a document of its
-   own reaches no controller and the validator reports it
+   controller registers sets only (§6.2), and there is no schema for an attribute as a
+   document of its own
 4. Validate all generated files
 
 ### Exporting to spreadsheets

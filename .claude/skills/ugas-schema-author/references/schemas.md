@@ -37,92 +37,26 @@ How to read it:
 
 ## Contents
 
-11 schemas:
+10 schemas:
 
-1. [Attribute](#attribute) — `schemas/attribute.yaml` — §5
-2. [Attribute Set](#attribute-set) — `schemas/attribute_set.yaml` — §6
-3. [Gameplay Tag (tag registry)](#gameplay-tag-tag-registry) — `schemas/gameplay_tag.yaml` — §7
-4. [Gameplay Effect](#gameplay-effect) — `schemas/gameplay_effect.yaml` — §9
-5. [Gameplay Ability](#gameplay-ability) — `schemas/gameplay_ability.yaml` — §8, §10.7–10.8
-6. [Gameplay Controller](#gameplay-controller) — `schemas/gameplay_controller.yaml` — §4
-7. [Input Action](#input-action) — `schemas/input_action.yaml` — §11
-8. [Input Modifier](#input-modifier) — `schemas/input_modifier.yaml` — §11
-9. [Input Mapping](#input-mapping) — `schemas/input_mapping.yaml` — §11
-10. [Input Action Set](#input-action-set) — `schemas/input_action_set.yaml` — §11
-11. [Scene](#scene) — `schemas/scene.yaml` — §18
-
----
-
-## Attribute
-
-One numeric gameplay value with a Base Value and a Current Value. A controller gets an Attribute only through an Attribute Set (§6.2): write attributes inside a set, not as documents of their own.
-
-Schema id: `https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/attribute.json`. Spec: §5.
-
-### Schema (`schemas/attribute.yaml`)
-
-```yaml
-# Attribute Definition Schema
-# Based on UGAS Specification %%UGAS_VERSION%% - Appendix B
-
-type: object
-required:
-  - Name
-  - DefaultBaseValue
-additionalProperties: false
-properties:
-  $schema:
-    type: string
-    description: Schema URL this document declares; ignored by runtimes
-  Name:
-    type: string
-    description: Unique identifier for this attribute
-  DefaultBaseValue:
-    type: number
-    description: Initial base value
-  Category:
-    type: string
-    enum: [Resource, Statistic, Meta]
-    default: Statistic
-  Clamping:
-    type: object
-    additionalProperties: false
-    properties:
-      Min:
-        oneOf:
-          - type: number
-          - type: string
-            description: Attribute reference
-      Max:
-        oneOf:
-          - type: number
-          - type: string
-            description: Attribute reference
-  ReplicationMode:
-    type: string
-    enum: [None, OwnerOnly, All]
-    default: All
-  Metadata:
-    type: object
-    additionalProperties: false
-    properties:
-      DisplayName:
-        type: string
-      Description:
-        type: string
-      UICategory:
-        type: string
-      Icon:
-        type: string
-```
+1. [Attribute Set](#attribute-set) — `schemas/attribute_set.yaml` — §5, §6
+2. [Gameplay Tag (tag registry)](#gameplay-tag-tag-registry) — `schemas/gameplay_tag.yaml` — §7
+3. [Gameplay Effect](#gameplay-effect) — `schemas/gameplay_effect.yaml` — §9
+4. [Gameplay Ability](#gameplay-ability) — `schemas/gameplay_ability.yaml` — §8, §10.7–10.8
+5. [Gameplay Controller](#gameplay-controller) — `schemas/gameplay_controller.yaml` — §4
+6. [Input Action](#input-action) — `schemas/input_action.yaml` — §11
+7. [Input Modifier](#input-modifier) — `schemas/input_modifier.yaml` — §11
+8. [Input Mapping](#input-mapping) — `schemas/input_mapping.yaml` — §11
+9. [Input Action Set](#input-action-set) — `schemas/input_action_set.yaml` — §11
+10. [Scene](#scene) — `schemas/scene.yaml` — §18
 
 ---
 
 ## Attribute Set
 
-A named group of Attributes that a Gameplay Controller registers together.
+A named group of Attributes that a Gameplay Controller registers together. An Attribute (one numeric gameplay value with a Base Value and a Current Value, §5) is written here, as a member of a set, and nowhere else: there is no attribute document.
 
-Schema id: `https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/attribute_set.json`. Spec: §6.
+Schema id: `https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/attribute_set.json`. Spec: §5, §6.
 
 ### Schema (`schemas/attribute_set.yaml`)
 
