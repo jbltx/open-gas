@@ -19,8 +19,10 @@ AttributeSets:
 GrantedAbilities:
   - AbilityClass: FireballAbility
     Level: 1
+    InputID: Fire
 OwnedTags:
   - State.Alive
+  - State.CanCast
 ReplicationMode: Mixed
 Metadata:
   DisplayName: Player Character
