@@ -6,5 +6,7 @@ export type { EntitySource, ReferenceIssue, CheckReferencesOptions } from './ref
 export { files, fileUrl } from './files.js';
 export type { Resource, FilesFilter } from './files.js';
 export { genres } from './genres.js';
+export { CORE_TASK_TYPES, PRESENTATION_TASK_TYPES, taskClass } from './tasks.js';
+export type { TaskClass } from './tasks.js';
 export type { GenrePack, GenreEntity } from './genres.js';
 export type * from './generated/types/index.js';

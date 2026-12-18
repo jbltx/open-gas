@@ -433,6 +433,11 @@ Every task `Type` falls in exactly one class:
 The distinction is deliberate: skipping a presentation task changes how an ability looks, while
 skipping an unknown gameplay task changes what it does.
 
+Refusing a grant refuses that ability only: the GC is still created, without it (§4.3). A runtime
+cannot tell an extension task it does not implement from a mistyped name; to it both are an unknown
+type. An authoring tool that knows which extension tasks a title provides SHOULD report every other
+type that is neither core nor presentation.
+
 [[core-tasks]]
 ==== 10.8 Core Task Vocabulary
 

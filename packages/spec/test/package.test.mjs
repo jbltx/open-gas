@@ -93,3 +93,25 @@ test('the published package.json has no dev-only fields', () => {
   assert.equal(pkg.private, undefined);
   assert.deepEqual(pkg.publishConfig, { access: 'public', provenance: true });
 });
+
+test('the task classes are those of the schema and of §10.7', () => {
+  // Every task Type the ability schema gives Params rules for is a core task.
+  const consts = new Set();
+  const walk = (node) => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!node || typeof node !== 'object') return;
+    const type = node.if?.properties?.Type?.const;
+    if (typeof type === 'string') consts.add(type);
+    Object.values(node).forEach(walk);
+  };
+  walk(ugas.schemas.gameplay_ability);
+  assert.deepEqual([...ugas.CORE_TASK_TYPES].sort(), [...consts].sort());
+  // The presentation list is the row of the §10.7 table.
+  const chapter = readFileSync(path.join(ROOT, 'spec/part-3-asynchronous-execution/10-ability-tasks.adoc'), 'utf8');
+  const row = chapter.split('| Presentation')[1].split('\n')[1];
+  const listed = [...row.matchAll(/`([A-Za-z]+)`/g)].map((m) => m[1]);
+  assert.deepEqual([...ugas.PRESENTATION_TASK_TYPES], listed);
+  assert.equal(ugas.taskClass('WaitDelay'), 'core');
+  assert.equal(ugas.taskClass('SpawnProjectile'), 'presentation');
+  assert.equal(ugas.taskClass('ApplyEffectToSelf'), 'extension');
+});

@@ -69,6 +69,13 @@ flowchart LR
 6. Initial Effects are applied
 7. Replication is configured (if networked)
 
+A grant the runtime refuses at step 4 — an ability with an extension task the runtime does not
+implement (§10.7), or with a cost or cooldown effect of the wrong kind (§8.3) — does not stop the
+initialisation. The GC is created without that ability, the runtime reports the ability and the
+reason, and an attempt to activate it fails the Granted check (§8.3 check 1). Everything that does
+not involve the ability behaves as if the configuration had not listed it. The same holds for a
+grant made later with `GrantAbility`: it returns an invalid handle and changes nothing.
+
 `OwnedTags` in a controller configuration therefore means "tags this GC always has". They are
 re-created from the configuration every time the GC is initialised and are never part of a saved
 snapshot (§14).
