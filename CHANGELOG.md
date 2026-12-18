@@ -1,5 +1,127 @@
 # ugas
 
+## 1.0.0-draft.17
+
+### Patch Changes
+
+- 1b650a2: [Fixed] The arena example runs, the reference checker catches what made it unable to, and four rules the JavaScript runtime found open are stated.
+
+  The example controllers registered no `Health`, `MaxHealth` or `Mana`: those were attribute documents of their own that no set listed. The scene overrode `Health` on a goblin, the lava burned `Health`, and the fireball cost `Mana`, all on attributes nobody held, and the reference checker accepted the set.
+
+  - **Examples.** `vital_stats_attribute_set.yaml` and `spellcasting_attribute_set.yaml` replace the three attribute documents, and the controllers register them.
+  - **An Attribute reaches a GC only through a set (§6.2).** The checker reports an attribute document that belongs to no set.
+  - **An override names a registered Attribute (§18.2).** A placement whose `AttributeOverrides` names an Attribute its controller does not register is invalid, and the checker reports it.
+  - **A Modifier on an Attribute the target lacks is skipped (§9.1).** The rest of the effect applies. An area or region effect meets targets its author cannot list.
+  - **Evaluate, then write (§9.4.2).** All magnitudes of one execution are evaluated before any Modifier is written.
+  - **A queued instance is evaluated when it is queued (§9.4.2).** A `Snapshot` magnitude and `Duration` are fixed when the application is made; only the clocks wait for the instance to start.
+
+  **Breaking for authored data:** a set of entities with an attribute document outside any attribute set, or with an override on an unregistered Attribute, no longer passes the reference check. The Python checker and `checkReferences` in `@ugas/spec` report the same issues.
+
+  Also: a `Duration` that evaluates to a value that is not finite and greater than zero fails the application (§9.1), and `Snapshot` changes nothing on a `Duration` or an `Area.Radius` (§9.4.2).
+
+- e7c6544: [Fixed] The arena example's `FireballAbility` can be cast from its data.
+
+  - `PlayerCharacter` owns `State.CanCast`, which the ability requires and nothing granted, and its grant names the `Fire` input action.
+  - The ability's `Tasks` no longer wait on a gameplay event that only engine code could send. The cast time is a `WaitDelay`, and the hit is an `ApplyEffectToTarget` with `SimpleDamageEffect` on the nearest hostile controller in range.
+
+- 6f1d874: [Fixed] §17.4 says how a region's shape is placed. `Origin` is the only field that places a region; a capsule's `P0` and `P1` are offsets from it, so occupancy is `OverlapCapsule(Origin + P0, Origin + P1, Radius)`. A box without `Orientation` is not rotated.
+
+  The text called `Origin` the capsule's "reference point" and `P0`/`P1` its "endpoints", which could be read as world positions or as offsets, and the only example had `Origin` at zero, where both readings agree. Offsets keep one field in charge of position, as for a sphere and a box. The schema descriptions say the same, and the conformance example now uses a non-zero `Origin`.
+
+- 41ebc33: [Fixed] Three points the JavaScript runtime found open are now stated, and the reference simulator follows the first.
+
+  - **An initial Base Value is not a write (§5.2).** The value an Attribute starts with is stored as given, even outside its bounds; reads are clamped and the first write re-clamps. The simulator used to clamp every Base Value when it built the world, which made a `Health` of 100 under a `MaxHealth` of 80 lose 20 before the startup effect that raises `MaxHealth` was applied. Core scenarios `B15` and `B16` pin it.
+  - **A queued instance is ordered from when it starts running (§9.3 rule 4, §5.3, §9.6).** Wherever effects are ordered by when they were applied, an instance that waited in a `RunInSequence` queue counts from the moment it becomes the running instance. `X20` pins it for executions at one instant and `X21` for an `Override` tie.
+  - **`RunInMerge` never mixes duration policies (§9.6).** One effect has one `DurationPolicy`, so an `Infinite` application never meets a timed instance.
+
+  The core corpus has 91 scenarios. A stale comment in the simulator about explicit removals is gone.
+
+- 31376f2: [Added] The core scenario format (`conformance/core/format.schema.json`) writes what needs a full runtime, so an engine can be graded on it:
+
+  - **Several controllers.** `world.controllers` and `pack.controllers` declare two or more controllers, each with an `id`. An `apply` entry names its `target` and, optionally, its `source` (the instigator); `state`, `executions`, `events` and `affordable` checks name the `controller` they observe. A pack controller may have a `position` (its §17.1 anchor) and a `team` (same team `Allied`, different teams `Hostile`, none `Neutral`).
+  - **An `AttributeBased` magnitude written inline**, with the entity schema's field names. The backing attribute may change during the scenario, which is how a live magnitude and a `Snapshot` are told apart.
+  - **Ability activation**, in pack scenarios: a timeline entry `activate` (with `controller`, `target`, `cancel_at`), a check `activation` (`activated` or `rejected`) and a check `active`.
+
+  A scenario that uses one of these is of the new series **E**. The reference implementation runs none of them: `scripts/run_core_conformance.py` fails an E scenario with a message that names the parts it uses, and compares a runtime's observations with `--results`. No other series may use them, so the core corpus is unchanged and still runs in full.
+
+  `conformance/engine/` holds four E scenarios, one for each part, listed in the manifest under the new kind `engine-conformance`. Their expected values are worked out by hand from the cited sections and nothing in this repository executes them; the directory's README says so.
+
+  `conformance/core/README.md` documents the parts under "Engine parts", including what the harness around a runtime does (presentation tasks complete at once, nothing holds an input) and two things a scenario must not depend on because the specification leaves them to the update step or unordered: the time of what follows a `WaitDelay`, and the order of a task that stops waiting against the executions and expiries of the same instant.
+
+- fcacfe3: [Added] A default team model: a controller's `Team` decides who is `Allied`, `Hostile` and `Neutral` (§17.2).
+
+  `Affiliation: Hostile` is what every pack's abilities say, but the spec left "who is hostile" to each runtime, with no way to write it in data. A scene could not put a placement on a side, so the same data could select different targets on two runtimes.
+
+  - **`Team` on a controller configuration and on a scene placement.** A non-empty string. The placement's value replaces the configuration's for that instance, which is how one configuration is placed on two sides.
+  - **The relation (§17.2).** Two GCs with the same `Team` are `Allied`, with different teams `Hostile`, and a GC without a team is `Neutral` to every other. Every runtime provides this model as its default.
+  - **`Team` is not state.** It is part of what a GC is created from, like `OwnedTags`: no Effect changes it and it is not saved (§14.2).
+  - **A title MAY replace the model** through the §15.5 seam, for relations that are not a partition into teams. Data that relies on a replaced model is not portable.
+  - The `team` of a controller in a conformance scenario is this `Team`.
+  - The arena example writes its sides as `Team: Player` and `Team: Enemy` in place of `Faction.*` startup tags, and the genre packs say that a side is a `Team`.
+
+- fc1e68b: [Changed] §11.4 defines the names of Keyboard, Mouse, Gamepad and Gyro inputs as a closed catalogue, and the input mapping schema enforces it.
+
+  The section called Device Inputs "canonical" and "a finite catalogue" but listed only examples, so each implementation had to invent the rest. The genre packs write the digit row as `Key.1`; the first JavaScript runtime chose `Key.Digit1`. A Mapping written for one would bind nothing in the other.
+
+  - 133 names: 99 keys, 9 mouse inputs, 22 gamepad inputs, 3 gyro axes.
+  - A key is named by its position on a US QWERTY layout, not by the character it types.
+  - On these devices a gesture is not an input: a double click is the Action's `TriggerBehavior`. The puzzle pack's `Mouse.LeftButton.Double` becomes `Mouse.LeftButton`, on an action that already declares `OnDoubleTap`.
+  - `Touch` identifiers keep the notation but are not catalogued in this version. Other hardware, and keys outside the catalogue, use `Device: Custom`.
+  - `scripts/check_device_inputs.py` fails when §11.4 and the schema disagree.
+
+  **Breaking for authored data:** a `Keyboard`, `Mouse`, `Gamepad` or `Gyro` input outside the catalogue no longer validates.
+
+- 09112fa: [Fixed] The order of events at one instant covers every controller, not each one alone (§9.3 rule 4).
+
+  §9.3 rule 4 ordered the executions and expiries of one GC. With a magnitude read from another GC, the order across GCs can be seen, and it was not stated: a runtime that finished one controller before starting the next gave a result that depended on which was created first.
+
+  - **One clock.** GCs that can affect one another share one tick-time clock.
+  - **One order.** At one due time every periodic execution, on whichever GC, precedes every expiry; within each group, instances are processed in the order they became active, across all GCs. Waits due at one instant complete in the order they began waiting, whichever GCs own them (§10.7).
+  - **Engine scenario `E07`.** A buff expires on one controller at the instant a periodic execution on another reads it: the execution still sees the buff.
+
+- c8c3113: [Added] A scene placement says which local player controls it: `PlayerIndex` (§11.9, §18.2).
+
+  The input chapter spoke of "the owning GC" without saying which GC that is, and nothing in a scene marked the instance a player drives. A runtime had to guess, for example from a tag.
+
+  - **`PlayerIndex` on a placement.** An integer from `0`: the local player whose input is routed to the instance. A placement without one receives no input. Two enabled placements of a loaded world cannot name the same one.
+  - **Input routing (§11.9).** A local player controls at most one GC. Its Action Sets are activated from that GC's tags, and a triggered Action activates that GC's grants with the matching `InputID`. A GC nobody controls receives no input, so one configuration serves a player and a bot. Title code may give a player another GC at any time.
+  - The arena example marks `player-1` with `PlayerIndex: 0`.
+
+- d2f178d: [Removed] The `attribute` entity type. `schemas/attribute.json` and `schemas/attribute.yaml` are gone, and UGAS has ten entity schemas.
+
+  A Gameplay Controller holds an Attribute only as a member of an Attribute Set it registers (§6.2), so an attribute written as a document of its own could not be used by anything: the reference checker has reported every such document since the last release. An Attribute is written as an entry of an Attribute Set's `Attributes`, whose shape is unchanged (§5.7).
+
+  What changes for a consumer:
+
+  - A document whose `$schema` ends in `attribute.json` is no longer an entity. `check_example_references.py` and `checkReferences` in `@ugas/spec` report it as `$schema 'attribute' is not a UGAS entity schema`, in place of the "declared outside any attribute set" message.
+  - `@ugas/spec`: `ENTITY_TYPES`, `SCHEMA_IDS`, `schemas`, the bundle and `EntityByType` have no `attribute` entry, and `@ugas/spec/types` no longer exports `Attribute`. Use `AttributeSet`, whose `Attributes` entries have that shape.
+  - Conformance: `valid/attribute_resource.yaml` is removed, and the three invalid attribute fixtures now state the same faults on a member of an attribute set (`attribute_set_member_*.yaml`).
+  - To migrate a standalone attribute document, move its fields, without `$schema`, into the `Attributes` list of the set that owns it.
+
+- 74be842: [Fixed] Four orders and edges of scenes and regions that the JavaScript runtime had to choose are now stated.
+
+  - **Startup order of a placement (§18.2).** Rule 1 said the controller is fully initialised first and rule 3 applied `AttributeOverrides` "after base initialisation", which left open whether an override lands before or after the configuration's startup effects. Overrides are Base Values: they are set as soon as the attribute sets are registered, before any effect. `StartupTags` and `StartupEffects` follow the configuration's own tags and effects.
+  - **The surface of a shape belongs to it (§17.2).** An anchor exactly on the surface of a sphere, box, capsule or cone is returned, a target at exactly `MaxRange` is in range, and an anchor on a region's surface is inside.
+  - **Entries before exits (§17.4).** When one evaluation finds several membership changes, every entry is processed before any exit, region by region in declaration order and GC by GC in instantiation order. A GC that steps between two regions granting the same tag never loses it.
+  - **A region's filter reads the tags the GC holds (§17.4),** whatever granted them, including a tag another region granted earlier in the same evaluation.
+
+- ab900df: [Changed] Two cases the text left open.
+
+  - **A `RunInMerge` instance shared by several callers** (§9.6, §17.4). Every application that merged refers to the one instance, and nothing counts them, so removing it through any handle removes it for all. A GC inside two overlapping regions that list the same `RunInMerge` effect loses the effect when it leaves the first. The behaviour is unchanged and now stated; an effect listed by regions that can overlap, or that an ability also applies, SHOULD keep the default `RunInParallel`, under which each region owns its instance.
+  - **A cost that cannot be worked out is not affordable** (§8.3). The cost check answers `false`, without an error, when a magnitude of the Cost effect cannot be evaluated (a missing `SetByCaller` key, a backing Attribute that is not registered) and when a Modifier of the Cost effect names an Attribute the owner does not register. The second case differs from an ordinary application, where such a Modifier is skipped (§9.1): the owner of an ability always pays its own cost, so the missing Attribute is a mistake in the data.
+
+- 38fe575: [Changed] An ability's waits are due at exact times, so an ability no longer runs differently with a different update step (§10.7).
+
+  - **A `WaitDelay` completes at its due time** (rule 7): its activation time plus `Duration`, not "the first update at which" that time has passed. The tasks after it activate at the due time, so an Effect they apply starts then and a later `WaitDelay` is due from then. An ability MUST produce the same result for one update of 1.0 as for ten of 0.1, which §9.3 already required of an Effect.
+  - **Order at one instant** (new rule 8): a wait due at an instant completes after the calls made at that instant from outside the sequence (applications, removals, activations, cancellations) and before the periodic executions and expiries due at it. Waits due together complete in the order they began waiting. §9.3 rule 4 points to it.
+  - **Waits on a condition** (new rule 9): `WaitTagAdded` and `WaitTagRemoved` complete immediately after the event that meets their condition, before the next event is processed.
+
+  [Changed] An activation can carry a target: `TryActivateAbility(handle, target?)` (§4.5). §8.3 and §10.8 already read "the target the activation names", and the call had no way to give one. §10.8 now also says what the supplied target means for `ApplyEffectToTarget`: it is the only candidate, and when it fails the filter or is out of range no target is selected. The nearest candidate is used only when the activation carries no target.
+
+  A runtime that advanced a wait by whole updates, or ran one task per update, has to change.
+
+  `conformance/engine/` gains `E05` (the phases of a heavy attack start and end at the due times of its waits, and a call made at the instant a wait is due is processed first) and `E06` (a wait due at the instant of a periodic execution completes before it). `E04` now asserts the times of its hits. `conformance/core/README.md` lists the order within one instant with waits in it, and no longer tells a scenario to stay clear of the end of a wait.
+
 ## 1.0.0-draft.16
 
 ### Patch Changes
