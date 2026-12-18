@@ -264,6 +264,14 @@ region is not a GC, `Filter.Affiliation` has nothing to be relative to; only `Re
   not other instances of the same effects that an ability or another region applied. Tags follow from
   the reference-counted container of §7.2: a GC inside two overlapping regions that grant the same
   tag holds it once per region and keeps it until it leaves both.
++
+The instance a region applied is the one its application refers to (§9.6). Under `RunInMerge` that
+is the single merged instance, which another region or an ability may also refer to, and leaving the
+region removes it for all of them: a GC inside two overlapping regions that list the same
+`RunInMerge` effect loses the effect when it leaves the first. An effect listed by regions that can
+overlap, or that an ability also applies, SHOULD keep the default `RunInParallel`, so that each
+region owns its instance. `GrantedTags` are never affected: each region's generated effect is its
+own.
 . *Effects, not direct mutation.* A region changes its occupants only by applying Effects (§3.1).
   This is the §16.2 pattern: a mud region lists `GE_Biome_Mud`, whose modifiers and granted tags hold
   while the vehicle is in the mud and end when it drives out. A region does not "trigger" anything
