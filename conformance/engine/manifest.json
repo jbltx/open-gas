@@ -3,6 +3,8 @@
     "E01-source-attribute-scales-an-instant",
     "E02-live-magnitude-follows-its-source",
     "E03-activation-pays-the-cost-and-starts-the-cooldown",
-    "E04-ability-hits-the-target-it-was-given"
+    "E04-ability-hits-the-target-it-was-given",
+    "E05-wait-is-due-at-its-own-time",
+    "E06-wait-completes-before-the-executions-of-its-instant"
   ]
 }

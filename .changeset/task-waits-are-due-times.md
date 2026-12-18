@@ -11,3 +11,5 @@
 [Changed] An activation can carry a target: `TryActivateAbility(handle, target?)` (§4.5). §8.3 and §10.8 already read "the target the activation names", and the call had no way to give one. §10.8 now also says what the supplied target means for `ApplyEffectToTarget`: it is the only candidate, and when it fails the filter or is out of range no target is selected. The nearest candidate is used only when the activation carries no target.
 
 A runtime that advanced a wait by whole updates, or ran one task per update, has to change.
+
+`conformance/engine/` gains `E05` (the phases of a heavy attack start and end at the due times of its waits, and a call made at the instant a wait is due is processed first) and `E06` (a wait due at the instant of a periodic execution completes before it). `E04` now asserts the times of its hits. `conformance/core/README.md` lists the order within one instant with waits in it, and no longer tells a scenario to stay clear of the end of a wait.
