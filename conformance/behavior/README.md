@@ -214,15 +214,15 @@ It is not reset by `reconnect`. `checkpoint_frame` is a value of that counter.
 `period_ms` is set, `period` with the periodic effect's `elapsed` milliseconds and tick
 `count`. `cooldowns` and `tags` are in application order: the authoritative entries first, in
 the order the update supplied them, then one `Base:Sub` label per speculative node in replay
-order.
+order. A cancelled node adds its cooldown and no tag.
 
 | Operation | Arguments (default) | Meaning |
 |---|---|---|
-| `submit` | `base`, `nodes`, `predictable` (true), `local_failure` (false), `late_nonpredictable` (false) | One independent input: a root (Sub 0, `parent: null`) and its same-frame dependents in increasing Sub order. Each node charges `cost` and grants a cooldown and a tag labelled `Base:Sub`. An optional `target` (a non-empty string) creates a presentation overlay only, never a mutation of another GC; `authority_only` suppresses even that. The client predicts when it can and submits to authority exactly once either way. `predictable: false` stands for any failed eligibility check; the other two flags make prediction fail after partial work, which is unwound. An adapter may realise `predictable: false` with any eligibility failure it has, for example a request with no seed, as long as it is part of the request's payload. Repeating a `base` with the same payload is a retransmission; a `base` at or below the watermark is retired and ignored. |
+| `submit` | `base`, `nodes`, `predictable` (true), `local_failure` (false), `late_nonpredictable` (false) | One independent input: a root (Sub 0, `parent: null`) and its same-frame dependents in increasing Sub order. Each node charges `cost` and grants a cooldown and a tag labelled `Base:Sub`. An optional `target` (a non-empty string) creates a presentation overlay only, never a mutation of another GC; `authority_only` suppresses even that. An optional `blocked_by` (labels, default none) makes the node ineligible while the shown state holds any of them in `tags`, `cooldowns` or `effects`. The client predicts when it can and submits to authority exactly once either way. `predictable: false` stands for any failed eligibility check; the other two flags make prediction fail after partial work, which is unwound. An adapter may realise `predictable: false` with any eligibility failure it has, for example a request with no seed, as long as it is part of the request's payload. Repeating a `base` with the same payload is a retransmission; a `base` at or below the watermark is retired and ignored. |
 | `advance` | `milliseconds`, `frames` (1), `simulation_ms` (`milliseconds`) | Advance local monotonic time by `milliseconds` over `frames` simulated steps. `simulation_ms` is the game time those steps simulate; it differs from `milliseconds` under pause or time scale and does not affect the window. Both totals are split across the frames: step *i* ends at floor(total × *i* / frames) and the last step ends exactly at the total. With `frames: 0` only the clock moves and expiry is checked: nothing is simulated or recorded and per-frame action capacity is not reset; `simulation_ms` must then be absent or zero. |
 | `update` | `revision`, `state`, `outcomes`, `resolved_through` (0), `included` (none), `checkpoint_frame` (0), `complete_history` (true), `epoch` (current), `owner` (current) | An authoritative update. It is ignored without error when `epoch` or `owner` does not match or `revision` is not newer. That test comes first: an ignored update is not validated, so its content raises no error and forces no resynchronization. `outcomes` lists complete per-Base results (`accepted` has one boolean per node, in Sub order). `included` lists Bases that `state` already represents and that have no outcome in this update. A Base with an outcome in `outcomes` is incorporated without being listed. No node of an incorporated Base is replayed. `checkpoint_frame` is the client frame `state` represents: recorded steps at or before it are not replayed. `resolved_through` is the contiguous terminal watermark, counted in Bases. `complete_history: false` says the replay suffix is unavailable. |
 | `receipt` | `base` | The server received the request. It resolves nothing. |
-| `cancel` | `base` | Local cancellation: retire that group's presentation. The server still decides the outcome. Ignored for an unknown Base. |
+| `cancel` | `base` | Local cancellation of every node of that Base, in Sub order. Their tags and overlays are removed; their cost and cooldown stay. From then on a replay applies those nodes without tag or overlay, and a tag that an update's `state` lists under one of their `Base:Sub` labels is not shown. The server still decides the outcome. Ignored for an unknown Base, which includes one already at or below the watermark. |
 | `reconnect` | `epoch`, `owner` (unchanged) | Retire the current epoch and start `epoch`: speculation, request identities and the watermark are cleared, Base allocation restarts at 1, and prediction stays off until the next accepted update. The owner is kept unless given. |
 | `observe` | none | No operation. |
 
@@ -232,7 +232,7 @@ keep that true.
 
 | Observation | Type and order | Meaning |
 |---|---|---|
-| `state` | object | Gameplay state shown locally: the baseline plus surviving speculation. |
+| `state` | object | Gameplay state shown locally: the baseline, minus the tags of locally cancelled attempts, plus surviving speculation. |
 | `overlays` | array, ascending | Live cross-GC presentation overlays as `Base:Sub` labels. |
 | `pending` | array, ascending | Bases submitted in this epoch with no terminal outcome yet. |
 | `journal` | array, journal order | Bases of the speculative requests still in the replay journal. |
@@ -251,7 +251,7 @@ Trace entries:
 | `authority:B` | A submit could not be predicted at all (not ready, not predictable, or over the per-frame action bound). |
 | `unwind:B` | A prediction of B failed after it started and its partial work was restored. |
 | `send:B` | The one logical request for B went to authority. It follows the prediction attempt (§13.4); retransmissions add nothing. |
-| `ineligible:B:S` | Node S of B failed its recheck (unaffordable, or its parent did not apply) during prediction or replay. Its descendants each report the same. |
+| `ineligible:B:S` | Node S of B failed its check (unaffordable, blocked, or its parent did not apply) during prediction or replay. Its descendants each report the same. |
 | `replay:B` | An update replayed at least one node of B. A request whose nodes are all ineligible is dropped from the journal without this entry. |
 | `replay-step:F` | An update replayed the recorded step of frame F. |
 | `cancel:B` | Local cancellation of B. |
@@ -288,14 +288,19 @@ Within one `update`, the replay entries appear in journal order, followed by `up
 - `max_requests` bounds the request identities held in the epoch. A request holds its
   identity from `submit` until the watermark passes its Base, so one with a terminal outcome
   above the watermark still counts. A retransmission adds nothing, and `reconnect` frees all.
-- Replay rechecks each node. An ineligible node and its descendants leave the journal;
+- A node is checked at its first prediction and at every replay. The model refuses it for three
+  reasons: its parent did not apply, its `cost` is not affordable, or the shown state holds one
+  of its `blocked_by` labels. `blocked_by` stands for the §8.3 checks other than cost (a blocking
+  tag, a cooldown, a conflicting or blocking activation). An adapter runs its real §8.3 check.
+  An ineligible node and its descendants leave the journal;
   eligible siblings stay. The server request keeps all its nodes, and later checkpoints do not
   revive dropped branches.
 - `update` supplies authoritative state; the model never simulates the server. An invalid
   update (decreasing or impossible watermark, watermark over a pending input, unknown,
   duplicate, partial or dependency-violating outcomes, or a changed terminal outcome) fails
   with its error, applies nothing, and forces resynchronization.
-- Cancelled-presentation records are freed once their request passes the watermark.
+- A cancel record is kept until its request is at or below the watermark and an accepted
+  update's `state` no longer lists the node's tag. `reconnect` frees all.
 
 Errors: `request identity reused with different payload`, `invalid or exhausted Base`,
 `request budget exhausted`, `invalid Sub allocation`, `invalid parent`,

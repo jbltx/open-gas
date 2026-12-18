@@ -585,11 +585,21 @@ timer, and emit at most one terminal result. It has no committed cost/cooldown t
 no ActivationOwnedTags effect to remove. Stale success, cancellation, and timer callbacks
 MUST NOT affect a later attempt on the same grant.
 
-Client cancellation stops speculative presentation and sends an idempotent cancel for that
-attempt. The server determines whether cancel or commit won; replicated state may still show
-a cost/cooldown if commit won. A late confirmation MUST NOT resurrect an ended/cancelled local
-activation or emit its cues again. Terminal and presentation-retirement information survives
-local rollback until safe to retire under §13.8.5.
+Client cancellation of a predicted attempt ends the local activation as §8.6 ends an active
+ability, inside the speculation: its waiting task is cancelled and its cleanup tasks run, its
+owned-tags effect is removed, and its presentation stops. The speculative cost and cooldown stay,
+because the server may already have committed and a cancellation after Commit refunds nothing
+(§8.6). The client sends an idempotent cancel that names the attempt. The server determines
+whether cancel or commit won. If cancel won, the attempt's outcome is Rejected and reconciliation
+removes the speculative cost and cooldown. If commit won, State carries them.
+
+The cancellation is recorded with the attempt's identity and is not undone by rollback. Whenever
+the attempt is replayed, and whenever an installed State still holds it active, the client ends it
+again without cues. A late confirmation therefore MUST NOT resurrect an ended/cancelled local
+activation or emit its cues again. The record is retired when the attempt's request has passed
+the resolved-input watermark and an installed State no longer holds the attempt active, or when
+the epoch is retired. Terminal information survives local rollback until safe to retire under
+§13.8.5.
 
 Prediction expiry restores authoritative state and retires speculation; it does not cancel
 the remote request. Late authority may update state once but cannot execute the activation a

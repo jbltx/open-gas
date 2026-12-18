@@ -64,7 +64,7 @@
         "state": {
           "mana": 90,
           "cooldowns": ["1:0", "1:1"],
-          "tags": ["1:0", "1:1"],
+          "tags": [],
           "effects": [],
           "period": {"elapsed": 0, "count": 1.0}
         },
@@ -76,7 +76,7 @@
         "state": {
           "mana": 90,
           "cooldowns": ["1:0", "1:1"],
-          "tags": ["1:0", "1:1"],
+          "tags": [],
           "effects": [],
           "period": {"elapsed": 0, "count": 1}
         },

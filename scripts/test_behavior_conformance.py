@@ -846,13 +846,13 @@ class BehaviorConformanceTests(unittest.TestCase):
         for base in range(1, 101):
             model.submit(base, [{"sub": 0, "parent": None, "cost": 10, "target": "enemy"}])
             model.cancel(base)
-            self.assertEqual(model.presentation_retired, {f"{base}:0"})
+            self.assertEqual(model.cancelled, {f"{base}:0"})
             # A terminal outcome alone is not yet a safe retirement watermark.
             model.update(2 * base - 1, baseline, [{"base": base, "accepted": [False]}],
                          resolved_through=base - 1)
-            self.assertEqual(model.presentation_retired, {f"{base}:0"})
+            self.assertEqual(model.cancelled, {f"{base}:0"})
             model.update(2 * base, baseline, [], resolved_through=base)
-            self.assertEqual(model.presentation_retired, set())
+            self.assertEqual(model.cancelled, set())
             self.assertEqual(model.terminal, {})
             self.assertEqual(model.requests, {})
             self.assertEqual(model.journal, [])

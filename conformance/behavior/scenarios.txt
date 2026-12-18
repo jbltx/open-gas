@@ -25,6 +25,7 @@ A6-ids-in-code-point-order.json
 A6-request-budget-boundary.json
 A6-request-budget-counts-every-attempt.json
 A6-request-budget.json
+N1-blocked-at-prediction.json
 N1-exact-balance.json
 N1-identity-reuse.json
 N1-rejected-cost.json
@@ -33,6 +34,7 @@ N2-already-incorporated.json
 N2-included-before-outcome.json
 N2-included-later-frame.json
 N2-overlap-server-effect.json
+N2-replay-rechecks-blocking-state.json
 N2-replay-unaffordable-root.json
 N3-child-failure.json
 N3-invalid-child-success.json
@@ -54,6 +56,8 @@ N5-late-duplicate-and-reconnect.json
 N5-reconnect-clears-identities.json
 N5-reconnect-keeps-owner.json
 N6-authoritative-only.json
+N6-cancel-ends-local-activation.json
+N6-cancel-wins.json
 N6-cross-gc-overlay.json
 N6-overlay-retirement.json
 N6-overlays-in-numeric-order.json
