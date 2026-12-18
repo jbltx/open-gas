@@ -149,6 +149,9 @@ When the user asks you to create a gameplay entity:
    `references/schemas.md` as style guides. Inside the UGAS repo, place output files in
    `schemas/examples/`; in any other project, write where the user's gameplay data lives
    (ask once if it is not obvious).
+   Keep YAML portable between 1.1 and 1.2 (spec §1.3, Data Formats): quote a string that
+   looks like a boolean word (`yes`, `no`, `on`, `off`, `y`, `n`), a leading-zero number (`010`),
+   a time (`1:30`) or a date; write exponents with a sign (`1e+3`).
 
 5. **Validate** — After writing files, validate them and fix any errors before presenting
    the result.
