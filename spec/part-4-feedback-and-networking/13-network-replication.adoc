@@ -475,6 +475,14 @@ An ineligible activation and its dependent descendants MUST NOT spend resources 
 tags/cooldowns; remove their speculation while retaining the original authoritative request.
 Other eligible branches may still replay.
 
+A replay emits no cue notification of its own (§12.4). Every `Execute` caused by a replayed frame is
+dropped, including one the first prediction did not emit. Looping cues follow the net result: once
+the rollback and replay are complete, for each GC and cue tag the client compares the cue count of
+§12.4 with the count before the rollback. It sends `Add` if the count went from 0 to at least 1,
+with the context of the instance that now carries the tag and became active first, and `Remove` if
+it went from at least 1 to 0, with the context of the instance that carried the tag before the
+rollback and became active first. No other change of the count sends anything.
+
 If the required suffix is absent, exceeds either limit, depends on non-replayable external
 state, or cannot resume its tasks, install authoritative state and await a fresh checkpoint.
 Do not replay a truncated suffix or invent missing steps. A locally failed/aborted prediction
@@ -520,6 +528,9 @@ Base that State represents, including commits beyond a still-pending input and a
 has committed while one of its nodes still awaits validation. The client replays no node of an
 incorporated Base, so replay never charges it again. A Base on which the server has executed
 nothing is not listed, and the client keeps replaying it.
+
+The State of an update sent to the owning client lists every attempt that is active or pending on
+the GC; an attempt that was client-requested is listed with its `(Base, Sub)` identity (§13.4).
 
 Outcomes/identities omitted because they precede the
 acknowledged resolved watermark need not be repeated. A fresh checkpoint plus watermark

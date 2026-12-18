@@ -594,8 +594,15 @@ whether cancel or commit won. If cancel won, the attempt's outcome is Rejected a
 removes the speculative cost and cooldown. If commit won, State carries them.
 
 The cancellation is recorded with the attempt's identity and is not undone by rollback. Whenever
-the attempt is replayed, and whenever an installed State still holds it active, the client ends it
-again without cues. A late confirmation therefore MUST NOT resurrect an ended/cancelled local
+the attempt is replayed, and whenever an installed State still holds it active (State names its
+attempts, §13.8.6), the client ends it again without cues. A replay ends it immediately after the
+attempt's nodes are re-activated, not at the frame where the cancel was first made: the nodes pay
+their cost and cooldown and keep no owned tags. Ending it again, by replay or in an installed State,
+is the full local end of §8.6 inside the client's state: the waiting task is cancelled, the
+remaining cleanup tasks run and the owned-tags effect is removed; only cues are suppressed. When an
+installed State holds a pending asynchronous validation request (§8.8) for such an attempt, the
+client treats that request locally as terminal with outcome `Cancelled` and does not wait for it.
+A late confirmation therefore MUST NOT resurrect an ended/cancelled local
 activation or emit its cues again. The record is retired when the attempt's request has passed
 the resolved-input watermark and an installed State no longer holds the attempt active, or when
 the epoch is retired. Terminal information survives local rollback until safe to retire under

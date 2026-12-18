@@ -172,6 +172,8 @@ _Context._ Every notification carries the context of the effect instance that ca
 
 _Order._ A cue notification is emitted immediately after the effect event that causes it: the application, a periodic execution, an expiry, or a removal. Notifications follow processing order.
 
+_Prediction replay._ A client's rollback and replay (§13.8.5) send no notification of their own: `Execute` from replayed frames is dropped, and `Add`/`Remove` follow the net change of the count across the rollback and replay.
+
 ==== 12.5 Server Optimization
 
 On headless servers:
