@@ -105,6 +105,7 @@
     "X19-application-and-removal-at-one-instant",
     "X20-queued-instance-executes-in-the-order-it-started",
     "X21-queued-instance-is-last-applied-from-its-start",
-    "X22-merge-does-not-make-the-instance-last-applied"
+    "X22-merge-does-not-make-the-instance-last-applied",
+    "X23-modifier-on-an-unregistered-attribute-is-skipped"
   ]
 }

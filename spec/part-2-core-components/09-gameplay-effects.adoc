@@ -437,7 +437,7 @@ When the value is read depends on how the magnitude is used:
   This is how a derived Attribute follows its source (§6.4). If the source GC is destroyed, the last
   value is kept.
 * `Snapshot: true` evaluates the magnitude once, when the effect is applied, and keeps it for the
-  effect's lifetime. The captured value is part of the effect's persisted state (§14.3).
+  effect's lifetime; a `RunInMerge` re-application captures it again (§9.6). The captured value is part of the effect's persisted state (§14.3).
 
 A live magnitude creates a dependency from the modified Attribute to the backing Attribute. These
 dependencies, together with attribute-referenced bounds (§5.4), MUST NOT form a cycle.
@@ -744,6 +744,9 @@ exists under the key does not create a second one. Instead, on the existing inst
   stays infinite);
 * `Level`, `SetByCaller` magnitudes and the `EffectContext` are replaced by those of the latest
   application, and magnitudes are re-evaluated from them;
+* a merge is an application, so every magnitude is evaluated again as for a new one (§9.4.2): a
+  `Snapshot` magnitude is captured again from the latest application's context, and its new value
+  replaces the old one; a live `AttributeBased` magnitude follows the latest application's source;
 * the periodic schedule is *not* reset, and `ExecuteOnApplication` does not fire again;
 * the instance keeps its place wherever effects are ordered by when they were applied (§5.3,
   §9.3 rule 4): a merge does not make it the last applied;
