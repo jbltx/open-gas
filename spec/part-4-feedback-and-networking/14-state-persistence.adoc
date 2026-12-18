@@ -417,7 +417,10 @@ struct MissedExecution {
   At: number;                  // tick time after capture at which it was due (0 < At <= elapsed)
 }
 
-/** `elapsed` is in tick-time units, already converted by the title. Run before RestoreGC. */
+/**
+ * `elapsed` is in tick-time units, already converted by the title. Run before RestoreGC.
+ * Works on one snapshot; a world save advances each of its snapshots by the same `elapsed`.
+ */
 function AdvanceOfflineTime(snapshot: GCSnapshot, elapsed: number): MissedExecution[] {
   const missed: MissedExecution[] = [];
   if (elapsed <= 0) return missed;
@@ -448,6 +451,10 @@ function AdvanceOfflineTime(snapshot: GCSnapshot, elapsed: number): MissedExecut
       // Expired during the gap: the record is dropped, and the next queued instance of a
       // sequence starts at that moment.
       if (sequenced) sequenceStart.set(record.EffectClass, start + record.RemainingDuration);
+      // A region no longer holds it.
+      for (const membership of snapshot.Regions ?? []) {
+        membership.AppliedEffects = membership.AppliedEffects.filter((h) => h !== record.Handle);
+      }
       continue;
     }
     // Instances queued behind a surviving instance never started: they advance by 0.
@@ -456,7 +463,9 @@ function AdvanceOfflineTime(snapshot: GCSnapshot, elapsed: number): MissedExecut
     survivors.push(record);
   }
 
-  snapshot.ActiveEffects = RenumberQueues(survivors);   // dropped records shift QueueIndex
+  // Dropped records shift QueueIndex. Records that started in the gap move behind the
+  // records running at capture and get an ActivationOrder when those carry one.
+  snapshot.ActiveEffects = RenumberQueues(survivors);
   // Chronological; equal times keep activation (snapshot) order. An execution due at the
   // same time as an expiry precedes that expiry.
   return StableSortBy(missed, (m) => m.At);
@@ -464,6 +473,10 @@ function AdvanceOfflineTime(snapshot: GCSnapshot, elapsed: number): MissedExecut
 ----
 
 An instance that starts during the gap becomes active then. Its record moves behind the records that were running at capture, and several such records are ordered by start time, then by their order in the snapshot.
+When the other running records of its snapshot carry an `ActivationOrder` (§14.3.5), it gets one too: a value above every `ActivationOrder` of the document, the world save or the lone snapshot. When they carry none, it gets none.
+A record that expires during the gap is dropped, and its handle is removed from the `AppliedEffects` of every `Regions` entry.
+
+`AdvanceOfflineTime` works on one snapshot. A title that advances a world save (§14.6) advances every snapshot of it by the same elapsed tick time and adds that time to the save's `Time`. Records that start during the gap, across the snapshots, take their `ActivationOrder` values by start time; at equal start times, by the order of their instances in `Instances`, then by their order in the snapshot.
 
 Whether to execute the missed periodic executions (batch-fire the ones that fell in the gap, including those of effects that expired during it) or to discard the returned list and only keep the advanced timers is a game-design decision. The spec does not mandate either behavior; implementations SHOULD document their choice. An implementation that executes them MUST do so in the returned order — chronological, periodic executions before an expiry due at the same time, ties in activation order (§9.3, §14.3) — and adds each one to the instance's `ExecutionCount`; one that discards them leaves `ExecutionCount` unchanged.
 
@@ -506,7 +519,10 @@ struct SavedInstance {
   /** The instance's team (§17.2). Written when the instance is not a placement of the scene and has one. */
   Team?: string;
 
-  /** The instance's anchor (§17.1), when it has one */
+  /**
+   * The instance's anchor (§17.1), when it has one. `Rotation` is the anchor's `Orientation`,
+   * a quaternion [x, y, z, w]; identity if absent, as for a placement (§18.2).
+   */
   Position?: Vector3;
   Rotation?: Quaternion;
 
@@ -520,6 +536,7 @@ Normative:
 . *One instant.* A world capture closes the instant once, for the whole world, then captures every GC. Every snapshot of a world save is of that instant.
 . *Instances.* `Instances` lists every GC of the world, in the order they were created. That order is the GC identifier order of the restored world (§17.2). A placement of the scene that `Instances` does not list is not instantiated by the load: it was destroyed, or never enabled. An entry that is not a placement of the scene is created from its `Controller` and `Team`.
 . *Order.* Every running record carries an `ActivationOrder` (§14.3.5). The load ranks the restored instances of all the controllers by it.
+. *Offline time.* A world save may be advanced before it is loaded, every snapshot by the same time (§14.5).
 . *Load.* A world load checks the whole document first, every snapshot included, and is refused as a whole when any part of it is (§14.4.1). It then replaces the state of the world: the world's clock is set to `Time`, each instance takes its anchor and is restored from its snapshot (§14.4), and memberships come from the snapshots. No region is evaluated and no event is emitted (§18.3). What the world held before the load plays no part in the result.
 . *Not in a world save.* Input, and which GC a player controls (§11.9). Abilities in progress (§14.2). `Team` and `PlayerIndex` of a placement, which come from the scene again.
 
