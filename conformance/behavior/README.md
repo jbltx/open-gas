@@ -302,7 +302,9 @@ Within one `update`, the replay entries appear in journal order, followed by `up
   duplicate, partial or dependency-violating outcomes, or a changed terminal outcome) fails
   with its error, applies nothing, and forces resynchronization.
 - Draws (§9.5): a node's stream is started again from (`seed`, Sub) each time the node is
-  applied, so a replay draws the same words again; it does not continue the stream. `rolls`
+  applied, so a replay draws the same words again; it does not continue the stream. The model
+  only makes draws at application, so its restart is the "run again from its start" case of
+  §9.5 rule 3. The schema rejects a `seed` that is not unsigned decimal text. `rolls`
   holds only surviving speculation: each replay rebuilds it, expiry, resynchronization and
   `reconnect` empty it, an unwound prediction leaves nothing, and a Base that an update
   incorporates has no entry. A cancelled node still draws. The model covers draws made when a
