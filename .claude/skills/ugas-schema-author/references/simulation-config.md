@@ -176,8 +176,9 @@ operation, clamp the result** (§5.2). Two consequences:
   150 → 100 → 70: the hit shows. Likewise a write made while a bound is temporarily
   reduced is clamped to the reduced bound, and that result is permanent.
 
-An attribute whose initial value is outside its declared bounds is clamped once at
-`t = 0`. Bound references may chain to any depth and several attributes may share a
+An attribute whose initial value is outside its declared bounds keeps that value as
+its base: building the world is not a write. It reads clamped, and the first write
+re-clamps it. Bound references may chain to any depth and several attributes may share a
 reference; only cycles are rejected.
 
 ## Execution policies, instances and tags

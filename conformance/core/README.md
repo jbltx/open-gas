@@ -88,7 +88,9 @@ Exactly one of `world` and `pack`.
 **`world`** — written inline.
 
 - `attributes`: `Name`, `BaseValue`, optional `Clamping` with `Min` / `Max`. A bound is
-  a number or the name of another attribute of the world (§5.4).
+  a number or the name of another attribute of the world (§5.4). A `BaseValue`
+  outside its bounds is stored as given: building the world is not a write (§5.2;
+  `B15`, `B16`).
 - `effects`: Gameplay Effects with the field names of the entity schema — `Name`,
   `DurationPolicy`, `Duration`, `Period` (`Period`, `ExecuteOnApplication`),
   `Modifiers` (`Attribute`, `Operation`, `Magnitude`, `Channel`), `GrantedTags`,
@@ -199,6 +201,10 @@ of an execution, and of an expiry); `B14` and `X19` pin the first (a write and a
 application made at the instant of a removal still see the instance). An execution on
 application is part of step 1, not step 3: `P16` applies and removes an
 `ExecuteOnApplication` effect at one instant, and it has executed once.
+
+An instance that waited in a `RunInSequence` queue became active when it started
+running, not when it was queued (§9.6). `X20` pins that for steps 3 and 4, and `X21`
+for the tie between two `Override` modifiers of equal `Priority` (§5.3).
 
 Whether two events share an instant is §9.3 rule 7: they do when their due times differ
 by no more than the runtime's time resolution. The corpus is written so that the answer
@@ -434,14 +440,11 @@ for the reference implementation, not for the format: see [Engine parts](#engine
 - **A periodic effect's `Multiply` in the Current Value.** `P10` pins that a periodic
   execution never writes a `Multiply` to the Base Value; it does not pin how that
   modifier shows in the Current Value while the effect is active.
-- **Merges that need two definitions.** An effect has one `Duration`, so a *shorter*
-  re-application of a `RunInMerge` effect, and merging an `Infinite` application into a
-  timed instance, cannot be written. The corpus pins the end-time rule with equal
-  durations (`X05`–`X07`).
-- **Order of a queued instance among executions.** §9.3 orders executions at one
-  instant by when effects were "applied"; for an instance that waited in a
-  `RunInSequence` queue, no scenario depends on whether that means when it was applied
-  or when it started running.
+- **A shorter re-application of a merge.** An effect has one `Duration`, so a *shorter*
+  re-application of a `RunInMerge` effect cannot be written. The corpus pins the
+  end-time rule with equal durations (`X05`–`X07`). Merging an `Infinite` application
+  into a timed instance is not a missing case: one effect has one `DurationPolicy`
+  (§9.6).
 - **Events and cues.** `OnAttributeChanged`, `OnTagChanged` dispatch counts and
   Gameplay Cues. Tag *counts* are covered; the events derived from them are not.
 - **Granted abilities, replication, prediction and persistence.**
