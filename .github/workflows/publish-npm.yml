@@ -48,7 +48,7 @@ jobs:
       - name: Install build tools
         # Same toolchain as publish-docs.yml, so the packaged spec sections match the site's.
         run: |
-          python -m pip install --quiet PyYAML
+          python -m pip install --quiet PyYAML jsonschema
           sudo gem install asciidoctor
           sudo apt-get update -qq && sudo apt-get install -y -qq pandoc
 
