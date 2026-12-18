@@ -87,6 +87,8 @@ R2-shared-cursor-replay.json
 R3-child-stream.json
 R3-numeric-representation.json
 R4-authority-fallback.json
+R4-invalid-seed-range.json
+R4-invalid-seed-text.json
 R4-late-nonpredictable.json
 R4-replay-restores-stream.json
 R4-streams-per-seed-and-sub.json
