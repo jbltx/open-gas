@@ -396,6 +396,13 @@ is the one considered complete. There is no parallel "wait for all" construct an
 ability whose control flow cannot be written as a sequence with `WaitAny` is implemented in code
 (§10.4) and registered as an extension task or a code-defined ability.
 
+A child of `WaitAny` is a task that can wait: a core waiting task, a nested `WaitAny`, a
+presentation task or an extension task. An instantaneous core task (`ApplyEffectToOwner`,
+`RemoveEffectFromOwner`, `ApplyEffectToTarget`, `ApplyEffectToActorsInRadius`) is not a valid child:
+it would complete at once and always win. The schema rejects it. Children are activated in
+declaration order, and when one completes during its own activation the `WaitAny` completes with
+it: the children after it are not activated.
+
 ===== Task classes and unknown types
 
 Every task `Type` falls in exactly one class:
@@ -440,7 +447,9 @@ instigator and the ability as `SourceAbility` (§9.9).
 
 | `WaitDelay`
 | `Duration` (required, number ≥ 0)
-| Waits `Duration` tick-time units: due at the task's activation time plus `Duration` (§10.7).
+| Waits `Duration` tick-time units: due at the task's activation time plus `Duration` (§10.7). A
+  `Duration` of `0` is no wait: the task completes during its own activation (§10.7 rule 2), before
+  any other event of that instant.
 
 | `WaitInputRelease`
 | `InputID` (required)

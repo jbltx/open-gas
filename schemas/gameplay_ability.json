@@ -566,9 +566,30 @@
                   "Tasks": {
                     "type": "array",
                     "minItems": 1,
-                    "description": "Children activated together; the first to complete wins and the rest are cancelled",
+                    "description": "Children activated together; the first to complete wins and the rest are cancelled. A child is a task that can wait, never an instantaneous core task (§10.7)",
                     "items": {
-                      "$ref": "#/$defs/Task"
+                      "allOf": [
+                        {
+                          "$ref": "#/$defs/Task"
+                        },
+                        {
+                          "not": {
+                            "required": [
+                              "Type"
+                            ],
+                            "properties": {
+                              "Type": {
+                                "enum": [
+                                  "ApplyEffectToOwner",
+                                  "RemoveEffectFromOwner",
+                                  "ApplyEffectToTarget",
+                                  "ApplyEffectToActorsInRadius"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ]
                     }
                   }
                 }
