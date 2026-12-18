@@ -96,6 +96,14 @@ steps apply to each periodic execution (§9.3). These per-operation rules are *t
 implementation MUST NOT silently drop any operation (a `Multiply` on an Instant effect is a Base-Value
 scale, not a no-op). An Instant `Multiply` with magnitude `0` is the identity (`stem:[times 1]`).
 
+Giving an Attribute the Base Value it starts with is *not* a write. That value — the Attribute's
+`DefaultBaseValue`, a Base Value set by a controller configuration (§4.2) or a scene placement
+(§18.2), or one restored from a snapshot (§14) — is stored as given, even when it lies outside the
+bounds. The Current Value reads clamped (§5.3), and the first write re-clamps (step 1). A `Health`
+that starts at `100` under a `MaxHealth` of `80` therefore reads `80`, and reads `100` once a startup
+effect raises `MaxHealth` by `20`: the result does not depend on whether bounds are examined before
+or after the startup effects are applied.
+
 This applies only to *Instant* effects. A durational (Infinite / HasDuration) effect's `Multiply`
 modifiers are Current-Value modifiers (§5.3) and are never written to the Base Value — including
 on the periodic ticks of a periodic durational effect, whose executions apply only `Add` / `AddPost` /
@@ -159,7 +167,7 @@ The order of operations is CRITICAL for deterministic results:
 When multiple active Override modifiers target the same Attribute simultaneously, implementations MUST resolve the conflict deterministically using the following ordered rules:
 
 1. _Priority wins_: The Override modifier from the `GameplayEffect` with the highest `Priority` value replaces the result. Lower-priority Overrides are ignored for that Attribute.
-2. _Last-applied wins on tie_: If two or more competing Override modifiers share the same `Priority`, the one from the most recently applied effect wins (LIFO order, determined by application timestamp).
+2. _Last-applied wins on tie_: If two or more competing Override modifiers share the same `Priority`, the one from the most recently applied effect wins (LIFO order, determined by application timestamp). An instance that waited in a `RunInSequence` queue counts from when it started running (§9.6).
 
 `Priority` defaults to `0`. Effects intended to be overrideable by other effects should use lower priority values (e.g. `-10`); effects that must always dominate should use higher values (e.g. `100`).
 

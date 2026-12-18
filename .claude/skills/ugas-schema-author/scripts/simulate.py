@@ -1194,10 +1194,8 @@ def build_world(config: Any) -> tuple:
                     f"{sorted(attributes)}"
                 )
 
-    # Normalise any initial state that starts outside its declared bounds. Done
-    # once, before any effect is active, so no temporary Current-Value modifier
-    # can leak into a Base Value here (the bug §5.2 forbids).
-    clamp_base_values(sorted(attributes), attributes, clamp_rules)
+    # An initial value outside its declared bounds is stored as given: building the
+    # world is not a write (§5.2). Reads clamp it, and the first write re-clamps it.
 
     return attributes, clamp_rules, effects
 
@@ -1211,9 +1209,7 @@ PHASE_APPLY, PHASE_TICK, PHASE_EXPIRE = 0, 1, 2
 # An explicit removal (`remove_at`) is an external action like an application, so
 # it runs with them: after every application at that instant, in config order, and
 # before the executions and expiries due then — an execution of the removed
-# instance due at the same instant does not happen. The spec orders applications,
-# executions and expiries (§9.3 rule 4) but not explicit removals; this is the
-# simulator's choice, kept in one place.
+# instance due at the same instant does not happen (§9.3 rule 6).
 PHASE_REMOVE = 0.5
 
 
