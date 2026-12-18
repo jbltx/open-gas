@@ -1908,13 +1908,214 @@ $defs:
         description: Device family
       Input:
         type: string
-        description: >-
-          Canonical input identifier within the device family, using a
-          standardized naming convention independent of any engine
-          (e.g. Key.Space, Mouse.LeftButton, Gamepad.FaceBottom)
+        description: "Canonical input identifier (§11.4). For Keyboard, Mouse, Gamepad and Gyro it must be a catalogued name; for Touch it follows the Touch. notation; for Custom it is free."
       CustomDeviceName:
         type: string
         description: When Device is Custom, the specific hardware identifier (e.g. FlightStick, SteeringWheel)
+    allOf:
+      - if:
+          required:
+            - Device
+          properties:
+            Device:
+              const: Keyboard
+        then:
+          properties:
+            Input:
+              $ref: "#/$defs/KeyboardInput"
+      - if:
+          required:
+            - Device
+          properties:
+            Device:
+              const: Mouse
+        then:
+          properties:
+            Input:
+              $ref: "#/$defs/MouseInput"
+      - if:
+          required:
+            - Device
+          properties:
+            Device:
+              const: Gamepad
+        then:
+          properties:
+            Input:
+              $ref: "#/$defs/GamepadInput"
+      - if:
+          required:
+            - Device
+          properties:
+            Device:
+              const: Gyro
+        then:
+          properties:
+            Input:
+              $ref: "#/$defs/GyroInput"
+      - if:
+          required:
+            - Device
+          properties:
+            Device:
+              const: Touch
+        then:
+          properties:
+            Input:
+              pattern: "^Touch\\.[A-Z][a-zA-Z0-9]*(\\.[A-Z][a-zA-Z0-9]*)*$"
+
+  KeyboardInput:
+    type: string
+    description: "Keyboard inputs (§11.4). A key is named by its position on a US QWERTY layout, not by the character it types."
+    enum:
+      - Key.A
+      - Key.B
+      - Key.C
+      - Key.D
+      - Key.E
+      - Key.F
+      - Key.G
+      - Key.H
+      - Key.I
+      - Key.J
+      - Key.K
+      - Key.L
+      - Key.M
+      - Key.N
+      - Key.O
+      - Key.P
+      - Key.Q
+      - Key.R
+      - Key.S
+      - Key.T
+      - Key.U
+      - Key.V
+      - Key.W
+      - Key.X
+      - Key.Y
+      - Key.Z
+      - Key.0
+      - Key.1
+      - Key.2
+      - Key.3
+      - Key.4
+      - Key.5
+      - Key.6
+      - Key.7
+      - Key.8
+      - Key.9
+      - Key.F1
+      - Key.F2
+      - Key.F3
+      - Key.F4
+      - Key.F5
+      - Key.F6
+      - Key.F7
+      - Key.F8
+      - Key.F9
+      - Key.F10
+      - Key.F11
+      - Key.F12
+      - Key.Space
+      - Key.Enter
+      - Key.Escape
+      - Key.Tab
+      - Key.Backspace
+      - Key.Delete
+      - Key.Insert
+      - Key.Home
+      - Key.End
+      - Key.PageUp
+      - Key.PageDown
+      - Key.CapsLock
+      - Key.LeftShift
+      - Key.RightShift
+      - Key.LeftCtrl
+      - Key.RightCtrl
+      - Key.LeftAlt
+      - Key.RightAlt
+      - Key.LeftMeta
+      - Key.RightMeta
+      - Key.UpArrow
+      - Key.DownArrow
+      - Key.LeftArrow
+      - Key.RightArrow
+      - Key.Minus
+      - Key.Equals
+      - Key.LeftBracket
+      - Key.RightBracket
+      - Key.Backslash
+      - Key.Semicolon
+      - Key.Quote
+      - Key.Comma
+      - Key.Period
+      - Key.Slash
+      - Key.Backquote
+      - Key.Numpad0
+      - Key.Numpad1
+      - Key.Numpad2
+      - Key.Numpad3
+      - Key.Numpad4
+      - Key.Numpad5
+      - Key.Numpad6
+      - Key.Numpad7
+      - Key.Numpad8
+      - Key.Numpad9
+      - Key.NumpadAdd
+      - Key.NumpadSubtract
+      - Key.NumpadMultiply
+      - Key.NumpadDivide
+      - Key.NumpadDecimal
+      - Key.NumpadEnter
+
+  MouseInput:
+    type: string
+    description: "Mouse inputs (§11.4)"
+    enum:
+      - Mouse.LeftButton
+      - Mouse.RightButton
+      - Mouse.MiddleButton
+      - Mouse.BackButton
+      - Mouse.ForwardButton
+      - Mouse.Axis
+      - Mouse.Axis.X
+      - Mouse.Axis.Y
+      - Mouse.Scroll
+
+  GamepadInput:
+    type: string
+    description: "Gamepad inputs (§11.4)"
+    enum:
+      - Gamepad.FaceBottom
+      - Gamepad.FaceRight
+      - Gamepad.FaceLeft
+      - Gamepad.FaceTop
+      - Gamepad.LeftShoulder
+      - Gamepad.RightShoulder
+      - Gamepad.LeftTrigger
+      - Gamepad.RightTrigger
+      - Gamepad.LeftStick
+      - Gamepad.LeftStick.X
+      - Gamepad.LeftStick.Y
+      - Gamepad.RightStick
+      - Gamepad.RightStick.X
+      - Gamepad.RightStick.Y
+      - Gamepad.LeftStickPress
+      - Gamepad.RightStickPress
+      - Gamepad.DPad.Up
+      - Gamepad.DPad.Down
+      - Gamepad.DPad.Left
+      - Gamepad.DPad.Right
+      - Gamepad.Start
+      - Gamepad.Select
+
+  GyroInput:
+    type: string
+    description: "Gyro inputs (§11.4)"
+    enum:
+      - Gyro.Pitch
+      - Gyro.Yaw
+      - Gyro.Roll
 
   CompositeInputs:
     type: object
