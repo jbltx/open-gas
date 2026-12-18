@@ -557,5 +557,158 @@ gap, where = min(closest)
 check("two different instants of a scenario are at least 0.01 apart",
       gap >= 0.01, f"{where}: {gap!r}")
 
+print("== 13. Engine parts: written by the format, refused by the reference ==")
+ENGINE = ROOT / "conformance" / "engine"
+engine = R.load_corpus(ENGINE)
+check("the core corpus holds no scenario with an engine part",
+      not any(R.engine_parts(s) for s in scenarios))
+check("every engine scenario is of series E and uses an engine part",
+      bool(engine) and all(s["series"] == "E" and R.engine_parts(s) for s in engine))
+parts_seen = {part for s in engine for part in R.engine_parts(s)}
+check("the engine scenarios cover every engine part",
+      parts_seen == {"several controllers", "an AttributeBased magnitude written inline",
+                     "ability activation", "an `active` check"}, f"got {sorted(parts_seen)}")
+refused = R.run(ENGINE, GENRES)
+check("the reference refuses every engine scenario, by the parts it uses",
+      refused["checks"] == 0 and len(refused["failures"]) == len(engine)
+      and all("does not run" in f and "--results" in f for f in refused["failures"])
+      and any("several controllers" in f for f in refused["failures"])
+      and any("ability activation" in f for f in refused["failures"]),
+      f"got {refused['failures'][:2]!r}")
+code, out, err = cli("--corpus", str(ENGINE))
+check("so the engine corpus without --results exits 1, with a summary that counts series E",
+      code == 1 and "FAILED" in out[-1] and f"E:{len(engine)}" in out[-1], f"got {out[-1:]!r}")
+
+def echo(scenario):
+    """The observations of a runtime that agrees with every expectation."""
+    keys = ("current", "base", "tags", "all_tags", "count", "outcome", "sequence",
+            "affordable", "active")
+    return [{k: e[k] for k in keys if k in e} for e in scenario["expect"]]
+agreeing = json.loads(json.dumps({s["id"]: echo(s) for s in engine}))
+agreed = R.run(ENGINE, GENRES, agreeing)
+check("a runtime's observations of the engine corpus are compared without the reference",
+      agreed["failures"] == [] and agreed["checks"] == sum(len(s["expect"]) for s in engine),
+      f"got {agreed['failures'][:2]!r}")
+def engine_results(change):
+    results = copy.deepcopy(agreeing)
+    change(results)
+    return "\n".join(R.run(ENGINE, GENRES, results)["failures"])
+def observation(results, scenario_id, kind):
+    scenario = next(s for s in engine if s["id"] == scenario_id)
+    return next(o for e, o in zip(scenario["expect"], results[scenario_id]) if e["check"] == kind)
+NITRO = "E03-activation-pays-the-cost-and-starts-the-cooldown"
+DUEL = "E04-ability-hits-the-target-it-was-given"
+check("a wrong activation outcome fails",
+      "outcome: expected" in engine_results(
+          lambda r: observation(r, NITRO, "activation").update({"outcome": "activated"})))
+check("a wrong `active` answer fails",
+      "active: expected" in engine_results(
+          lambda r: observation(r, NITRO, "active").update({"active": True})))
+check("an `active` answer that is a number, not a boolean, fails",
+      "active: expected" in engine_results(
+          lambda r: observation(r, NITRO, "active").update({"active": 0})))
+check("a wrong value on a named controller fails",
+      "current.WeaponDamage: expected 18" in engine_results(
+          lambda r: observation(r, DUEL, "state")["current"].update({"WeaponDamage": 10.0})))
+
+def engine_broken(mutate):
+    """As `broken`, on a copy of the engine corpus beside a copy of the core one."""
+    with tempfile.TemporaryDirectory(prefix="ugas-engine-") as tmp:
+        corpus = Path(tmp) / "conformance" / "engine"
+        shutil.copytree(ENGINE, corpus)
+        mutate(corpus)
+        try:
+            return R.run(corpus, GENRES, copy.deepcopy(agreeing))["failures"]
+        except R.CorpusError as exc:
+            return str(exc).splitlines()
+def expect_engine_failure(label, scenario_id, change, *needles):
+    problems = engine_broken(edit(scenario_id, change))
+    text = "\n".join(problems)
+    check(label, bool(problems) and all(n in text for n in needles), f"got {problems[:3]!r}")
+check("an untouched copy of the engine corpus loads", engine_broken(lambda corpus: None) == [])
+BOLT = "E01-source-attribute-scales-an-instant"
+expect_engine_failure("with several controllers an application must name its target",
+                      BOLT, lambda s: s["timeline"][1].pop("target"), "timeline/1")
+expect_engine_failure("and a state check must name its controller",
+                      BOLT, lambda s: s["expect"][1].pop("controller"), "expect/1")
+expect_engine_failure("a controller entry needs an id",
+                      BOLT, lambda s: s["world"]["controllers"][0].pop("id"),
+                      "world/controllers/0", "'id' is a required property")
+expect_engine_failure("one controller is not several",
+                      BOLT, lambda s: s["world"]["controllers"].pop(), "world/controllers")
+expect_engine_failure("`controllers` and `attributes` do not go together",
+                      BOLT, lambda s: s["world"].update({"attributes": [{"Name": "A", "BaseValue": 1}]}),
+                      "world")
+expect_engine_failure("an inline scenario cannot activate an ability",
+                      BOLT, lambda s: s["timeline"].append({"at": 3.5, "activate": "GA_X", "controller": "mage"}),
+                      "timeline/3")
+expect_engine_failure("an inline AttributeBased magnitude is closed",
+                      BOLT, lambda s: s["world"]["effects"][0]["Modifiers"][0]["Magnitude"].update({"Curve": "C"}),
+                      "world/effects/0/Modifiers/0/Magnitude")
+expect_engine_failure("and it is AttributeBased, not another type",
+                      BOLT, lambda s: s["world"]["effects"][0]["Modifiers"][0]["Magnitude"].update({"Type": "SetByCaller"}),
+                      "world/effects/0/Modifiers/0/Magnitude")
+expect_engine_failure("a source that is not a declared controller",
+                      BOLT, lambda s: s["timeline"][0].update({"source": "wizard"}),
+                      "source names unknown controller 'wizard'")
+expect_engine_failure("a check on a controller that is not declared",
+                      BOLT, lambda s: s["expect"][1].update({"controller": "wizard"}),
+                      "controller names unknown controller 'wizard'")
+expect_engine_failure("two controllers with one id",
+                      BOLT, lambda s: s["world"]["controllers"][1].update({"id": "mage"}),
+                      "duplicate controller id 'mage'")
+expect_engine_failure("an entry is an application or an activation, not both",
+                      NITRO, lambda s: s["timeline"][0].update({"apply": "GE_NitroCost"}), "timeline/0")
+expect_engine_failure("an activation has no remove_at",
+                      NITRO, lambda s: s["timeline"][0].update({"remove_at": 1}), "timeline/0")
+expect_engine_failure("an application has no cancel_at",
+                      NITRO, lambda s: s["timeline"][1].update({"cancel_at": 2}), "timeline/1")
+expect_engine_failure("a cancellation before its own activation",
+                      NITRO, lambda s: s["timeline"][2].update({"cancel_at": 1}),
+                      "cancel_at is before the entry's own time")
+expect_engine_failure("with one controller nothing names a controller",
+                      NITRO, lambda s: s["timeline"][0].update({"controller": "car"}), "timeline/0")
+expect_engine_failure("an activation outcome is activated or rejected",
+                      NITRO, lambda s: s["expect"][1].update({"outcome": "blocked"}), "expect/1")
+expect_engine_failure("an activation check must point at an activation",
+                      NITRO, lambda s: s["timeline"][1].update({"id": "phase"})
+                      or s["expect"][1].update({"id": "phase"}),
+                      "is not the id of an `activate` entry")
+expect_engine_failure("a moment that names no timeline entry",
+                      NITRO, lambda s: s["expect"][2].update({"after": "nowhere"}),
+                      "after names unknown timeline id 'nowhere'")
+expect_engine_failure("pack controllers replace the single controller",
+                      DUEL, lambda s: s["pack"].update({"controller": "GC_PlayerCharacter"}), "pack")
+expect_engine_failure("a position is x, y, z",
+                      DUEL, lambda s: s["pack"]["controllers"][0].update({"position": [0, 0]}),
+                      "pack/controllers/0/position")
+def not_engine(scenario):
+    scenario["timeline"] = [e for e in scenario["timeline"] if "apply" in e]
+    scenario["expect"] = [e for e in scenario["expect"] if e["check"] in ("affordable", "events")]
+expect_engine_failure("series E is only for what the reference does not run",
+                      NITRO, not_engine, "the reference implementation does not run, and it runs this one")
+def two_controllers(scenario):
+    scenario["world"] = {"controllers": [
+        {"id": "a", "attributes": scenario["world"]["attributes"]},
+        {"id": "b", "attributes": scenario["world"]["attributes"]}],
+        "effects": scenario["world"]["effects"]}
+    for entry in scenario["timeline"]:
+        entry["target"] = "a"
+    for entry in scenario["expect"]:
+        entry["controller"] = "a"
+expect_failure("and no other series may use an engine part",
+               edit("C01-spec-worked-example", two_controllers),
+               "several controllers", "only series E may")
+expect_failure("a core scenario with one controller cannot name a target",
+               edit("C01-spec-worked-example", lambda s: s["timeline"][0].update({"target": "a"})),
+               "timeline/0")
+try:
+    R.Reference(engine[0], GENRES)
+    refused_directly = ""
+except R.CorpusError as exc:
+    refused_directly = str(exc)
+check("the reference refuses an engine scenario handed to it directly (the authoring grader's path)",
+      "does not run several controllers" in refused_directly, f"got {refused_directly!r}")
+
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

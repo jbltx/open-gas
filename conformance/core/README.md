@@ -9,6 +9,11 @@ This corpus is separate from [`../behavior/`](../behavior/), which covers abilit
 activation, prediction and persistence protocols, and from `../valid/` and
 `../invalid/`, which are schema fixtures.
 
+The scenario format defined here also writes what needs a full runtime: several
+controllers, magnitudes read from another controller, ability activation. Those
+scenarios are series E. They live in [`../engine/`](../engine/), not here, because the
+reference implementation does not run them; see [Engine parts](#engine-parts).
+
 ```sh
 python scripts/run_core_conformance.py        # run against the reference implementation
 python scripts/test_core_conformance.py       # prove the runner fails when it should
@@ -30,6 +35,7 @@ renumbered, and its file is `<id>.json`.
 | **X** | Execution policies and application failure: `RunInParallel`, `RunInSequence`, `RunInMerge`, `MaxInstances`, instance handles and explicit removal, an instance applied and removed at one instant, `ApplicationRequiredTags` / `ApplicationBlockedTags` | §9.1, §9.3, §9.6 |
 | **T** | Tag reference counts: several grants of one tag, removal order, parent counts (`AllTagCounts`), owned tags | §7.2, §7.3, §9.7 |
 | **G** | Genre-pack signature mechanics, built from each pack's real entity files | pack specs |
+| **E** | Scenarios that use an [engine part](#engine-parts). Kept in `../engine/`; this corpus holds none | §8, §9.4.2, §10, §17 |
 
 `manifest.json` lists every scenario id. The runner requires the directory to hold
 exactly those files plus `README.md`, `format.schema.json` and `manifest.json`, so a
@@ -207,6 +213,149 @@ in exact arithmetic on the written values (`P13`: 3 × 0.1 against 0.3) or withi
 of each other (`P04`, whose `Period` is the double nearest 1/60), and due times it means
 as different instants are at least `0.01` apart.
 
+## Engine parts
+
+The parts below are written in the same format and validated by the same schema, and
+the reference implementation runs none of them. A scenario that uses one is of series
+E, and a scenario of any other series uses none: the runner enforces both. Without
+`--results` the runner fails an E scenario with a message that names the parts it
+uses; with `--results` it compares a runtime's observations as for any other scenario.
+
+### Several controllers
+
+`world.controllers` replaces `world.attributes` and `world.owned_tags`, and
+`pack.controllers` replaces `pack.controller`, `attributes`, `base_values` and
+`startup_effects`. Each is a list of two or more entries, and each entry has an `id`
+that the rest of the scenario uses.
+
+```json
+"world": {
+  "controllers": [
+    {"id": "mage", "attributes": [{"Name": "SpellPower", "BaseValue": 30}]},
+    {"id": "dummy", "attributes": [{"Name": "Health", "BaseValue": 100}], "owned_tags": ["State.Alive"]}
+  ],
+  "effects": [ ... ]
+}
+```
+
+```json
+"pack": {
+  "name": "rpg",
+  "controllers": [
+    {"id": "hero", "controller": "GC_PlayerCharacter", "position": [0, 0, 0], "team": "heroes"},
+    {"id": "rival", "controller": "GC_PlayerCharacter", "position": [2, 0, 0], "team": "rivals"}
+  ]
+}
+```
+
+- An inline entry has `attributes` and optional `owned_tags`. Effects stay in
+  `world.effects`, shared by every controller.
+- A pack entry has `controller` and the optional `attributes`, `base_values` and
+  `startup_effects` of the single-controller form. Two entries may name the same
+  configuration: they are two controllers. A pack entry also has:
+  - `position`: the controller's spatial anchor (§17.1) as `[x, y, z]`. A controller
+    without one has no anchor. No controller has an orientation, so a `Cone` is not
+    exercised.
+  - `team`: where the consumer's team model (§17.2) puts the controller. Two
+    controllers with the same `team` are `Allied`, with different teams `Hostile`, and
+    a controller without a `team` is `Neutral` to every other. The team model is an
+    engine seam; this is the one a consumer installs for a scenario.
+- Controllers are created in declared order, each one completely (its owned tags,
+  then its startup effects, applied by itself to itself) before the next, all at
+  `t = 0` and before the timeline.
+- With several controllers, every place that means a controller names it; with one,
+  none does. The schema enforces both.
+
+| Where | Field | Meaning |
+|---|---|---|
+| `apply` entry | `target` | The controller the effect is applied to. Required. |
+| `apply` entry | `source` | The instigator. Omitted: the target, so the effect is self-applied. |
+| `state`, `executions`, `events`, `affordable`, `active` | `controller` | The controller observed. Required. `executions` and `events` are those of the effect's instances on that controller. |
+
+An effect with an `Area` is applied to the controllers its query returns, with the
+anchor of the entry's `target` as the origin (§17.3). Such an entry has no `id` and no
+`remove_at`; assert what it did with `state` and `events` on each controller. A
+scenario is written so that no result depends on a tie between two equal distances.
+
+### An `AttributeBased` magnitude written inline
+
+In `world.effects`, a modifier's `Magnitude` is a number or an `AttributeBased` object
+with the field names and defaults of the entity schema (§9.4.2):
+
+```json
+{"Type": "AttributeBased", "BackingAttribute": "SpellPower", "Source": "Source",
+ "Coefficient": -1, "PreMultiplyAdditive": 0, "PostMultiplyAdditive": 0, "Snapshot": false}
+```
+
+`Type` and `BackingAttribute` are required. `Source` reads the instigator (the entry's
+`source`) and is the default; `Target` reads the controller the effect is applied to.
+Nothing restricts the backing attribute: it may change during the scenario, which is
+how a live magnitude and a `Snapshot` are told apart (`E02`).
+
+A pack scenario needs nothing new for this: the pack's effects are read as they are.
+The limits under `pack` above (an `AttributeBased` magnitude only when it is constant,
+no `Executions`, `GrantedAbilities` or `Area`) are limits of the reference adapter,
+and they do not apply to a scenario the reference does not run.
+
+### Ability activation
+
+An ability is an entity file, so only a `pack` scenario activates one. The abilities a
+controller holds are the `GrantedAbilities` of its configuration, at their `Level`.
+
+A timeline entry is an application (`apply`) or an activation (`activate`):
+
+| Field | Meaning |
+|---|---|
+| `at` | When the activation is attempted. |
+| `activate` | The ability's `Name`: `TryActivateAbility` on the controller's grant of it. A scenario does not activate an ability its controller holds two grants of. |
+| `controller` | The controller that activates. Required with several controllers. |
+| `target` | Optional. The target the activation carries: the supplied target of §10.8, and the target of the §8.3 range check. |
+| `id` | Optional handle that expectations refer to. |
+| `cancel_at` | Optional. When the attempt this entry started is cancelled (`CancelAbility`). Nothing happens if the attempt was rejected or the ability has already ended. |
+| `comment` | What the entry stands for. |
+
+Two checks:
+
+| `check` | Fields | Asserts |
+|---|---|---|
+| `activation` | `id`, `outcome` | What an `activate` entry's attempt did (§8.2): `activated` when it committed and the ability became active, even if its tasks all completed at once and it has ended since; `rejected` when a §8.3 check or the Commit failed and nothing changed. |
+| `active` | `at`, `ability`, `active`, `controller` | Whether the controller's grant of the ability has an active attempt after every event due at or before `at`. |
+
+An attempt has no reason: `TryActivateAbility` answers with a boolean, and the
+specification names no failure codes. A scenario that means "rejected because it is on
+cooldown" says so with a `state` check `before` the entry, on the cooldown tag and on
+the attribute the cost reads.
+
+For an `activate` entry, the `after` moment of a `state` check is the moment the
+attempt returns: after Commit (cost, cooldown, owned tags, §8.4) and after every task
+that completes during it (§10.7 rule 2), up to the first task that waits.
+
+The harness around the runtime is part of what a scenario means:
+
+- **Presentation tasks complete at once.** No animation, projectile or targeting
+  presentation exists, so `PlayMontage`, `PlayMontageAndWait`, `SpawnProjectile`,
+  `WaitTargetData` and `WaitConfirm` complete immediately (§10.7).
+- **Nothing holds an input or sends a gameplay event.** `WaitInputRelease` therefore
+  completes at once (§10.8). A scenario does not activate an ability whose sequence
+  waits on `WaitGameplayEvent`, nor one that requires asynchronous validation (§8.8;
+  `../behavior/` covers that protocol).
+- **A wait ends in an update.** §10.7 completes a `WaitDelay` in the first update at
+  or after its time, so the time of what follows a wait depends on the update step.
+  The consumer advances the clock at least to each timeline entry and each checked
+  time, which makes a `state` check at or after the wait's end see what follows it. A
+  scenario asserts no event time that follows a wait, and keeps its checks clear of
+  the end of an effect that a task applied after one.
+
+### Order within one instant, with engine parts
+
+Timeline entries of one instant are processed in file order, applications and
+activations alike. Explicit removals (`remove_at`) and cancellations (`cancel_at`)
+follow, in timeline order, then periodic executions, then expiries.
+
+The specification does not order a task that stops waiting at an instant against the
+executions and expiries of that instant. A scenario is written so that no result
+depends on it.
+
 ## Tolerance
 
 Numbers — attribute values and event times — are equal when they differ by at most
@@ -235,7 +384,7 @@ conformance claim quotes that line.
 For each scenario:
 
 1. Build one Gameplay Controller from `world`, or from the pack's entity files as
-   described under `pack`.
+   described under `pack` (several, for a scenario of series E).
 2. Apply the timeline and advance the clock to `duration`. Any update step is valid:
    §9.3 requires the same result for one update of 1.0 as for ten of 0.1.
 3. Evaluate each entry of `expect`.
@@ -257,6 +406,8 @@ python scripts/run_core_conformance.py --results observed.json
 | `application` | `{"outcome": "applied" \| "merged" \| "queued" \| "rejected"}` |
 | `events` | `{"sequence": [{"event": …, "at": number}, …]}` |
 | `affordable` | `{"affordable": boolean}` |
+| `activation` | `{"outcome": "activated" \| "rejected"}` |
+| `active` | `{"active": boolean}` |
 
 Every scenario must be present; a missing, extra or short entry fails.
 
@@ -271,11 +422,15 @@ fixed.
 
 ## Out of scope
 
+The first two entries, and live magnitudes below, are out of scope for this corpus and
+for the reference implementation, not for the format: see [Engine parts](#engine-parts).
+
 - **Abilities.** Activation checks other than the cost check, Commit, cooldown tags,
   tasks, cancellation and instancing. A scenario writes an ability's effect
   applications out by hand; `../behavior/` covers the activation protocol.
 - **More than one controller.** Instigator and target are the same GC. Targeting,
   affiliation, areas, regions and `Source` versus `Target` captures are not exercised.
+  Regions, cones and line of sight are not written by the format at all.
 - **Engine seams.** Execution Calculations (`ExecCalc_*`), custom magnitude
   calculators, curve tables, threshold reactions and presentation tasks. A pack whose
   headline number comes out of a calculator is pinned through the inputs the calculator

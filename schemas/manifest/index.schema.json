@@ -50,6 +50,7 @@
             "conformance",
             "behavioral-conformance",
             "core-conformance",
+            "engine-conformance",
             "rag",
             "html",
             "doc",
