@@ -1,0 +1,46 @@
+{
+  "id": "G03-sword-is-unequipped",
+  "series": "G",
+  "title": "The sword counts until it is removed",
+  "spec": [
+    "5.3",
+    "9.3"
+  ],
+  "comment": "Unequipping at 3 leaves rage alone on the Base Value.",
+  "pack": {
+    "name": "gear",
+    "controller": "GC_Fighter"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Sword",
+      "id": "sword",
+      "remove_at": 3
+    },
+    {
+      "at": 1,
+      "apply": "GE_Rage"
+    }
+  ],
+  "duration": 5,
+  "expect": [
+    {
+      "check": "state",
+      "at": 2,
+      "current": {
+        "Attack": 180
+      }
+    },
+    {
+      "check": "state",
+      "at": 4,
+      "current": {
+        "Attack": 150
+      },
+      "base": {
+        "Attack": 100
+      }
+    }
+  ]
+}

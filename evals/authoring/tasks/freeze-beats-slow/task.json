@@ -1,0 +1,31 @@
+{
+  "id": "freeze-beats-slow",
+  "title": "Two states that force a value, one of which always wins",
+  "skill": "ugas-schema-author",
+  "pack": "control",
+  "spec": [
+    "5.3"
+  ],
+  "entities": [
+    {
+      "kind": "attribute_set",
+      "Name": "RunnerAttributes"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Slowed"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Frozen"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Sprint"
+    },
+    {
+      "kind": "gameplay_controller",
+      "Name": "GC_Runner"
+    }
+  ]
+}

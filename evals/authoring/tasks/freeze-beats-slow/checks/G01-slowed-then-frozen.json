@@ -1,0 +1,73 @@
+{
+  "id": "G01-slowed-then-frozen",
+  "series": "G",
+  "title": "Frozen wins when it lands second",
+  "spec": [
+    "5.3"
+  ],
+  "comment": "Frozen runs from 1 to 3, slowed from 0 to 6.",
+  "pack": {
+    "name": "control",
+    "controller": "GC_Runner"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Slowed"
+    },
+    {
+      "at": 1,
+      "apply": "GE_Frozen"
+    }
+  ],
+  "duration": 8,
+  "expect": [
+    {
+      "check": "state",
+      "at": 0.5,
+      "current": {
+        "MoveSpeed": 50
+      },
+      "base": {
+        "MoveSpeed": 300
+      },
+      "tags": {
+        "State.Debuff.Slowed": 1
+      }
+    },
+    {
+      "check": "state",
+      "at": 1.5,
+      "current": {
+        "MoveSpeed": 0
+      },
+      "tags": {
+        "State.Debuff.Slowed": 1,
+        "State.Debuff.Frozen": 1
+      }
+    },
+    {
+      "check": "state",
+      "at": 3.5,
+      "current": {
+        "MoveSpeed": 50
+      },
+      "tags": {
+        "State.Debuff.Frozen": 0
+      }
+    },
+    {
+      "check": "state",
+      "at": 6.5,
+      "current": {
+        "MoveSpeed": 300
+      },
+      "base": {
+        "MoveSpeed": 300
+      },
+      "tags": {
+        "State.Debuff.Slowed": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "id": "G01-health-stops-at-one",
+  "series": "G",
+  "title": "Three hits during Undying leave 1 Health",
+  "spec": [
+    "5.4"
+  ],
+  "comment": "Undying runs from 0 to 5. The third hit writes 1, the bound at that time; the hit at 6 writes 0.",
+  "pack": {
+    "name": "undying",
+    "controller": "GC_Hero"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Undying"
+    },
+    {
+      "at": 1,
+      "apply": "GE_Hit",
+      "id": "h1"
+    },
+    {
+      "at": 2,
+      "apply": "GE_Hit",
+      "id": "h2"
+    },
+    {
+      "at": 3,
+      "apply": "GE_Hit",
+      "id": "h3"
+    },
+    {
+      "at": 6,
+      "apply": "GE_Hit",
+      "id": "h4"
+    }
+  ],
+  "duration": 7,
+  "expect": [
+    {
+      "check": "application",
+      "id": "h1",
+      "outcome": "applied"
+    },
+    {
+      "check": "application",
+      "id": "h3",
+      "outcome": "applied"
+    },
+    {
+      "check": "state",
+      "at": 1.5,
+      "current": {
+        "Health": 60
+      }
+    },
+    {
+      "check": "state",
+      "at": 2.5,
+      "current": {
+        "Health": 20
+      }
+    },
+    {
+      "check": "state",
+      "at": 3.5,
+      "current": {
+        "Health": 1
+      },
+      "tags": {
+        "State.Buff.Undying": 1
+      }
+    },
+    {
+      "check": "state",
+      "at": 5.5,
+      "current": {
+        "Health": 1
+      },
+      "tags": {
+        "State.Buff.Undying": 0
+      }
+    },
+    {
+      "check": "state",
+      "at": 6.5,
+      "current": {
+        "Health": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "id": "ward",
+  "title": "Immunity to a family of effects, and an effect that needs any member of it",
+  "skill": "ugas-schema-author",
+  "pack": "ward",
+  "spec": [
+    "7.3",
+    "9.1",
+    "9.7"
+  ],
+  "entities": [
+    {
+      "kind": "attribute_set",
+      "Name": "HeroAttributes"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Poisoned"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Weakened"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Ward"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_ExploitWeakness",
+      "contains": {
+        "ApplicationRequiredTags": "State.Debuff"
+      }
+    },
+    {
+      "kind": "gameplay_controller",
+      "Name": "GC_Hero"
+    }
+  ]
+}

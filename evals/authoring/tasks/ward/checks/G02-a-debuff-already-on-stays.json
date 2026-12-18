@@ -1,0 +1,57 @@
+{
+  "id": "G02-a-debuff-already-on-stays",
+  "series": "G",
+  "title": "The ward removes nothing",
+  "spec": [
+    "9.1"
+  ],
+  "comment": "The poison executes at 1, 2, 3 and 4 although the ward is on from 1.",
+  "pack": {
+    "name": "ward",
+    "controller": "GC_Hero"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Poisoned"
+    },
+    {
+      "at": 0,
+      "apply": "GE_Weakened"
+    },
+    {
+      "at": 1,
+      "apply": "GE_Ward"
+    }
+  ],
+  "duration": 7,
+  "expect": [
+    {
+      "check": "state",
+      "at": 2.5,
+      "current": {
+        "Health": 90,
+        "Attack": 40
+      },
+      "tags": {
+        "State.Debuff.Poisoned": 1,
+        "State.Debuff.Weakened": 1,
+        "State.Buff.Warded": 1
+      }
+    },
+    {
+      "check": "state",
+      "at": 4.5,
+      "current": {
+        "Health": 80
+      }
+    },
+    {
+      "check": "state",
+      "at": 6.5,
+      "current": {
+        "Attack": 50
+      }
+    }
+  ]
+}

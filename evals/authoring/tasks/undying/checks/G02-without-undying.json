@@ -1,0 +1,47 @@
+{
+  "id": "G02-without-undying",
+  "series": "G",
+  "title": "Three hits without Undying leave 0 Health",
+  "spec": [
+    "5.4"
+  ],
+  "comment": "The bound is 0 when Undying is not on.",
+  "pack": {
+    "name": "undying",
+    "controller": "GC_Hero"
+  },
+  "timeline": [
+    {
+      "at": 1,
+      "apply": "GE_Hit"
+    },
+    {
+      "at": 2,
+      "apply": "GE_Hit"
+    },
+    {
+      "at": 3,
+      "apply": "GE_Hit"
+    }
+  ],
+  "duration": 4,
+  "expect": [
+    {
+      "check": "state",
+      "at": 2.5,
+      "current": {
+        "Health": 20
+      }
+    },
+    {
+      "check": "state",
+      "at": 3.5,
+      "current": {
+        "Health": 0
+      },
+      "base": {
+        "Health": 0
+      }
+    }
+  ]
+}

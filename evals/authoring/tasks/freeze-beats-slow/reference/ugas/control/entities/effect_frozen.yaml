@@ -1,0 +1,16 @@
+# The higher Priority wins among Overrides, whichever was applied first.
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_effect.json
+Name: GE_Frozen
+DurationPolicy: HasDuration
+Duration:
+  Type: ScalableFloat
+  Value: 2.0
+Priority: 10
+Modifiers:
+  - Attribute: MoveSpeed
+    Operation: Override
+    Magnitude:
+      Type: ScalableFloat
+      Value: 0.0
+GrantedTags:
+  - State.Debuff.Frozen

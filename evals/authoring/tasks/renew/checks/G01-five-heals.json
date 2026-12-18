@@ -1,0 +1,70 @@
+{
+  "id": "G01-five-heals",
+  "series": "G",
+  "title": "Five heals, at 1, 2, 3, 4 and 5",
+  "spec": [
+    "9.2",
+    "9.3"
+  ],
+  "comment": "Applied at 1 with Duration 4: executions at 1, 2, 3, 4 and 5, then the expiry at 5.",
+  "pack": {
+    "name": "renew",
+    "controller": "GC_Hero"
+  },
+  "timeline": [
+    {
+      "at": 1,
+      "apply": "GE_Renew",
+      "id": "renew"
+    }
+  ],
+  "duration": 8,
+  "expect": [
+    {
+      "check": "state",
+      "at": 0.5,
+      "current": {
+        "Health": 40
+      },
+      "base": {
+        "Health": 40
+      }
+    },
+    {
+      "check": "state",
+      "after": "renew",
+      "current": {
+        "Health": 50
+      }
+    },
+    {
+      "check": "executions",
+      "effect": "GE_Renew",
+      "count": 5
+    },
+    {
+      "check": "state",
+      "at": 3.5,
+      "current": {
+        "Health": 70
+      }
+    },
+    {
+      "check": "state",
+      "at": 5,
+      "current": {
+        "Health": 90
+      },
+      "base": {
+        "Health": 90
+      }
+    },
+    {
+      "check": "state",
+      "at": 8,
+      "current": {
+        "Health": 90
+      }
+    }
+  ]
+}

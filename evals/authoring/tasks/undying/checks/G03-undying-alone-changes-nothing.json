@@ -1,0 +1,42 @@
+{
+  "id": "G03-undying-alone-changes-nothing",
+  "series": "G",
+  "title": "Undying does not touch Health by itself",
+  "spec": [
+    "5.4"
+  ],
+  "comment": "A bound that Health is not below changes nothing.",
+  "pack": {
+    "name": "undying",
+    "controller": "GC_Hero"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Undying"
+    }
+  ],
+  "duration": 6,
+  "expect": [
+    {
+      "check": "state",
+      "at": 1,
+      "current": {
+        "Health": 100
+      },
+      "base": {
+        "Health": 100
+      }
+    },
+    {
+      "check": "state",
+      "at": 5.5,
+      "current": {
+        "Health": 100
+      },
+      "base": {
+        "Health": 100
+      }
+    }
+  ]
+}

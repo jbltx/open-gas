@@ -1,0 +1,103 @@
+{
+  "id": "mage-duel",
+  "title": "A whole duelist: resources, two abilities, debuffs, a barrier and a finisher",
+  "skill": "gameplay-creator-assistant",
+  "pack": "duel",
+  "spec": [
+    "5.3",
+    "7.3",
+    "8.3",
+    "9.2",
+    "9.6",
+    "9.7"
+  ],
+  "entities": [
+    {
+      "kind": "attribute_set",
+      "Name": "MageAttributes"
+    },
+    {
+      "kind": "gameplay_ability",
+      "Name": "GA_Fireball",
+      "fields": {
+        "Cost": "GE_FireballCost",
+        "Cooldown": "GE_FireballCooldown"
+      }
+    },
+    {
+      "kind": "gameplay_ability",
+      "Name": "GA_Mend",
+      "fields": {
+        "Cost": "GE_MendCost",
+        "Cooldown": "GE_MendCooldown"
+      }
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_ManaRegen"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_FireballCost"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_FireballCooldown"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_FireballHit"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_MendCost"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_MendCooldown"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Mend"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Burn"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Chill"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Freeze"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Staff"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Focus"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Inspiration"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Barrier"
+    },
+    {
+      "kind": "gameplay_effect",
+      "Name": "GE_Shatter",
+      "contains": {
+        "ApplicationRequiredTags": "State.Debuff"
+      }
+    },
+    {
+      "kind": "gameplay_controller",
+      "Name": "GC_Mage"
+    }
+  ]
+}

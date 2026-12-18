@@ -1,0 +1,47 @@
+{
+  "id": "G02-frozen-then-slowed",
+  "series": "G",
+  "title": "Frozen wins when it lands first",
+  "spec": [
+    "5.3"
+  ],
+  "comment": "With equal priorities the last applied Override wins, and MoveSpeed would be 50 at 1.5.",
+  "pack": {
+    "name": "control",
+    "controller": "GC_Runner"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Frozen"
+    },
+    {
+      "at": 1,
+      "apply": "GE_Slowed"
+    }
+  ],
+  "duration": 8,
+  "expect": [
+    {
+      "check": "state",
+      "at": 1.5,
+      "current": {
+        "MoveSpeed": 0
+      }
+    },
+    {
+      "check": "state",
+      "at": 2.5,
+      "current": {
+        "MoveSpeed": 50
+      }
+    },
+    {
+      "check": "state",
+      "at": 7.5,
+      "current": {
+        "MoveSpeed": 300
+      }
+    }
+  ]
+}

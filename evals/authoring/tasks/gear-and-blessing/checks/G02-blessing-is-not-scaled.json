@@ -1,0 +1,57 @@
+{
+  "id": "G02-blessing-is-not-scaled",
+  "series": "G",
+  "title": "100 x 1.5 + 7 = 157, whichever comes first",
+  "spec": [
+    "5.3"
+  ],
+  "comment": "The blessing is applied first and is still added after the percentage.",
+  "pack": {
+    "name": "gear",
+    "controller": "GC_Fighter"
+  },
+  "timeline": [
+    {
+      "at": 0,
+      "apply": "GE_Blessing"
+    },
+    {
+      "at": 1,
+      "apply": "GE_Rage"
+    }
+  ],
+  "duration": 12,
+  "expect": [
+    {
+      "check": "state",
+      "at": 0.5,
+      "current": {
+        "Attack": 107
+      }
+    },
+    {
+      "check": "state",
+      "at": 1.5,
+      "current": {
+        "Attack": 157
+      }
+    },
+    {
+      "check": "state",
+      "at": 10.5,
+      "current": {
+        "Attack": 150
+      }
+    },
+    {
+      "check": "state",
+      "at": 11.5,
+      "current": {
+        "Attack": 100
+      },
+      "base": {
+        "Attack": 100
+      }
+    }
+  ]
+}
