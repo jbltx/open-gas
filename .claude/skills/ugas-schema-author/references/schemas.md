@@ -55,7 +55,7 @@ How to read it:
 
 ## Attribute
 
-One numeric gameplay value with a Base Value and a Current Value.
+One numeric gameplay value with a Base Value and a Current Value. A controller gets an Attribute only through an Attribute Set (§6.2): write attributes inside a set, not as documents of their own.
 
 Schema id: `https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/attribute.json`. Spec: §5.
 
@@ -114,27 +114,6 @@ properties:
         type: string
       Icon:
         type: string
-```
-
-### Example (`schemas/examples/health_attribute.yaml`)
-
-```yaml
-# Example: Health Attribute
-# Demonstrates a Resource type attribute with clamping
-
-$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/attribute.json
-Name: Health
-DefaultBaseValue: 100.0
-Category: Resource
-Clamping:
-  Min: 0
-  Max: MaxHealth  # Reference to MaxHealth attribute
-ReplicationMode: All
-Metadata:
-  DisplayName: Health Points
-  Description: Character's current life force
-  UICategory: Vital Stats
-  Icon: ui/icons/health.png
 ```
 
 ---
@@ -1517,6 +1496,8 @@ OwnerActor:
 AvatarActor:
   ActorType: PlayerCharacter
 AttributeSets:
+  - Name: VitalStatsSet
+  - Name: SpellcastingSet
   - Name: CombatStatsSet
     Attributes:
       - Name: AttackPower
@@ -1535,6 +1516,7 @@ Name: Goblin
 OwnerActor:
   ActorType: Enemy
 AttributeSets:
+  - Name: VitalStatsSet
   - Name: CombatStatsSet
     Attributes:
       - Name: Armor
@@ -2464,7 +2446,7 @@ properties:
             type: string
         AttributeOverrides:
           type: object
-          description: Base value overrides applied after the controller defaults
+          description: Base value overrides applied after the controller defaults; each key names an attribute the controller registers (§18.2)
           additionalProperties:
             type: number
         Enabled:

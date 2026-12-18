@@ -81,7 +81,9 @@ application:
 
 . the target does not have all tags in `ApplicationRequiredTags`;
 . the target has any tag in `ApplicationBlockedTags`;
-. a magnitude cannot be evaluated (§9.4.2: a missing `SetByCaller` key, an unknown Attribute);
+. a magnitude cannot be evaluated (§9.4.2: a missing `SetByCaller` key, an unknown Attribute), or
+  the `Duration` of a `HasDuration` effect evaluates to a value that is not finite and greater
+  than zero;
 . the effect is already at its `MaxInstances` on that target (§9.6).
 
 Tag tests use `MatchesTag` (§7.3). Both tag lists are *application-time* tests only. They are not
@@ -89,6 +91,14 @@ re-evaluated while the effect is active: an effect that was applied stays applie
 later loses a required tag or gains a blocked one. Removing an effect in reaction to a tag change is
 done by whatever applied it — a region on exit (§17.4), an ability's cleanup task (§10.7), or title
 logic.
+
+A Modifier whose `Attribute` the target GC does not register is *skipped*, and that is not a failure.
+The Modifier contributes nothing, its magnitude is not evaluated (so it cannot fail test 3), and no
+error is raised; every other part of the effect — its other Modifiers, granted tags and abilities,
+cues, duration and period — applies as usual, on the application and on each periodic execution. An
+area or region effect meets targets its author cannot list: a lava region that burns `Health` and
+grants `State.Debuff.Burning` gives a crate with no `Health` the tag and nothing else. An effect that
+must not land on such a target says so with `ApplicationRequiredTags`.
 
 ===== Effect-level tags
 
@@ -393,6 +403,23 @@ A live magnitude creates a dependency from the modified Attribute to the backing
 dependencies, together with attribute-referenced bounds (§5.4), MUST NOT form a cycle.
 
 An effect's `Duration` and `Area.Radius` are evaluated once, at application, whatever their type.
+`Snapshot` therefore changes nothing on them. A `Duration` has to come out finite and greater than
+zero: the schema requires it of a static `Value`, and an evaluated one that is not — a backing
+Attribute at `0`, say — fails the application (§9.1) and never yields an instance that ends at once.
+
+Two rules fix the moment of evaluation where it could otherwise be read two ways:
+
+* *Evaluate, then write.* All the magnitudes of one execution — an `Instant` application or one
+  periodic execution — are evaluated before any of its Modifiers is written. A Modifier whose
+  magnitude reads an Attribute that another Modifier of the same effect writes sees the value from
+  before the execution, whatever the authored order. This is also what lets an application that
+  fails test 3 of §9.1 change nothing.
+* *A queued instance is evaluated when it is queued.* Everything this section evaluates "at
+  application" — a `Snapshot` magnitude, `Duration` — is evaluated when the application is made,
+  together with the `Level`, `SetByCaller` magnitudes and context it carries (§9.9), also when the
+  instance then waits in a `RunInSequence` queue (§9.6). Only its clocks wait: the duration starts to
+  run down, and the period schedule starts, when it becomes the running instance. A queued instance
+  therefore never depends on a source GC that may be gone by the time it starts.
 
 CustomCalculation::
   Custom Modifier Magnitude Calculator (MMC).

@@ -17,9 +17,11 @@ from check_example_references import check, main as checker_main  # noqa: E402
 BASE = "https://ugas.jbltx.com/0/schemas/"
 
 ATTRIBUTE = f"""
-$schema: {BASE}attribute.json
-Name: Health
-DefaultBaseValue: 100
+$schema: {BASE}attribute_set.json
+Name: Vitals
+Attributes:
+  - Name: Health
+    DefaultBaseValue: 100
 """
 REGISTRY = f"""
 $schema: {BASE}gameplay_tag.json
@@ -414,6 +416,54 @@ def main() -> int:
             "attribute 'Health' is already defined in", "tag 'Faction.Enemy' is already defined in",
             "effect 'GE_Twice' is already defined in", "ability 'GA_Twice' is already defined in",
             "controller 'GC_Twice' is already defined in",
+        ),
+        expect(
+            "an attribute outside any attribute set is reported",
+            run(attr=f"""
+                $schema: {BASE}attribute.json
+                Name: Mana
+                DefaultBaseValue: 100
+            """),
+            "attribute 'Mana' is declared outside any attribute set",
+        ),
+        expect(
+            "an override must name an attribute the placement's controller registers",
+            run(attr=ATTRIBUTE, combat=f"""
+                $schema: {BASE}attribute_set.json
+                Name: Combat
+                Attributes:
+                  - Name: Armor
+                    DefaultBaseValue: 0
+            """, gc=f"""
+                $schema: {BASE}gameplay_controller.json
+                Name: Crate
+                OwnerActor: {{ActorType: Prop}}
+                AttributeSets:
+                  - Name: Combat
+            """, scene=f"""
+                $schema: {BASE}scene.json
+                Name: Yard
+                Placements:
+                  - Controller: Crate
+                    AttributeOverrides: {{Armor: 5, Health: 60}}
+            """),
+            "Placements.AttributeOverrides 'Health' is not registered by controller 'Crate'",
+        ),
+        expect(
+            "an override on a registered attribute is fine",
+            run(attr=ATTRIBUTE, gc=f"""
+                $schema: {BASE}gameplay_controller.json
+                Name: Goblin
+                OwnerActor: {{ActorType: Enemy}}
+                AttributeSets:
+                  - Name: Vitals
+            """, scene=f"""
+                $schema: {BASE}scene.json
+                Name: Yard
+                Placements:
+                  - Controller: Goblin
+                    AttributeOverrides: {{Health: 60}}
+            """),
         ),
         expect(
             "a document with an unknown $schema is reported, not skipped",

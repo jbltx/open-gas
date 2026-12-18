@@ -10,6 +10,8 @@ OwnerActor:
 AvatarActor:
   ActorType: PlayerCharacter
 AttributeSets:
+  - Name: VitalStatsSet
+  - Name: SpellcastingSet
   - Name: CombatStatsSet
     Attributes:
       - Name: AttackPower
@@ -28,6 +30,7 @@ Name: Goblin
 OwnerActor:
   ActorType: Enemy
 AttributeSets:
+  - Name: VitalStatsSet
   - Name: CombatStatsSet
     Attributes:
       - Name: Armor

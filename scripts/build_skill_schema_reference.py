@@ -33,8 +33,10 @@ OUTPUT = Path(".claude/skills/ugas-schema-author/references/schemas.md")
 SCHEMAS: dict[str, tuple[str, str, str, str | None]] = {
     "attribute": (
         "Attribute", "§5",
-        "One numeric gameplay value with a Base Value and a Current Value.",
-        "health_attribute.yaml",
+        "One numeric gameplay value with a Base Value and a Current Value. A controller gets "
+        "an Attribute only through an Attribute Set (§6.2): write attributes inside a set, "
+        "not as documents of their own.",
+        None,
     ),
     "attribute_set": (
         "Attribute Set", "§6",

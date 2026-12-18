@@ -30,7 +30,7 @@ All schemas follow standard JSON Schema (Draft 07) and YAML schema conventions:
 ### Attribute Definition
 
 ```yaml
-# health_attribute.yaml
+# One attribute, as an attribute set lists it (see examples/vital_stats_attribute_set.yaml)
 Name: Health
 DefaultBaseValue: 100.0
 Category: Resource

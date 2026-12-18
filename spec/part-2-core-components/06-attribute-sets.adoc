@@ -34,6 +34,11 @@ GC.UnregisterAttributeSet(attributeSet: AttributeSet): void;
 GC.GetAttributeSet<T extends AttributeSet>(): T | null;
 ----
 
+A GC holds an Attribute only as a member of a registered set. A controller configuration lists the
+sets it registers (§4.2), and nothing else gives it an Attribute: an Attribute described in a
+document of its own belongs to no set, so no GC holds it. Author an Attribute inside the set that
+owns it.
+
 ==== 6.3 Modular Design Patterns
 
 ===== Combat Attribute Set
