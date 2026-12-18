@@ -13,6 +13,26 @@
     "E11-queued-instance-snapshots-when-it-is-queued",
     "E12-merge-captures-a-snapshot-again",
     "E13-duration-evaluated-at-zero-fails-the-application",
-    "E14-queued-instance-takes-its-duration-when-it-is-queued"
+    "E14-queued-instance-takes-its-duration-when-it-is-queued",
+    "E17-placements-are-the-controllers",
+    "E18-overrides-precede-the-configuration-effects",
+    "E19-an-override-is-a-base-value",
+    "E20-startup-tags-come-between-the-configuration-and-the-placement",
+    "E21-startup-effects-in-listed-order-at-level-1",
+    "E22-an-override-on-an-unregistered-attribute-refuses-the-scene",
+    "E23-a-region-applies-on-entry-and-removes-its-own-instance-on-exit",
+    "E24-entries-are-processed-before-exits",
+    "E25-a-filter-reads-tags-granted-earlier-in-the-evaluation",
+    "E26-a-filter-sees-the-tag-of-a-region-being-left",
+    "E27-a-failed-application-is-not-retried-while-inside",
+    "E28-a-region-effect-that-expires-inside-is-not-applied-again",
+    "E29-a-region-effect-has-no-instigator-and-level-1",
+    "E30-overlapping-regions-hold-a-tag-once-each",
+    "E31-a-merged-region-effect-ends-when-the-first-region-is-left",
+    "E32-a-region-filter-requires-and-excludes-tags",
+    "E33-an-evaluation-precedes-the-expiry-of-its-instant",
+    "E34-region-shapes-and-their-surfaces",
+    "E35-a-box-follows-its-orientation",
+    "E36-racing-test-track"
   ]
 }
