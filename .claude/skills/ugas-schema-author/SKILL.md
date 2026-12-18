@@ -121,7 +121,9 @@ generating entity files — never guess at field names or allowed values.
 > **Version in the `$schema` URL — repo vs consumer.** Inside the UGAS repo the literal
 > `%%UGAS_VERSION%%` placeholder is correct (the publish pipeline substitutes it). In **any other
 > project** the placeholder never gets substituted, so emit a **concrete** version instead —
-> resolve `latest` from `https://ugas.jbltx.com/versions.json`, or use the version the user pins.
+> read `latest` in `https://ugas.jbltx.com/versions.json` and write it exactly as spelled there,
+> leading `v` included, or use the version the user pins. Never write the word `latest`, a
+> version from memory, or no `$schema` at all: a document without `$schema` is invalid.
 > Either way the canonical host is `https://ugas.jbltx.com` (not `raw.githubusercontent.com`).
 
 ## Authoring workflow
@@ -155,18 +157,28 @@ When the user asks you to create a gameplay entity:
      python3 scripts/validate_schema_examples.py
      python3 scripts/check_example_references.py
      ```
-   - In any other project those scripts do not exist. Validate each entity against the
-     schema bundle of the targeted version (`schemas/bundle.json`, published at
-     `https://ugas.jbltx.com/<version>/schemas/bundle.json` and shipped in the `@ugas/spec`
-     npm package). If the `gameplay-creator-assistant` skill is installed, its
-     `scripts/validate_dir.py <directory> --bundle <bundle.json>` does this for a whole
-     directory. If you cannot run a validator, say so instead of claiming the files are valid.
+   - In any other project those scripts do not exist. Run the validator that ships with
+     this skill on the directory that holds the whole set:
+     ```bash
+     python3 <this skill's directory>/scripts/validate_dir.py <directory>
+     ```
+     It needs `pyyaml` and `jsonschema`, and nothing else. It validates every document
+     against the schema bundle of the version the files name (fetched from
+     `https://ugas.jbltx.com/<version>/schemas/bundle.json`, or given with
+     `--bundle <bundle.json>`), rejects a missing, placeholder or mixed-version `$schema`,
+     and checks that every name an entity uses is declared in the set. Done means
+     `all_valid: true`. If it cannot run (exit status 2), say so and say why instead of
+     claiming the files are valid.
 
-6. **Cross-reference** — Check that all references are consistent:
+6. **Cross-reference** — The entities are one set, and every name used in it must be
+   declared in it. The validators above check this; write the set so that it holds:
    - Abilities referencing Cost/Cooldown effects that exist
    - Effects targeting Attributes that are defined in an Attribute Set
    - Tags following the hierarchical `PascalCase.Dot.Notation` pattern
-   - Tag references in abilities/effects matching the tag registry
+   - Every tag an entity uses is declared in a tag registry (a `gameplay_tag` document).
+     A set that uses even one tag needs a registry; write one if none exists.
+   - An `InputID` names an `input_action` document. Leave `InputID` out when the project
+     defines no input actions.
 
 ## Analysis workflow
 

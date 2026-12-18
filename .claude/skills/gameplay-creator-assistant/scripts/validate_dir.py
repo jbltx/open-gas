@@ -11,10 +11,11 @@ schema bundle (`schemas/bundle.json`), which dispatches on the document's own
   * every document names the same version, and it is the bundle's version.
 
 Cross-entity references (an ability's `Cost` naming an effect that exists, a tag
-declared in the registry) are checked with `checkReferences` from the
-`@ugas/spec` npm package when Node and the package are available. When they are
-not, the report says the reference check was skipped; it is never reported as
-passed.
+declared in the registry) are checked by `check_references.py`, which ships beside
+this script and needs nothing more than this script does. It reports what
+`checkReferences` from the `@ugas/spec` npm package reports. If that file is
+missing, the report says the reference check was skipped; it is never reported
+as passed.
 
 The bundle is taken from, in order:
   1. `--bundle <file>`;
@@ -34,8 +35,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import shutil
-import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -57,14 +56,6 @@ SCHEMA_URL = re.compile(
 BUNDLE_ID = re.compile(r"^https://ugas\.jbltx\.com/(?P<version>[^/]+)/schemas/bundle\.json$")
 PACKAGE_BUNDLE = Path("node_modules/@ugas/spec/schemas/bundle.json")
 ENTITY_SUFFIXES = {".yaml", ".yml", ".json"}
-
-NODE_REFERENCE_CHECK = """
-import { checkReferences } from '@ugas/spec';
-let input = '';
-process.stdin.setEncoding('utf8');
-for await (const chunk of process.stdin) input += chunk;
-process.stdout.write(JSON.stringify(checkReferences(JSON.parse(input))));
-"""
 
 
 class CannotRun(Exception):
@@ -106,7 +97,11 @@ def check_schema_ids(documents: list[dict], allow_placeholder: bool) -> tuple[li
     for doc in documents:
         value = doc["entity"].get("$schema")
         if not isinstance(value, str):
-            failures.append({"path": doc["path"], "message": "missing $schema"})
+            failures.append({
+                "path": doc["path"],
+                "message": f"missing $schema; every document names its schema as "
+                           f"{HOST}/<version>/schemas/<type>.json",
+            })
             continue
         match = SCHEMA_URL.match(value)
         if not match:
@@ -149,8 +144,10 @@ def find_bundle(directory: Path, explicit: str | None, version: str | None) -> t
             "concrete-version $schema so the bundle can be fetched"
         )
     url = f"{HOST}/{version}/schemas/bundle.json"
+    # The site refuses urllib's default User-Agent (HTTP 403), so name the client.
+    request = urllib.request.Request(url, headers={"User-Agent": "ugas-validate-dir"})
     try:
-        with urllib.request.urlopen(url, timeout=30) as response:  # noqa: S310 - fixed https host
+        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 - fixed https host
             return json.load(response), url
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         raise CannotRun(
@@ -175,28 +172,22 @@ def validate_schema(documents: list[dict], bundle: dict) -> list[dict]:
 
 def check_references(directory: Path, documents: list[dict]) -> tuple[str, list[dict]]:
     """Return (status, failures); status is 'checked' or 'skipped: <why>'."""
-    node = shutil.which("node")
-    if node is None:
-        return "skipped: node is not installed", []
-    project = next(
-        (p for p in [directory, *directory.parents] if (p / PACKAGE_BUNDLE).is_file()), None
-    )
-    if project is None:
-        return "skipped: @ugas/spec is not installed (npm install @ugas/spec@next)", []
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     try:
-        result = subprocess.run(
-            [node, "--input-type=module", "-e", NODE_REFERENCE_CHECK],
-            input=json.dumps(documents), capture_output=True, text=True, cwd=project,
-            timeout=120, check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return f"skipped: could not run node ({exc})", []
-    if result.returncode != 0:
-        reason = (result.stderr.strip().splitlines() or ["unknown error"])[-1]
-        return f"skipped: checkReferences failed to run ({reason})", []
-    return "checked", [
-        {"path": issue["path"], "message": issue["message"]} for issue in json.loads(result.stdout)
-    ]
+        import check_references as checker
+    except ImportError:
+        return "skipped: check_references.py is not beside validate_dir.py", []
+    entities: dict = {}
+    for doc in documents:
+        kind = checker.schema_type(doc["entity"])
+        # A document with no `$schema` is already a failure of its own.
+        if kind is not None:
+            entities.setdefault(kind, []).append((doc["path"], doc["entity"]))
+    failures = []
+    for error in checker.check_entities(entities, directory.name):
+        path, _, message = error.partition(": ")
+        failures.append({"path": path, "message": message})
+    return "checked", failures
 
 
 def run(args: argparse.Namespace) -> dict:
@@ -209,17 +200,24 @@ def run(args: argparse.Namespace) -> dict:
 
     id_failures, version = check_schema_ids(documents, args.allow_placeholder)
     failures += id_failures
-    bundle, bundle_source = find_bundle(directory, args.bundle, version)
+    try:
+        bundle, bundle_source = find_bundle(directory, args.bundle, version)
+    except CannotRun as exc:
+        # With a `$schema` to fix first, say so: that is why there is no bundle to pick.
+        if not id_failures:
+            raise
+        bundle, bundle_source = None, "none"
+        failures.append({"path": ".", "message": f"schema validation did not run: {exc}"})
 
-    bundle_id = BUNDLE_ID.match(str(bundle.get("$id", "")))
-    bundle_version = bundle_id.group("version") if bundle_id else None
-    if version and bundle_version and bundle_version not in (version, PLACEHOLDER):
-        failures.append({
-            "path": ".",
-            "message": f"documents target {version} but the bundle is {bundle_version} ({bundle_source})",
-        })
-
-    failures += validate_schema(documents, bundle)
+    if bundle is not None:
+        bundle_id = BUNDLE_ID.match(str(bundle.get("$id", "")))
+        bundle_version = bundle_id.group("version") if bundle_id else None
+        if version and bundle_version and bundle_version not in (version, PLACEHOLDER):
+            failures.append({
+                "path": ".",
+                "message": f"documents target {version} but the bundle is {bundle_version} ({bundle_source})",
+            })
+        failures += validate_schema(documents, bundle)
     references, reference_failures = check_references(directory, documents)
     failures += reference_failures
 

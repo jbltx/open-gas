@@ -116,13 +116,17 @@ the authoring logic by pointing the fetch adapter at vendored artifacts. They re
 version at runtime from `versions.json` rather than hard-coding it, and stamp the canonical
 `ugas.jbltx.com` `$schema` on everything they emit.
 
-`gameplay-creator-assistant` bundles `scripts/validate_dir.py`, which validates a directory of
-authored entities against `schemas/bundle.json` (from `--bundle`, an installed `@ugas/spec`, or
-the published site) and runs `checkReferences` when `@ugas/spec` and Node are available:
+`gameplay-creator-assistant` and `ugas-schema-author` each bundle `scripts/validate_dir.py`,
+which validates a directory of authored entities against `schemas/bundle.json` (from `--bundle`,
+an installed `@ugas/spec`, or the published site) and checks cross-entity references with the
+`check_references.py` beside it. It needs Python with `pyyaml` and `jsonschema`, and no Node:
 
 ```sh
 python3 .claude/skills/gameplay-creator-assistant/scripts/validate_dir.py ugas/<game-name>/entities
 ```
+
+The reference check reports what `checkReferences` from `@ugas/spec` reports. Both skills carry
+generated copies of the same two scripts; `scripts/sync_skill_scripts.py` writes them.
 
 > `ugas-harness` needs two things that are **not** part of UGAS and do not ship in this repo for
 > its run and observe stages: the `ugas-unity` Unity runtime and the `unity-tools` editor-bridge
