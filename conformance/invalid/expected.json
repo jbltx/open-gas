@@ -31,6 +31,10 @@
     "keyword": "minimum",
     "path": "Tasks/0/Params/Tasks/0/Params/Duration"
   },
+  "ability_wait_any_instant_child.yaml": {
+    "keyword": "not",
+    "path": "Tasks/0/Params/Tasks/0"
+  },
   "ability_wait_input_release_missing_input.yaml": {
     "keyword": "required",
     "path": "Tasks/0"
