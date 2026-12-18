@@ -1,0 +1,8 @@
+{
+  "scenarios": [
+    "E01-source-attribute-scales-an-instant",
+    "E02-live-magnitude-follows-its-source",
+    "E03-activation-pays-the-cost-and-starts-the-cooldown",
+    "E04-ability-hits-the-target-it-was-given"
+  ]
+}

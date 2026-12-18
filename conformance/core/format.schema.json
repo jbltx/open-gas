@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "UGAS core behavioural conformance scenario",
-  "description": "One scenario of conformance/core: a world on a single Gameplay Controller, a timeline of effect applications, and expectations. See README.md in the same directory.",
+  "description": "One scenario: a world of one or several Gameplay Controllers, a timeline of effect applications and ability activations, and expectations. conformance/core holds the scenarios on a single controller that the reference implementation runs; conformance/engine holds those that need a full runtime. See README.md in the same directory.",
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "series", "title", "spec", "timeline", "duration", "expect"],
@@ -9,13 +9,61 @@
     {"required": ["world"], "not": {"required": ["pack"]}},
     {"required": ["pack"], "not": {"required": ["world"]}}
   ],
+  "allOf": [
+    {
+      "description": "A scenario with several controllers names one wherever one is meant; a scenario with one controller never does.",
+      "if": {
+        "anyOf": [
+          {"required": ["world"], "properties": {"world": {"required": ["controllers"]}}},
+          {"required": ["pack"], "properties": {"pack": {"required": ["controllers"]}}}
+        ]
+      },
+      "then": {
+        "properties": {
+          "timeline": {
+            "items": {
+              "if": {"required": ["activate"]},
+              "then": {"required": ["controller"]},
+              "else": {"required": ["target"]}
+            }
+          },
+          "expect": {
+            "items": {
+              "if": {"properties": {"check": {"enum": ["state", "executions", "events", "affordable", "active"]}}},
+              "then": {"required": ["controller"]}
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "timeline": {
+            "items": {
+              "not": {"anyOf": [{"required": ["source"]}, {"required": ["target"]}, {"required": ["controller"]}]}
+            }
+          },
+          "expect": {"items": {"not": {"required": ["controller"]}}}
+        }
+      }
+    },
+    {
+      "description": "An ability is an entity file: only a pack scenario activates one.",
+      "if": {"required": ["world"]},
+      "then": {
+        "properties": {
+          "timeline": {"items": {"not": {"required": ["activate"]}}},
+          "expect": {"items": {"properties": {"check": {"not": {"enum": ["activation", "active"]}}}}}
+        }
+      }
+    }
+  ],
   "properties": {
     "id": {
       "description": "Stable identifier; equals the file name without .json.",
       "type": "string",
-      "pattern": "^[CBPXTG][0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
+      "pattern": "^[CBPXTGE][0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
     },
-    "series": {"enum": ["C", "B", "P", "X", "T", "G"]},
+    "series": {"enum": ["C", "B", "P", "X", "T", "G", "E"]},
     "title": {"type": "string", "minLength": 1},
     "spec": {
       "description": "Sections of the specification the scenario pins, e.g. \"5.3\".",
@@ -28,7 +76,7 @@
     "world": {"$ref": "#/definitions/world"},
     "pack": {"$ref": "#/definitions/pack"},
     "timeline": {
-      "description": "Effect applications in time order. Entries sharing an instant are applied in file order.",
+      "description": "Effect applications and ability activations in time order. Entries sharing an instant are processed in file order.",
       "type": "array",
       "items": {"$ref": "#/definitions/step"}
     },
@@ -50,22 +98,46 @@
     },
     "tags": {"type": "array", "items": {"$ref": "#/definitions/tag"}, "uniqueItems": true},
     "name": {"type": "string", "minLength": 1},
+    "id": {
+      "description": "A handle of the scenario: a timeline entry or a controller.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
     "world": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["attributes"],
+      "if": {"required": ["controllers"]},
+      "then": {"not": {"anyOf": [{"required": ["attributes"]}, {"required": ["owned_tags"]}]}},
+      "else": {"required": ["attributes"]},
       "properties": {
-        "attributes": {
-          "type": "array",
-          "minItems": 1,
-          "items": {"$ref": "#/definitions/attribute"}
-        },
+        "attributes": {"$ref": "#/definitions/attributes"},
         "effects": {"type": "array", "items": {"$ref": "#/definitions/effect"}},
-        "owned_tags": {
-          "description": "Tags the controller holds for its whole life (controller OwnedTags): one generated Infinite effect applied first at t = 0.",
-          "$ref": "#/definitions/tags"
+        "owned_tags": {"$ref": "#/definitions/owned_tags"},
+        "controllers": {
+          "description": "Several controllers, created in declared order, in place of `attributes` and `owned_tags`. The reference implementation does not run them.",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "attributes"],
+            "properties": {
+              "id": {"$ref": "#/definitions/id"},
+              "attributes": {"$ref": "#/definitions/attributes"},
+              "owned_tags": {"$ref": "#/definitions/owned_tags"}
+            }
+          }
         }
       }
+    },
+    "attributes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/definitions/attribute"}
+    },
+    "owned_tags": {
+      "description": "Tags the controller holds for its whole life (controller OwnedTags): one generated Infinite effect applied first at t = 0.",
+      "$ref": "#/definitions/tags"
     },
     "attribute": {
       "type": "object",
@@ -90,7 +162,7 @@
       "oneOf": [{"type": "number"}, {"$ref": "#/definitions/name"}]
     },
     "effect": {
-      "description": "A Gameplay Effect with the entity schema's field names. Duration and Magnitude are plain numbers (the value a ScalableFloat with a static Value resolves to).",
+      "description": "A Gameplay Effect with the entity schema's field names. Duration is a plain number and so is Magnitude (the value a ScalableFloat with a static Value resolves to), unless Magnitude is an AttributeBased object.",
       "type": "object",
       "additionalProperties": false,
       "required": ["Name", "DurationPolicy"],
@@ -116,7 +188,11 @@
             "properties": {
               "Attribute": {"$ref": "#/definitions/name"},
               "Operation": {"enum": ["Add", "Multiply", "AddPost", "Override"]},
-              "Magnitude": {"type": "number"},
+              "Magnitude": {
+                "type": ["number", "object"],
+                "if": {"type": "object"},
+                "then": {"$ref": "#/definitions/attribute_based"}
+              },
               "Channel": {"type": "string", "minLength": 1}
             }
           }
@@ -140,50 +216,139 @@
         }
       ]
     },
+    "attribute_based": {
+      "description": "An AttributeBased magnitude (9.4.2) with the entity schema's field names and defaults: Source reads the instigator, Coefficient 1, both additives 0, Snapshot false. The reference implementation does not run it when written inline.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Type", "BackingAttribute"],
+      "properties": {
+        "Type": {"const": "AttributeBased"},
+        "BackingAttribute": {"$ref": "#/definitions/name"},
+        "Source": {"enum": ["Source", "Target"]},
+        "Coefficient": {"type": "number"},
+        "PreMultiplyAdditive": {"type": "number"},
+        "PostMultiplyAdditive": {"type": "number"},
+        "Snapshot": {"type": "boolean"}
+      }
+    },
     "pack": {
       "description": "Load the world from a genre pack's entity files (genres/<name>/entities/*.yaml).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "controller"],
+      "required": ["name"],
+      "if": {"required": ["controllers"]},
+      "then": {
+        "not": {
+          "anyOf": [
+            {"required": ["controller"]},
+            {"required": ["attributes"]},
+            {"required": ["base_values"]},
+            {"required": ["startup_effects"]}
+          ]
+        }
+      },
+      "else": {"required": ["controller"]},
       "properties": {
         "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
-        "controller": {
-          "description": "Name of the controller configuration the world is created from.",
-          "$ref": "#/definitions/name"
-        },
-        "attributes": {
-          "description": "Restrict the world to these attributes. Omitted: every attribute of the controller's sets.",
+        "controller": {"$ref": "#/definitions/pack_controller"},
+        "attributes": {"$ref": "#/definitions/pack_attributes"},
+        "base_values": {"$ref": "#/definitions/pack_base_values"},
+        "startup_effects": {"$ref": "#/definitions/pack_startup_effects"},
+        "controllers": {
+          "description": "Several controllers, created in declared order, in place of `controller`, `attributes`, `base_values` and `startup_effects`. Two entries may name the same configuration. The reference implementation does not run them.",
           "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": {"$ref": "#/definitions/name"}
-        },
-        "base_values": {
-          "description": "Base Values that differ from the controller configuration at the start of the scenario.",
-          "type": "object",
-          "minProperties": 1,
-          "additionalProperties": {"type": "number"}
-        },
-        "startup_effects": {
-          "description": "Apply the controller's ActiveEffects at t = 0, in declared order (default true).",
-          "type": "boolean"
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "controller"],
+            "properties": {
+              "id": {"$ref": "#/definitions/id"},
+              "controller": {"$ref": "#/definitions/pack_controller"},
+              "attributes": {"$ref": "#/definitions/pack_attributes"},
+              "base_values": {"$ref": "#/definitions/pack_base_values"},
+              "startup_effects": {"$ref": "#/definitions/pack_startup_effects"},
+              "position": {
+                "description": "The controller's spatial anchor (17.1) as x, y, z. Omitted: the controller has no anchor.",
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {"type": "number"}
+              },
+              "team": {
+                "description": "The team the consumer's team model puts the controller in (17.2): two controllers of one team are Allied, of two teams Hostile, and a controller without a team is Neutral to every other.",
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
         }
       }
     },
+    "pack_controller": {
+      "description": "Name of the controller configuration the controller is created from.",
+      "$ref": "#/definitions/name"
+    },
+    "pack_attributes": {
+      "description": "Restrict the controller to these attributes. Omitted: every attribute of the controller's sets.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/definitions/name"}
+    },
+    "pack_base_values": {
+      "description": "Base Values that differ from the controller configuration at the start of the scenario.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "number"}
+    },
+    "pack_startup_effects": {
+      "description": "Apply the controller's ActiveEffects at t = 0, in declared order (default true).",
+      "type": "boolean"
+    },
     "step": {
+      "description": "One timeline entry: an effect application (`apply`) or an ability activation (`activate`).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["at", "apply"],
+      "required": ["at"],
+      "if": {"required": ["activate"]},
+      "then": {
+        "not": {"anyOf": [{"required": ["apply"]}, {"required": ["source"]}, {"required": ["remove_at"]}]}
+      },
+      "else": {
+        "required": ["apply"],
+        "not": {"anyOf": [{"required": ["controller"]}, {"required": ["cancel_at"]}]}
+      },
       "properties": {
         "id": {
-          "description": "Handle for expectations that refer to this application.",
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9-]*$"
+          "description": "Handle for expectations that refer to this entry.",
+          "$ref": "#/definitions/id"
         },
         "at": {"type": "number", "minimum": 0},
         "apply": {"description": "Name of the effect to apply.", "$ref": "#/definitions/name"},
+        "source": {
+          "description": "With `apply` and several controllers: the instigator. Omitted: the target, so the effect is self-applied.",
+          "$ref": "#/definitions/id"
+        },
+        "target": {
+          "description": "With `apply`: the controller the effect is applied to, required when there are several. With `activate`: the target the activation carries, if any.",
+          "$ref": "#/definitions/id"
+        },
         "remove_at": {
           "description": "When the instance this application refers to is removed explicitly (RemoveActiveGameplayEffect).",
+          "type": "number",
+          "minimum": 0
+        },
+        "activate": {
+          "description": "Name of the ability to activate (TryActivateAbility on the controller's grant of it). Pack scenarios only; the reference implementation does not run it.",
+          "$ref": "#/definitions/name"
+        },
+        "controller": {
+          "description": "With `activate` and several controllers: the controller that activates.",
+          "$ref": "#/definitions/id"
+        },
+        "cancel_at": {
+          "description": "When the activation this entry started is cancelled (CancelAbility).",
           "type": "number",
           "minimum": 0
         },
@@ -210,17 +375,18 @@
           "required": ["check"],
           "properties": {
             "check": {"const": "state"},
+            "controller": {"description": "The controller observed, when there are several.", "$ref": "#/definitions/id"},
             "at": {
               "description": "After every event due at or before this time.",
               "type": "number",
               "minimum": 0
             },
             "after": {
-              "description": "Immediately after this timeline entry was applied (including its execution on application).",
+              "description": "Immediately after this timeline entry was processed: an application with its execution on application, an activation with its Commit and every task that completes during it.",
               "type": "string"
             },
             "before": {
-              "description": "Immediately before this timeline entry is applied.",
+              "description": "Immediately before this timeline entry is processed.",
               "type": "string"
             },
             "current": {"description": "Current Values (clamped, 5.3).", "$ref": "#/definitions/values"},
@@ -248,6 +414,7 @@
           "required": ["check", "effect", "count"],
           "properties": {
             "check": {"const": "executions"},
+            "controller": {"description": "The controller observed, when there are several.", "$ref": "#/definitions/id"},
             "effect": {"$ref": "#/definitions/name"},
             "until": {"description": "Count executions due at or before this time (default: the whole run).", "type": "number", "minimum": 0},
             "count": {"type": "integer", "minimum": 0},
@@ -255,7 +422,7 @@
           }
         },
         {
-          "description": "What a timeline entry's application did.",
+          "description": "What an `apply` entry's application did.",
           "type": "object",
           "additionalProperties": false,
           "required": ["check", "id", "outcome"],
@@ -273,6 +440,7 @@
           "required": ["check", "effect", "sequence"],
           "properties": {
             "check": {"const": "events"},
+            "controller": {"description": "The controller observed, when there are several.", "$ref": "#/definitions/id"},
             "effect": {"$ref": "#/definitions/name"},
             "sequence": {
               "type": "array",
@@ -296,9 +464,36 @@
           "required": ["check", "at", "cost", "affordable"],
           "properties": {
             "check": {"const": "affordable"},
+            "controller": {"description": "The controller observed, when there are several.", "$ref": "#/definitions/id"},
             "at": {"type": "number", "minimum": 0},
             "cost": {"$ref": "#/definitions/name"},
             "affordable": {"type": "boolean"},
+            "comment": {"type": "string"}
+          }
+        },
+        {
+          "description": "What an `activate` entry's attempt did (8.2): `activated` when it committed and the ability became active, `rejected` when it changed nothing.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check", "id", "outcome"],
+          "properties": {
+            "check": {"const": "activation"},
+            "id": {"type": "string"},
+            "outcome": {"enum": ["activated", "rejected"]},
+            "comment": {"type": "string"}
+          }
+        },
+        {
+          "description": "Whether a controller's grant of an ability has an active attempt at a moment (8.2).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check", "at", "ability", "active"],
+          "properties": {
+            "check": {"const": "active"},
+            "controller": {"description": "The controller observed, when there are several.", "$ref": "#/definitions/id"},
+            "at": {"type": "number", "minimum": 0},
+            "ability": {"$ref": "#/definitions/name"},
+            "active": {"type": "boolean"},
             "comment": {"type": "string"}
           }
         }

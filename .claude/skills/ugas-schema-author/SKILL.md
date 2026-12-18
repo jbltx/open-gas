@@ -317,7 +317,9 @@ balancing spreadsheet with rows of attributes, columns for base values, categori
 
 1. Read the spreadsheet (use the `xlsx` skill if available for `.xlsx` files)
 2. Map columns to UGAS schema fields
-3. Generate one YAML file per entity (or a combined Attribute Set)
+3. Generate one YAML file per entity. Attributes always go inside an Attribute Set: a
+   controller registers sets only (§6.2), so an attribute written as a document of its
+   own reaches no controller and the validator reports it
 4. Validate all generated files
 
 ### Exporting to spreadsheets

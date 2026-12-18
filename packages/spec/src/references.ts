@@ -213,6 +213,15 @@ export function checkReferences(
     }
   };
 
+  // A controller registers Attribute Sets and nothing else (§6.2), so an attribute
+  // written as a document of its own reaches no controller.
+  for (const [src, attr] of of('attribute')) {
+    issues.push({
+      path: src,
+      message: `attribute '${pyStr(get(attr, 'Name'))}' is declared outside any attribute set, so no controller can register it (§6.2)`,
+    });
+  }
+
   for (const [src, attr] of attributes) {
     for (const bound of ['Min', 'Max']) {
       const value = get(mapping(get(attr, 'Clamping')), bound);
@@ -287,9 +296,15 @@ export function checkReferences(
   for (const [, aset] of of('attribute_set')) {
     setAttributes.set(get(aset, 'Name'), new Set(items(get(aset, 'Attributes')).map((a) => get(a, 'Name'))));
   }
+  // What each controller registers: every attribute of every set it names.
+  const controllerAttributes = new Map<unknown, Set<unknown>>();
   for (const [src, gc] of of('gameplay_controller')) {
+    const gcName = get(gc, 'Name');
+    if (!controllerAttributes.has(gcName)) controllerAttributes.set(gcName, new Set());
+    const registeredHere = controllerAttributes.get(gcName)!;
     for (const aset of items(get(gc, 'AttributeSets'))) {
       const setName = get(aset, 'Name');
+      for (const member of setAttributes.get(setName) ?? []) registeredHere.add(member);
       expect(src, 'AttributeSets.Name', setName, 'attribute set');
       for (const attr of items(get(aset, 'Attributes'))) {
         const attrName = get(attr, 'Name');
@@ -323,7 +338,18 @@ export function checkReferences(
       expect(src, 'Placements.Controller', get(placement, 'Controller'), 'controller');
       tags(src, 'Placements.StartupTags', get(placement, 'StartupTags'));
       expectAll(src, 'Placements.StartupEffects', get(placement, 'StartupEffects'), 'effect');
-      expectAll(src, 'Placements.AttributeOverrides', Object.keys(mapping(get(placement, 'AttributeOverrides'))), 'attribute');
+      const controller = get(placement, 'Controller');
+      for (const name of Object.keys(mapping(get(placement, 'AttributeOverrides')))) {
+        expect(src, 'Placements.AttributeOverrides', name, 'attribute');
+        // An override sets a Base Value the instance has (§18.2); it cannot add one.
+        const held = controllerAttributes.get(controller);
+        if (held !== undefined && known.attribute.has(name) && !held.has(name)) {
+          issues.push({
+            path: src,
+            message: `Placements.AttributeOverrides '${pyStr(name)}' is not registered by controller '${pyStr(controller)}' (§18.2)`,
+          });
+        }
+      }
     }
     for (const region of items(get(scene, 'Regions'))) {
       expectAll(src, 'Regions.AppliedEffects', get(region, 'AppliedEffects'), 'effect');

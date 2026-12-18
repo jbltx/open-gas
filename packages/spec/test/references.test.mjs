@@ -5,7 +5,7 @@ import { checkReferences } from '../build/dist/references.js';
 
 const BASE = 'https://ugas.jbltx.com/0/schemas/';
 const e = (type, fields) => ({ $schema: `${BASE}${type}.json`, ...fields });
-const ATTRIBUTE = e('attribute', { Name: 'Health', DefaultBaseValue: 100 });
+const ATTRIBUTE = e('attribute_set', { Name: 'Vitals', Attributes: [{ Name: 'Health', DefaultBaseValue: 100 }] });
 const REGISTRY = e('gameplay_tag', { Tags: [{ Tag: 'Faction.Enemy' }] });
 
 const run = (...entities) =>
@@ -91,4 +91,22 @@ test('a parent of a registered tag counts as registered', () => {
 test('without a scope, messages carry no directory', () => {
   const [issue] = checkReferences([{ path: 'a.json', entity: e('gameplay_ability', { Name: 'GA', Cost: 'Nope' }) }]);
   assert.deepEqual(issue, { path: 'a.json', message: "Cost 'Nope' names no effect" });
+});
+
+test('an attribute outside any attribute set is reported', () => {
+  expectIssues(
+    run(e('attribute', { Name: 'Mana', DefaultBaseValue: 100 })),
+    "attribute 'Mana' is declared outside any attribute set",
+  );
+});
+
+test("an override must name an attribute the placement's controller registers", () => {
+  const crate = e('gameplay_controller', { Name: 'Crate', OwnerActor: { ActorType: 'Prop' }, AttributeSets: [{ Name: 'Combat' }] });
+  const combat = e('attribute_set', { Name: 'Combat', Attributes: [{ Name: 'Armor', DefaultBaseValue: 0 }] });
+  const scene = (overrides) => e('scene', { Name: 'Yard', Placements: [{ Controller: 'Crate', AttributeOverrides: overrides }] });
+  expectIssues(
+    run(ATTRIBUTE, combat, crate, scene({ Armor: 5, Health: 60 })),
+    "Placements.AttributeOverrides 'Health' is not registered by controller 'Crate'",
+  );
+  expectIssues(run(ATTRIBUTE, combat, crate, scene({ Armor: 5 })));
 });

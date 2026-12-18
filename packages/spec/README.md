@@ -95,6 +95,9 @@ Their format schema and adapter instructions are available at
 existing `@ugas/spec/conformance/*` export. They are separate from the `conformance` kind
 used for entity schema acceptance tests.
 
+`files({ kind: 'engine-conformance' })` lists the scenarios of `conformance/engine/`: the same
+format, for what needs a full runtime (several controllers, ability activation).
+
 ## License
 
 MIT
