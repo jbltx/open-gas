@@ -2,7 +2,7 @@
 
 ==== 14.1 Overview
 
-UGAS defines a persistence protocol so that the runtime state of a Gameplay Controller — attribute Base Values, active effects, and granted abilities — can be captured, serialized, and restored. Everything else on the GC, including Current Values and owned tags, is derived from those three components on restore (§14.2). The primary use cases are:
+UGAS defines a persistence protocol so that the runtime state of a Gameplay Controller — attribute Base Values, active effects, granted abilities and region memberships — can be captured, serialized, and restored. Everything else on the GC, including Current Values and owned tags, is derived from those four components on restore (§14.2). The primary use cases are:
 
 - _Save / Load_ in single-player games ("save anywhere" support)
 - _Reconnection_ in multiplayer — restoring a player's GC after a disconnect
@@ -17,7 +17,7 @@ Attribute Sets are the serialization boundary for attribute data (§6.1). This s
 
 ==== 14.2 GC State Snapshot
 
-A complete GC snapshot MUST contain these three components, and they are the only authoritative state in it:
+A complete GC snapshot MUST contain these four components, and they are the only authoritative state in it:
 
 [cols="2,3,2",options="header"]
 |===
@@ -36,6 +36,10 @@ A complete GC snapshot MUST contain these three components, and they are the onl
 | Granted Abilities
 | Ability class, level, input binding and handle of each grant that is not sourced from an active effect (`SerializedAbilityGrant`)
 | 3 — after effects (effect-granted abilities return with their effect)
+
+| Region memberships
+| The regions the GC is a member of, and the instances each applied to it (`RegionMembership`)
+| 4 — after abilities
 |===
 
 The following state is _derived_. It is recomputed on restore and is never read from the snapshot:
@@ -52,7 +56,7 @@ The following state is _derived_. It is recomputed on restore and is never read 
 | Never serialized as independent state. Every owned tag is granted by an effect (§3.1, §9.7), so the tag container is rebuilt by re-applying the serialized effects and regenerating the runtime-generated ones (next row). A snapshot has no tag field.
 
 | Runtime-generated effects
-| Never serialized. This covers the Infinite effect an active ability generates for its `ActivationOwnedTags` (§8.1), and the Infinite effects the runtime generates from a controller's `OwnedTags` (§4), a scene placement's `StartupTags` (§18.2) and a scene region the GC overlaps (§17.4). On load they are regenerated from their source — the controller config, the placement, and a fresh region-overlap evaluation — never from the snapshot.
+| Never serialized. This covers the Infinite effect an active ability generates for its `ActivationOwnedTags` (§8.1), and the Infinite effects the runtime generates from a controller's `OwnedTags` (§4), a scene placement's `StartupTags` (§18.2) and a region's `GrantedTags` (§17.4). On load they are regenerated from their source: the controller configuration, the placement, and each region the snapshot lists in `Regions`. No region is evaluated at load. The effects a region applies through `AppliedEffects` are not generated: they are records like any other (§14.3).
 
 | Team
 | Not captured. A GC's `Team` is part of what it is created from (§17.2): a restored GC takes it from its configuration or placement again.
@@ -93,6 +97,9 @@ struct GCSnapshot {
 
   /** Granted abilities not sourced from an active effect */
   GrantedAbilities: SerializedAbilityGrant[];
+
+  /** The regions the GC is a member of, in the order the regions are declared (§18.3). Absent: none. */
+  Regions?: RegionMembership[];
 }
 
 struct SerializedAttributeSet {
@@ -126,6 +133,17 @@ struct SerializedAbilityGrant {
 
   /** Grant handle — preserved across save/load for external references, when the runtime exposes one */
   Handle?: string;
+}
+
+struct RegionMembership {
+  /** `Name` of the region (§17.4) */
+  Region: string;
+
+  /**
+   * Handles of the instances the region applied to this GC that are still running or waiting,
+   * in the order it applied them. An instance that has ended is not listed.
+   */
+  AppliedEffects: string[];
 }
 ----
 
@@ -288,13 +306,13 @@ Restoring a GC from a snapshot MUST follow this sequence:
 
 3. **Restore Granted Abilities.** Re-grant abilities that were not sourced from an active effect. Effect-granted abilities are restored automatically in step 2.
 
-4. **Regenerate runtime-generated effects.** Generate again, from their source, the effects that are never serialized (§14.2): the controller's `OwnedTags`, the placement's `StartupTags`, and the regions the GC's anchor currently overlaps. No ability is active after a restore, so no `ActivationOwnedTags` effect is regenerated.
+4. **Regenerate runtime-generated effects and restore memberships.** Generate again, from their source, the effects that are never serialized (§14.2): the controller's `OwnedTags` and the placement's `StartupTags`. For each entry of `Regions`, make the GC a member of that region again: generate the region's `GrantedTags` effect, and take the instances named by `AppliedEffects` as the instances that region applied, in that order. No region is evaluated and nothing is applied: the next evaluation is the next one the host or the runtime's cadence makes (§17.4). No ability is active after a restore, so no `ActivationOwnedTags` effect is regenerated.
 
 5. **Recompute Current Values.** With all modifiers back in place, trigger a full attribute recalculation. The resulting Current Values SHOULD match the pre-save state.
 
 6. **Validate.** Compare each restored Current Value with the snapshot's `CurrentValue` copy, where it has one. A difference above the runtime's documented value tolerance refuses the load (`value-mismatch`, §14.4.1). This check belongs to the check of step 0: the GC is left exactly as it was before the restore began.
 
-A restore replaces the state of the GC it is made into: its Base Values, every running and waiting instance and its grants. Activations in progress on that GC end with no event and run no task.
+A restore replaces the state of the GC it is made into: its Base Values, every running and waiting instance, its grants and its region memberships. Activations in progress on that GC end with no event and run no task.
 
 Restoration is not a new application. As for a prediction checkpoint (§13.8.3), restoring MUST NOT reapply Instant effects, re-consume costs, execute `ExecuteOnApplication` or the current period again, invoke gameplay callbacks, or emit cues: no burst cue is executed and no cue notification is sent for a restored effect. A restore sends no notification afterwards either. The cue counts are those of the restored instances, so a `Remove` is sent as usual when a count later goes `1 → 0`. A host that shows cues starts the looping cues of the restored state itself, from `GetActiveCues` (§12.4). Burst cues are never replayed.
 
@@ -330,8 +348,11 @@ function RestoreGC(gc: GameplayController, snapshot: GCSnapshot): void {
     gc.GrantAbility(grant.AbilityClass, grant.Level, grant.InputID);
   }
 
-  // 4. Runtime-generated effects come from config, placement and region overlap, not the snapshot
+  // 4. Runtime-generated effects come from config and placement; memberships from the snapshot, no evaluation
   gc.RegenerateRuntimeGeneratedEffects();
+  for (const membership of snapshot.Regions ?? []) {
+    gc.RestoreRegionMembership(membership.Region, membership.AppliedEffects);  // also generates its GrantedTags effect
+  }
 
   // 5. Recompute
   gc.RecalculateAllAttributes();
@@ -354,10 +375,10 @@ A load is all or nothing. It checks the whole document before it changes anythin
 | `Version` is not one the runtime reads.
 
 | `malformed`
-| The document breaks a rule of its form that needs no game data: a required field is missing or has the wrong type; a `Handle` is used twice in one snapshot; the `QueueIndex` values of one `EffectClass` are not `0 .. n−1`; a waiting record has a `PeriodElapsed` or an `ExecutionCount` that is not `0`; a `LastEffectHandle` is below a `Handle`.
+| The document breaks a rule of its form that needs no game data: a required field is missing or has the wrong type; a `Handle` is used twice in one snapshot; the `QueueIndex` values of one `EffectClass` are not `0 .. n−1`; a waiting record has a `PeriodElapsed` or an `ExecutionCount` that is not `0`; a `Regions` entry names a handle that no record has; a `LastEffectHandle` is below a `Handle`.
 
 | `unknown-reference`
-| The document names something the restoring data does not have: an Attribute Set, an Attribute, an effect, an ability. Also an `OwnerActorID` that is not the identity of the GC restored into.
+| The document names something the restoring data does not have: an Attribute Set, an Attribute, an effect, an ability, a region. Also an `OwnerActorID` that is not the identity of the GC restored into.
 
 | `content-mismatch`
 | A record disagrees with the definition it names: another `DurationPolicy`; a `PeriodicState` on an effect without a `Period`, or none on an effect with one; a `PeriodElapsed` that is not below the `Period`; an `ExecutionPolicyState` on an effect that is not `RunInSequence`, or none on one that is; two records of one `RunInMerge` effect. Also a magnitude that cannot be evaluated from the record (a missing `SetByCaller` key, a missing captured value, a curve the runtime cannot resolve, §9.4.2), and a registered Attribute for which the snapshot has no Base Value.

@@ -349,8 +349,14 @@ own.
   in it, since exits come last. When one region's `Filter` names a tag another region grants, the
   order in which the regions are declared is therefore observable. A region SHOULD NOT name in its
   own `Filter` a tag it grants: its occupants would stop matching once inside.
-. *Persistence.* Region-applied effects and region-granted tags are derived from occupancy and MUST
-  NOT be persisted (§14); on load, occupancy is re-evaluated and the regions re-apply them.
+. *Persistence.* Membership is state. It is what the last evaluation found, less the effects that
+  have ended since, and it cannot be found again from the positions at load. A save holds, for each
+  GC, the regions it is a member of and the instances each applied to it (§14.2). The instances a
+  region applied through `AppliedEffects` are ordinary effects and are saved as records (§14.3). The
+  `GrantedTags` effect is generated and is not saved: a load generates it again for each saved
+  membership. A load evaluates no region and so applies nothing: an effect that expired while its
+  target stayed inside is not applied again, a failed application is not retried, and an execution
+  on application does not run again (rule 3).
 
 [NOTE]
 ====
