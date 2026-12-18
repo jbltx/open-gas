@@ -487,7 +487,11 @@ what a grader keeps, and it means the same thing in every runtime.
 - **Several controllers.** `initial_states` replaces `initial`, and every event has
   `controller` (the controller the effect is on, or that owns the ability) and
   `states`, the state of every controller after the event, in place of `state`. With
-  one controller no key names one, as in a scenario.
+  one controller no key names one, as in a scenario. Controllers are created in
+  declared order, each with its startup effects before the next, so a startup event of
+  one controller comes before a later controller exists. `states` holds every
+  controller all the same: one that is not created yet shows its `initial_states`
+  entry.
 
 The runner writes the reference implementation's traces, and compares a runtime's
 traces with them:
