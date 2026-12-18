@@ -44,6 +44,8 @@ scenario is wrong, and the specification decides which.
 | `E12` | A `RunInMerge` re-application captures a `Snapshot` magnitude again, also from another source | §9.4.2, §9.6 |
 | `E13` | An `AttributeBased` `Duration` that evaluates to 0 fails the application | §9.1, §9.4.2 |
 | `E14` | A queued `RunInSequence` instance evaluates its `Duration` when it is queued | §9.4.2, §9.6 |
+| `E15` | An application whose live magnitude would close a dependency cycle fails and changes nothing | §9.1, §9.4.2 |
+| `E16` | A `RunInMerge` merge that would close a cycle through another controller fails; the instance keeps its source and end time | §9.1, §9.4.2, §9.6 |
 
 `E05` and `E06` only tell a runtime apart when the clock is advanced in large steps as
 well as small ones. Run them, like the core corpus, at several step sizes.

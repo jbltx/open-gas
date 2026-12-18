@@ -84,6 +84,7 @@ application:
 . a magnitude cannot be evaluated (§9.4.2: a missing `SetByCaller` key, an unknown Attribute), or
   the `Duration` of a `HasDuration` effect evaluates to a value that is not finite and greater
   than zero;
+. a live magnitude of the effect would close a dependency cycle (§9.4.2);
 . the effect is already at its `MaxInstances` on that target (§9.6).
 
 Tag tests use `MatchesTag` (§7.3). Both tag lists are *application-time* tests only. They are not
@@ -442,6 +443,15 @@ When the value is read depends on how the magnitude is used:
 A live magnitude creates a dependency from the modified Attribute to the backing Attribute. These
 dependencies, together with attribute-referenced bounds (§5.4), MUST NOT form a cycle.
 
+A runtime checks this when an effect is applied. It adds the dependencies of the effect's live
+magnitudes to those that stand already, from other live magnitudes and from attribute-referenced
+bounds, on every GC involved: a backing Attribute read from another GC links the two GCs. If they
+would form a cycle, the application fails (§9.1). A live magnitude whose backing Attribute is the
+Attribute it modifies, on the same GC, is a cycle by itself. Only live magnitudes create
+dependencies: a `Snapshot` magnitude, an `Instant` effect and a periodic execution read the backing
+Attribute once and create none. A `RunInMerge` re-application is checked the same way, against the
+dependencies the instance would have after the merge (§9.6).
+
 An effect's `Duration` and `Area.Radius` are evaluated once, at application, whatever their type.
 `Snapshot` therefore changes nothing on them. A `Duration` has to come out finite and greater than
 zero: the schema requires it of a static `Value`, and an evaluated one that is not — a backing
@@ -747,6 +757,9 @@ exists under the key does not create a second one. Instead, on the existing inst
 * a merge is an application, so every magnitude is evaluated again as for a new one (§9.4.2): a
   `Snapshot` magnitude is captured again from the latest application's context, and its new value
   replaces the old one; a live `AttributeBased` magnitude follows the latest application's source;
+* a merge whose live magnitudes, following the latest application's source, would close a
+  dependency cycle fails (§9.1, §9.4.2), and the instance stays exactly as it was: its end time,
+  `Level`, `EffectContext`, source and captured values do not change;
 * the periodic schedule is *not* reset, and `ExecuteOnApplication` does not fire again;
 * the instance keeps its place wherever effects are ordered by when they were applied (§5.3,
   §9.3 rule 4): a merge does not make it the last applied;

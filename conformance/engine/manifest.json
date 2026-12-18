@@ -13,6 +13,8 @@
     "E11-queued-instance-snapshots-when-it-is-queued",
     "E12-merge-captures-a-snapshot-again",
     "E13-duration-evaluated-at-zero-fails-the-application",
-    "E14-queued-instance-takes-its-duration-when-it-is-queued"
+    "E14-queued-instance-takes-its-duration-when-it-is-queued",
+    "E15-application-that-closes-a-cycle-fails",
+    "E16-merge-that-closes-a-cycle-fails"
   ]
 }
