@@ -211,7 +211,7 @@ The ball is a physics object, so *possession* is physics-owned state (§15.5): t
 `GE_BallPossession` (grants `Athlete.State.HasBall`) to the athlete who controls the ball and removes
 it when the ball leaves them. The abilities gate on that tag and deliver their payload with the core
 targeting tasks (§10.8). Targets are filtered by *relative* `Affiliation`, so the same definitions
-serve both teams; team membership is the engine's affiliation model, not a tag.
+serve both teams; team membership is the `Team` of a GC (§17.2), not a tag.
 
 [cols="2,2,2,4",options="header"]
 |===
@@ -271,7 +271,7 @@ Defined in `entities/tag_registry.yaml` (additive only):
 * *Lifecycle* — `State.Alive`, from the controller's `OwnedTags`.
 
 There are no team tags: "team-mate" and "opponent" are the relative `Affiliation` values `Allied`
-and `Hostile` (§17.2).
+and `Hostile`, answered from the `Team` of each GC (§17.2).
 
 [[genre-abilities]]
 == Genre Abilities
@@ -351,7 +351,7 @@ described. Everything not listed here is data.
 | Physics-owned state | `GE_BallPossession` (`Athlete.State.HasBall`) | Apply it to the athlete who gains control of the ball; remove it when the ball leaves them (pass or shot struck, dispossessed, out of play). Also owns the ball's flight, pass completion (reading `PassAccuracy`) and whether a tackle knocks the ball loose.
 | Attribute threshold | `Stamina`, `GE_Fatigued` | Apply `GE_Fatigued` when `Stamina < 20`; remove it when `Stamina >= 40`.
 | Execution calculation | `ExecCalc_ShotResolution` (in `GE_ShotAttempt`) | Capture the shooter's `ShotPower`, `ShotAccuracy`, `Stamina` and `Composure` as source, add defender pressure, and return modifiers writing `EffectiveShotPower` and `GoalProbability` on the target keeper. Randomness comes from `context.RNG` (§9.5). The title turns `GoalProbability` into a goal or a save.
-| Spatial queries and affiliation | `MaxRange`, `Affiliation: Allied / Hostile`, `RequireTags`, `ExcludeTags` on `ApplyEffectToTarget` | Provide the spatial index (§17.2) and a team model in which team-mates are `Allied` and opponents `Hostile`. A title that lets the player aim supplies the chosen target with the activation request (§13.7).
+| Spatial queries and affiliation | `MaxRange`, `Affiliation: Allied / Hostile`, `RequireTags`, `ExcludeTags` on `ApplyEffectToTarget` | Provide the spatial index (§17.2), and give each athlete the `Team` of its side, so that team-mates are `Allied` and opponents `Hostile` (§17.2). A title that lets the player aim supplies the chosen target with the activation request (§13.7).
 | Title logic: match events | `GE_MomentumGain`, `GA_MomentumSurge` | Apply `GE_MomentumGain` to a team's athletes on positive play (completed pass, won tackle, shot on target). Request `GA_MomentumSurge` when `Momentum` is full; the ability's cost check rejects it otherwise.
 | Title logic: fouls | `GE_Injury` | Apply `GE_Injury` when foul / collision logic judges a heavy challenge.
 | Presentation task | `PlayMontageAndWait` (`MontageSection: SkillMove`) in `GA_SkillMove` | Play the skill-move montage. A runtime without montages completes the task immediately (§10.7).

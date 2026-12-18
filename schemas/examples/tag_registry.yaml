@@ -103,12 +103,8 @@ Tags:
     AllowMultiple: false
 
   # Scene tags (arena_scene.yaml)
-  - Tag: Faction.Player
-    Description: Entity is on the player's side
-    AllowMultiple: false
-
-  - Tag: Faction.Enemy
-    Description: Entity is hostile to the player
+  - Tag: Rank.Runt
+    Description: A weaker instance of its kind
     AllowMultiple: false
 
   - Tag: Zone.Hazard.Fire

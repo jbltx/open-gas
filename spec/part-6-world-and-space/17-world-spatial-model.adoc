@@ -74,8 +74,8 @@ struct SpatialFilter {
   ExcludeTags?: GameplayTag[];
 
   /**
-   * Affiliation of the candidate relative to the querying GC, resolved by the implementation's team
-   * model: Any | Allied | Hostile | Neutral | SelfOnly | ExcludeSelf.
+   * Affiliation of the candidate relative to the querying GC, resolved by the team model below:
+   * Any | Allied | Hostile | Neutral | SelfOnly | ExcludeSelf.
    */
   Affiliation?: Affiliation;
 
@@ -106,9 +106,9 @@ interface SpatialQuery {
 ===== Query semantics (normative)
 
 . *Filter, then test.* `SpatialFilter` MUST be applied so only matching anchors are considered. Tag
-  tests use the hierarchical semantics of §7 (a `RequireTags` of `Faction.Enemy` matches
-  `Faction.Enemy.Elite`). `Affiliation` is resolved relative to the querying GC by the implementation's
-  team model.
+  tests use the hierarchical semantics of §7 (a `RequireTags` of `Creature.Undead` matches
+  `Creature.Undead.Skeleton`). `Affiliation` is resolved relative to the querying GC by the team model
+  below.
 . *Self handling.* A query MUST exclude the querying GC's own anchor unless `Affiliation` includes
   self: `Any`, `Allied` and `SelfOnly` do (a GC is allied with itself); `Hostile`, `Neutral` and
   `ExcludeSelf` do not. `ExcludeSelf` matches every other GC regardless of team and is the appropriate
@@ -124,6 +124,28 @@ interface SpatialQuery {
   a box, a capsule or a cone is returned by the query, and a distance equal to a range is within
   that range: a target at exactly `MaxRange` can be targeted (§17.3), and an anchor on the surface
   of a region is inside it (§17.4).
+
+===== Team model (normative)
+
+`Allied`, `Hostile` and `Neutral` are answered by a _team model_. Every implementation MUST provide
+the one below as its default, so that data which says `Affiliation: Hostile` selects the same
+targets on every runtime.
+
+. *Team.* A GC has at most one `Team`: a non-empty string, compared exactly. It comes from the
+  controller configuration's `Team` (§4.6); a scene placement's `Team` replaces it for that instance
+  (§18.2), and so does a team given by the code that creates a GC outside a scene.
+. *Relation.* For two different GCs: they are `Allied` when both have a `Team` and the two are
+  equal, `Hostile` when both have a `Team` and the two differ, and `Neutral` when at least one has
+  none. A GC is `Allied` with itself (_Self handling_ above).
+. *Fixed for the GC's lifetime.* `Team` is part of what a GC is created from, like its
+  `OwnedTags`: it is not Attribute or Tag state, no Effect changes it, and it is not saved (§14.2).
+  A restored GC, and the copy of a GC on a client, take it from the same configuration or placement
+  again, and code that created a GC with a team of its own names that team again.
+. *Replacing the model.* A title whose relations are not a partition into teams (reputation between
+  factions, free-for-all with parties, sides that change during play) MAY install its own team
+  model through the §15.5 seam. Its model answers `Allied`, `Hostile` and `Neutral` in place of the
+  _Relation_ rule and MAY ignore `Team`; _Self handling_ is unchanged. Data that relies on a
+  replaced model is not portable.
 
 [NOTE]
 ====

@@ -236,7 +236,7 @@ One schema, `gameplay_controller`, describes a GC in two roles, and each field b
 
 | Configuration
 | `Name`, `OwnerActor`, `AvatarActor`, `AttributeSets` (set names and Base Values),
-  `GrantedAbilities` (`AbilityClass`, `Level`, `InputID`), `OwnedTags`, `ReplicationMode`,
+  `GrantedAbilities` (`AbilityClass`, `Level`, `InputID`), `OwnedTags`, `Team`, `ReplicationMode`,
   `Metadata`; and `ActiveEffects` read as _startup effects_
 | What a GC is created from. This is what a genre pack ships and what a scene placement (§18.2)
   references by `Name`.
@@ -253,6 +253,10 @@ needs only `EffectClass` (and optionally `Level`): the effect is applied at init
 An authored configuration SHOULD omit snapshot fields; where it includes `CurrentValue`, the value
 is informative and MUST equal what the pipeline (§5.3) produces from the Base Values and the startup
 effects.
+
+`Team` is the team every GC created from the configuration is on, unless a scene placement or the
+creating code names another (§17.2). It decides who is `Allied`, `Hostile` and `Neutral` to the GC
+in spatial queries, and it is never part of a snapshot.
 
 `ReplicationMode: None` declares a GC that is never replicated — a server-only or single-player GC.
 The replication modes of §13.2 apply only to GCs that replicate; `None` is the absence of one.

@@ -43,7 +43,13 @@ struct Placement {
   Rotation?: Quaternion;
 
   /**
-   * Tags held by the instance for its lifetime (§7) — team, role, difficulty band, etc.
+   * The instance's team (§17.2): replaces the controller configuration's Team when present.
+   * Two instances of one team are Allied, of two teams Hostile; without a team, Neutral.
+   */
+  Team?: string;
+
+  /**
+   * Tags held by the instance for its lifetime (§7) — role, wave, difficulty band, etc.
    * Granted through one runtime-generated Infinite effect (§9.7).
    */
   StartupTags?: GameplayTag[];
@@ -87,6 +93,9 @@ Normative:
   (§9.7), in addition to the effect generated for the controller configuration's own `OwnedTags`
   (§4.3). Neither is serialized: on restore both are re-created, from the placement and from the
   configuration, before the saved effects are re-applied.
+. *Team.* A placement's `Team`, when present, is the instance's team in place of the one its
+  controller configuration names (§17.2). This is how one configuration is placed on two sides. A
+  side is written as a `Team`, not as a startup tag: `Affiliation` does not read tags.
 . *Controller resolution.* `Controller` MUST equal the `Name` of a controller configuration (§4.6)
   available to the scene. A Placement naming an unknown controller is an authoring error.
 . *Identity.* `InstanceId`, when present, MUST be unique within the loaded world and is the key under

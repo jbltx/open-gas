@@ -159,6 +159,10 @@
     "keyword": "required",
     "path": "Params"
   },
+  "scene_placement_empty_team.yaml": {
+    "keyword": "minLength",
+    "path": "Placements/0/Team"
+  },
   "scene_position_two_items.yaml": {
     "keyword": "minItems",
     "path": "Placements/0/Position"

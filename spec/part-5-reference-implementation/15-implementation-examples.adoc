@@ -305,7 +305,8 @@ the dependency must be visible rather than implied.
 | `Params.EventTag`
 
 | Spatial queries and affiliation
-| The spatial index and the team model that answer §17.2.
+| The spatial index that answers §17.2, and a team model when the title replaces the default one
+  (§17.2).
 | `Area`, `MaxRange`, `Affiliation`, regions
 
 | Physics-owned state
