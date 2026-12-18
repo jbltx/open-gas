@@ -156,7 +156,7 @@ Loading a Scene MUST follow this order so that dependencies are satisfied as eac
   placement is instantiated. An instance placed inside a region has the region's effects before the
   world first advances, applied after its own startup state (§18.2 rule 3). A scene loaded to
   restore a save makes no first evaluation: each restored instance takes its memberships from its
-  snapshot (§14.4).
+  snapshot (§14.4, §14.6).
 
 Unloading a Scene reverses this: despawn placed instances (releasing their spatial registration and
 tags), then tear down regions. An instance's persistable state MAY be captured (§14) before unload so a
@@ -207,8 +207,8 @@ startup draws from the seeded stream of §9.5 / §13.8.1, so a given scene loads
 machines and across a save/reload. This is what lets a replay (§14) or a predicted spawn (§13.8) reach
 the same world state the authoritative load produced.
 
-Persistence composes directly: a loaded scene's runtime state is the set of per-instance §14 snapshots
-keyed by `InstanceId`. Capturing the scene captures each instance's base values, active effects,
+Persistence composes directly: a loaded scene's runtime state is a world save (§14.6): one §14 snapshot
+per instance, the clock, and the order the instances were created in. Capturing the scene captures each instance's base values, active effects,
 granted abilities and region memberships; restoring re-instantiates the scene, then applies each snapshot. Derived state —
 current values, region-granted tags (§17.4), startup tags (§18.2), perception (§17.5) — is recomputed, never serialised
 (§14.2), so a scene reloaded from a save is indistinguishable from one freshly composed and advanced to
