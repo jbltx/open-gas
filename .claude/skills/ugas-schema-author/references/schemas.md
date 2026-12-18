@@ -1610,19 +1610,17 @@ properties:
       - OnDoubleTap
     default: OnPressed
     description: >-
-      When this action fires its trigger event. OnPressed fires once on activation.
-      WhileHeld fires every frame while input is nonzero. OnTap requires
-      press-then-release within TapThreshold.
+      When this action fires its trigger event. OnPressed fires once on activation. WhileHeld fires every frame while input is nonzero. OnTap fires at a release at most TapThreshold after its press; OnDoubleTap at the release of a second tap (§11.2).
   TapThreshold:
     type: number
     minimum: 0
     default: 0.2
-    description: Maximum hold duration (seconds) for OnTap and OnDoubleTap
+    description: Maximum seconds of tick time from press to release, inclusive, for a tap of OnTap and OnDoubleTap
   DoubleTapWindow:
     type: number
     minimum: 0
     default: 0.3
-    description: Maximum gap (seconds) between two taps for OnDoubleTap
+    description: Maximum seconds of tick time, inclusive, from the release of the first tap to the press of the second for OnDoubleTap
   ConsumeInput:
     type: boolean
     default: true
@@ -1737,27 +1735,30 @@ properties:
         type: number
         minimum: 0
         maximum: 1
-        description: "DeadZone: values below this threshold are clamped to zero"
+        description: "DeadZone: length at or below which the output is zero; between it and OuterThreshold the output is rescaled continuously from 0 to 1 (§11.6)"
       OuterThreshold:
         type: number
         minimum: 0
         maximum: 1
-        description: "DeadZone: values above this threshold are clamped to 1.0"
+        description: "DeadZone: length at or above which the output is full (sign, or unit vector); the output is continuous (§11.6)"
       DeadZoneShape:
         type: string
         enum:
           - Axial
           - Radial
-        description: "DeadZone: Axial applies per-axis, Radial applies to magnitude of 2D vector"
+        description: "DeadZone: Axial rescales each component, Radial rescales the length of the whole vector (§11.6)"
       Multiplier:
         type: number
         description: "Sensitivity: linear multiplier (1.0 = no change)"
       MultiplierX:
         type: number
-        description: "Sensitivity: per-axis X multiplier for 2D actions"
+        description: "Sensitivity: multiplier of the X component (defaults to Multiplier)"
       MultiplierY:
         type: number
-        description: "Sensitivity: per-axis Y multiplier for 2D actions"
+        description: "Sensitivity: multiplier of the Y component (defaults to Multiplier)"
+      MultiplierZ:
+        type: number
+        description: "Sensitivity: multiplier of the Z component (defaults to Multiplier)"
       CurveType:
         type: string
         enum:
@@ -1799,7 +1800,16 @@ properties:
         description: "AxisScale: depth scale factor (for Axis3D)"
       SwizzleOrder:
         type: string
-        description: "AxisSwizzle: axis reordering (e.g. YXZ to swap X and Y)"
+        enum:
+          - XYZ
+          - XZY
+          - YXZ
+          - YZX
+          - ZXY
+          - ZYX
+          - XY
+          - YX
+        description: "AxisSwizzle: letter i names the input component that output component i takes (e.g. YXZ swaps X and Y)"
       MaxRadius:
         type: number
         description: "RadialScaling: maximum radius for normalization"
@@ -2137,8 +2147,7 @@ $defs:
   CompositeInputs:
     type: object
     description: >-
-      Composes multiple digital inputs into an axis value.
-      Used for WASD-to-2D-vector, arrow-keys-to-axis, etc.
+      Composes digital inputs into an axis value: X is Right - Left, Y is Up - Down, Z is Forward - Backward, scaled to length 1 when longer (§11.5). Forward and Backward are for Axis3D actions only; on an Axis2D action they are an authoring error. Used for WASD-to-2D-vector, arrow-keys-to-axis, etc.
     additionalProperties: false
     properties:
       Up:
@@ -2189,10 +2198,7 @@ $defs:
         type: integer
         default: 0
         description: >-
-          When multiple bindings map to the same Action within the same
-          ActionSet, the highest priority binding that is satisfiable wins.
-          An on binding of an Action with ConsumeInput hides its Device Inputs
-          from the bindings of other Actions with a strictly lower Priority (§11.2).
+          When several bindings of the same Action are on, the Action takes the value of the one with the highest Priority, on a tie the first in mapping and declaration order (§11.10); values are never summed. An on binding of an Action with ConsumeInput hides its Device Inputs from the bindings of other Actions with a strictly lower Priority (§11.2).
       HoldThreshold:
         type: number
         minimum: 0

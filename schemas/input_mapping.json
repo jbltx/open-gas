@@ -335,7 +335,7 @@
     },
     "CompositeInputs": {
       "type": "object",
-      "description": "Composes multiple digital inputs into an axis value. Used for WASD-to-2D-vector, arrow-keys-to-axis, etc.",
+      "description": "Composes digital inputs into an axis value: X is Right - Left, Y is Up - Down, Z is Forward - Backward, scaled to length 1 when longer (§11.5). Forward and Backward are for Axis3D actions only; on an Axis2D action they are an authoring error. Used for WASD-to-2D-vector, arrow-keys-to-axis, etc.",
       "additionalProperties": false,
       "properties": {
         "Up": {
@@ -402,7 +402,7 @@
         "Priority": {
           "type": "integer",
           "default": 0,
-          "description": "When multiple bindings map to the same Action within the same ActionSet, the highest priority binding that is satisfiable wins. An on binding of an Action with ConsumeInput hides its Device Inputs from the bindings of other Actions with a strictly lower Priority (§11.2)."
+          "description": "When several bindings of the same Action are on, the Action takes the value of the one with the highest Priority, on a tie the first in mapping and declaration order (§11.10); values are never summed. An on binding of an Action with ConsumeInput hides its Device Inputs from the bindings of other Actions with a strictly lower Priority (§11.2)."
         },
         "HoldThreshold": {
           "type": "number",

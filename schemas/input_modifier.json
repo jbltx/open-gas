@@ -70,13 +70,13 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "description": "DeadZone: values below this threshold are clamped to zero"
+          "description": "DeadZone: length at or below which the output is zero; between it and OuterThreshold the output is rescaled continuously from 0 to 1 (§11.6)"
         },
         "OuterThreshold": {
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "description": "DeadZone: values above this threshold are clamped to 1.0"
+          "description": "DeadZone: length at or above which the output is full (sign, or unit vector); the output is continuous (§11.6)"
         },
         "DeadZoneShape": {
           "type": "string",
@@ -84,7 +84,7 @@
             "Axial",
             "Radial"
           ],
-          "description": "DeadZone: Axial applies per-axis, Radial applies to magnitude of 2D vector"
+          "description": "DeadZone: Axial rescales each component, Radial rescales the length of the whole vector (§11.6)"
         },
         "Multiplier": {
           "type": "number",
@@ -92,11 +92,15 @@
         },
         "MultiplierX": {
           "type": "number",
-          "description": "Sensitivity: per-axis X multiplier for 2D actions"
+          "description": "Sensitivity: multiplier of the X component (defaults to Multiplier)"
         },
         "MultiplierY": {
           "type": "number",
-          "description": "Sensitivity: per-axis Y multiplier for 2D actions"
+          "description": "Sensitivity: multiplier of the Y component (defaults to Multiplier)"
+        },
+        "MultiplierZ": {
+          "type": "number",
+          "description": "Sensitivity: multiplier of the Z component (defaults to Multiplier)"
         },
         "CurveType": {
           "type": "string",
@@ -152,7 +156,17 @@
         },
         "SwizzleOrder": {
           "type": "string",
-          "description": "AxisSwizzle: axis reordering (e.g. YXZ to swap X and Y)"
+          "enum": [
+            "XYZ",
+            "XZY",
+            "YXZ",
+            "YZX",
+            "ZXY",
+            "ZYX",
+            "XY",
+            "YX"
+          ],
+          "description": "AxisSwizzle: letter i names the input component that output component i takes (e.g. YXZ swaps X and Y)"
         },
         "MaxRadius": {
           "type": "number",
