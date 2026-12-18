@@ -9,6 +9,10 @@ UGAS defines a persistence protocol so that the runtime state of a Gameplay Cont
 - _Server migration_ — transferring authoritative GC state between server processes
 - _Replay systems_ — recording and replaying gameplay state at arbitrary points
 
+A save is faithful. Take a world, capture it at an instant, restore the capture into a world created from the same data, and give both worlds the same later calls. Both MUST then produce the same later events: the same events in the same order, at the same times and with the same values, to the runtime's time resolution (§9.3 rule 7). Three things are outside this rule: an ability that is active at the capture (§14.2), state that belongs to the host (held input, a position the host has not reported), and the random draws of a periodic execution after a load (§9.5.1), whose streams a save does not hold yet. This last exception is to be closed by a later version of this section.
+
+A capture is a call made at its instant, like a region evaluation (§17.4). It closes the instant (§14.2). That is its only effect on the captured world.
+
 Attribute Sets are the serialization boundary for attribute data (§6.1). This section defines the complementary protocol for active effect state, which is the primary source of complexity in GC persistence.
 
 ==== 14.2 GC State Snapshot
@@ -59,6 +63,10 @@ The following state is _derived_. It is recomputed on restore and is never read 
 
 A snapshot captures a _closed instant_: every application, removal, periodic execution and expiry due at or before the capture time has been processed, in the order of §9.3 rule 4. A runtime that holds the events of the current instant pending MUST process them before it captures, so capturing can execute effects. An effect due to expire at the capture time has therefore expired and is not in the snapshot, and an execution due at it has fired and is counted; this is why a record's `RemainingDuration` is greater than zero and its `PeriodElapsed` is less than its `Period` (§14.3).
 
+A capture is made between operations, never inside one. A capture requested while the runtime has an operation open MUST be refused: it returns no snapshot and changes nothing. An operation is open inside a callback the runtime makes while it processes an application, an execution, a removal or an expiry, inside a wait's continuation (§10.7), and between the removal of a `RunInSequence` running instance and the start of its successor (§9.6). The runtime MUST NOT finish the open work early in order to capture: that would run the rest of the instant out of order (§10.7 rule 8). A host captures between its calls, or from a notification the runtime delivers after the operation has committed.
+
+Numbers are written so that reading them gives back the same binary64 value. Not-a-number and the infinities never appear, and negative zero is written as zero.
+
 [source,typescript]
 ----
 struct GCSnapshot {
@@ -69,16 +77,19 @@ struct GCSnapshot {
   OwnerActorID: string;
 
   /**
-   * Title-defined clock reading at capture (wall-clock or game time). It is not a duration
-   * and is not in tick-time units; it is only the reference point for §14.5.
+   * Title-defined clock reading at capture (wall-clock or game time), when the title keeps one.
+   * It is not a duration and is not in tick-time units; it is only the reference point for §14.5.
    */
-  CaptureTimestamp: number;
+  CaptureTimestamp?: number;
 
   /** Base Values, one entry per registered AttributeSet */
   AttributeSets: SerializedAttributeSet[];
 
   /** Every serialized effect instance: active or queued, never Instant, never runtime-generated */
   ActiveEffects: ActiveEffectRecord[];
+
+  /** The greatest effect handle the GC has issued. Absent: the greatest `Handle` in `ActiveEffects`. */
+  LastEffectHandle?: string;
 
   /** Granted abilities not sourced from an active effect */
   GrantedAbilities: SerializedAbilityGrant[];
@@ -122,14 +133,14 @@ struct SerializedAbilityGrant {
 
 Each instance of a `HasDuration` or `Infinite` effect is serialized as an `ActiveEffectRecord`, with two exceptions: runtime-generated effects are never serialized (§14.2), and a title MAY strip effects it does not intend to persist (§14.3.2). Instant effects modify Base Values directly and leave no active state; they are captured implicitly via the attribute snapshot.
 
-A record describes _one_ effect instance. `InstanceCount` is an optional compaction for identical instances (§14.3.4).
+A record describes _one_ effect instance, and each instance has its own record.
 
-Records appear in `ActiveEffects` in the order their instances were applied to the GC, and a restore re-applies them in that order (§14.4). §9.3 rule 4 orders the events of one instant by application order, so this is what makes the restored instances execute and expire in the order the originals would have. The records of one `RunInSequence` queue are the exception: their order is given by `QueueIndex` (§14.3.4).
+Records appear in `ActiveEffects` in this order: first the running instances, in the order they became active on the GC; then the waiting instances of `RunInSequence` queues. An instance that waited in a queue became active when it started running, not when it was applied (§9.6), and a `RunInMerge` instance keeps the place of its first application. This is the order that §9.3 rule 4 and the `Override` tie of §5.3 use. A restore that keeps it makes the restored instances execute, expire and override in the order the originals would have. The waiting records are grouped by queue: the queues in the order of their running instances in `ActiveEffects`, and inside a queue in ascending `QueueIndex` (§14.3.4). A queue with waiting instances always has a running one at a closed instant, since the next instance starts when the running one ends (§9.6).
 
 [source,typescript]
 ----
 struct ActiveEffectRecord {
-  /** Unique handle of this instance — preserved across save/load for external references */
+  /** This instance's handle (§9.9), written as the decimal digits of a positive integer. Preserved across save and load. */
   Handle: string;
 
   /** `Name` of the GameplayEffect definition this instance was created from */
@@ -141,10 +152,10 @@ struct ActiveEffectRecord {
   /** Effect level at time of application */
   Level: integer;
 
-  /** Stable identity of the GC that applied this effect, when there is one (§14.3.2) */
+  /** Stable identity of the instance's instigator. Absent: the instance has none (§14.3.2). */
   InstigatorGC?: string;
 
-  /** `Name` of the ability that applied this effect, when there is one (§14.3.2) */
+  /** `Name` of the ability that applied this instance, whenever one did (§14.3.2) */
   SourceAbility?: string;
 
   /** Remaining duration in tick-time units (§14.3.1). Present if and only if DurationPolicy is HasDuration. */
@@ -157,16 +168,19 @@ struct ActiveEffectRecord {
   ExecutionPolicyState?: ExecutionPolicyState;
 
   /**
-   * Number of identical instances this record stands for (>= 1). Absent means 1 (§14.3.4).
+   * Attribute values captured at application: the Current Value each `Snapshot: true` magnitude
+   * read (§9.4.2), and each `OnApplication` capture of an Execution Calculation (§9.5). Keyed by
+   * the side the magnitude or capture names, then by attribute name. A `Source` entry of an
+   * instance with no instigator was read from the target (§9.4.2). Live magnitudes are
+   * recomputed on restore and are never stored here.
    */
-  InstanceCount?: integer;
+  CapturedAttributes?: { Source?: Map<string, number>; Target?: Map<string, number> };
 
   /**
-   * Attribute values captured at application, keyed by attribute name. Present only when the
-   * effect has an `AttributeBased` magnitude declared `Snapshot: true` (§9.4.2). Live
-   * magnitudes are recomputed on restore and are never stored.
+   * Last value read by each live `Source` magnitude whose instigator is another GC, keyed by
+   * the backing attribute name (§14.3.2)
    */
-  CapturedAttributes?: Map<string, number>;
+  SourceLastValues?: Map<string, number>;
 
   /** SetByCaller magnitudes supplied at application time, keyed by data tag */
   SetByCallerMagnitudes?: Map<string, number>;
@@ -190,13 +204,17 @@ This rule constrains the serialized form, not a runtime's memory. A runtime MAY 
 
 Rationale: absolute timestamps couple serialized state to the clock source. A remaining duration is portable across sessions, servers, and time zones. The `CaptureTimestamp` on the snapshot provides the reference point if an implementation needs to compute how much time has elapsed since capture (e.g., to expire effects during an offline period — see §14.5); converting that gap into tick-time units is the title's responsibility.
 
-===== 14.3.2 Infinite Effect Intent
+===== 14.3.2 Provenance
 
-Infinite effects have no expiry timer, which raises a cleanup concern: is an Infinite effect _intended to persist indefinitely_ (e.g., an equipment passive) or was it _leaked_ by a bug?
+`InstigatorGC` is the stable identity of the instance's instigator (§9.9). It is written whenever the instance has an instigator that exists at capture: the GC's own `OwnerActorID` for a self-applied instance, the other GC's identity otherwise. It is absent in two cases only: the instance has no instigator (a region applied it, §17.4), or its instigator no longer exists. A record without `InstigatorGC` restores an instance with no instigator. A loader MUST NOT read it as self-applied.
 
-The serialization protocol addresses this through provenance tracking. `InstigatorGC` and `SourceAbility` are each optional, but every `ActiveEffectRecord` with `DurationPolicy: Infinite` MUST carry at least one of them. On restoration, implementations SHOULD validate that the instigator and/or source ability still exist. If neither reference resolves, the implementation SHOULD log a warning and MAY discard the effect.
+`SourceAbility` is the `Name` of the ability whose Commit or task applied the instance (§8.4, §10.8). It is written whenever there is one. After a `RunInMerge` re-application both fields describe the latest application (§9.6).
 
-Implementations MAY additionally treat an effect whose `EffectTags` contain `Gameplay.Effect.Persistent` as one that is _designed_ to survive serialization boundaries. Effects without this tag MAY be stripped during save if the game design requires it (e.g., clearing temporary combat buffs on zone transition or session end). This is a game-design decision, not a spec mandate — the tag provides a declarative mechanism for expressing the intent.
+`SourceLastValues` holds, for each live `Source` magnitude that reads a GC other than the target, the Current Value of its backing Attribute as it was last read. It is written when the instigator is another GC, whether that GC still exists or not. An `InstigatorGC` that names no GC of the restoring world is an instigator that no longer exists: the instance is restored with no instigator, and each live `Source` magnitude keeps the value in `SourceLastValues` (§9.4.2).
+
+Of the `EffectContext` (§9.9) a record holds these fields and no other. A restored instance has no `EffectCauser`, `SourceObject` or `HitResult`. The `WorldOrigin` of an instance a region applied is again that region's `Origin`.
+
+No record is required to carry provenance, and a load never discards a record. A title that does not want an effect to outlive a save leaves its record out when it captures, or removes it from the document before the load. `Gameplay.Effect.Persistent` in `EffectTags` is the mark such a filter reads: this specification gives it no other meaning. A filter is title logic, and a snapshot it has changed is no longer covered by the rule of §14.1.
 
 ===== 14.3.3 Periodic Execution State
 
@@ -208,7 +226,7 @@ struct PeriodicExecutionState {
   /** Tick time elapsed since the last periodic execution (or since application, before the first); 0 <= PeriodElapsed < Period */
   PeriodElapsed: number;
 
-  /** Total number of periodic executions that have fired */
+  /** Scheduled executions performed: `n` of §9.3 rule 1. The execution on application is not counted. */
   ExecutionCount: integer;
 }
 ----
@@ -217,7 +235,7 @@ On restoration:
 
 1. The period timer resumes from `PeriodElapsed`, counting toward the next execution at the configured `Period` interval. The next execution is therefore due `Period − PeriodElapsed` after the restore, exactly as it was at capture, and each later execution a whole number of `Period` after that one. Due times are computed from the restore time, not accumulated (§9.3 rule 1).
 2. The effect MUST NOT re-execute for the current period on load, and `ExecuteOnApplication` MUST NOT fire again. A periodic tick fires only when the resumed timer reaches the next period boundary; a tick due exactly at expiry fires before the effect is removed (§9.3).
-3. `ExecutionCount` is preserved for effects whose logic depends on how many times they have executed (e.g., escalating damage over time).
+3. `ExecutionCount` is the `n` of §9.3 rule 1: the scheduled executions the instance has performed. The execution that `ExecuteOnApplication` adds is not counted. It needs no field: a running instance of an effect that executes on application has made it, and a waiting one has not. The activation time of the restored instance is `restore time − PeriodElapsed − ExecutionCount × Period`, on the restoring clock.
 
 "Exactly" is to the restoring runtime's time resolution (§9.3 rule 7), with one case the record itself MUST settle. When, at capture, the effect's expiry is the same instant as one of its own executions, the serialized numbers MUST agree on it: `RemainingDuration` equals `(Period − PeriodElapsed) + n × Period` for that execution (stem:[n \ge 0]), to the precision of the serialized numbers. A time resolution may scale with the magnitude of the clock, so a snapshot captured on an old clock can be restored onto a younger one whose resolution is finer. Two fields that agreed only within the capturing runtime's resolution would then restore as two instants, and a final execution that fell after the expiry would be lost.
 
@@ -232,9 +250,6 @@ This is the only coincidence a snapshot guarantees. An event of _another_ effect
 
 The execution policy (§9.6) groups instances by their _instance key_: the pair (target GC, effect `Name`). Within one snapshot the target GC is fixed, so records with the same `EffectClass` share an instance key.
 
-`InstanceCount`::
-  An optional compaction. A record with `InstanceCount: N` stands for `N` instances that are identical in every serialized field — same remaining duration, periodic state, level, provenance and captured values. Restoring it creates `N` instances; the first keeps the record's `Handle` and the others receive new handles, so an instance that something outside the GC refers to by handle MUST be serialized as its own record. Absent means 1. `RunInSequence` and `RunInMerge` records MUST NOT use a value other than 1.
-
 [source,typescript]
 ----
 struct ExecutionPolicyState {
@@ -248,7 +263,7 @@ struct ExecutionPolicyState {
 
 ====== RunInParallel
 
-Each concurrent instance is serialized as an independent `ActiveEffectRecord` with its own `Handle`, `RemainingDuration` and `PeriodicState`; identical instances MAY be compacted with `InstanceCount`. No `ExecutionPolicyState` is stored. On restore, all instances resume independently with their own timers.
+Each concurrent instance is serialized as an independent `ActiveEffectRecord` with its own `Handle`, `RemainingDuration` and `PeriodicState`. No `ExecutionPolicyState` is stored. On restore, all instances resume independently with their own timers.
 
 ====== RunInSequence
 
@@ -266,7 +281,7 @@ Restoring a GC from a snapshot MUST follow this sequence:
 
 1. **Restore Attribute Base Values.** For each `SerializedAttributeSet`, set each attribute's stored Base Value to the serialized `BaseValue`, verbatim. The value MUST NOT be clamped on load: bounds can depend on modifiers that are not restored yet, and a stored Base is only ever clamped by the Base Value write rule of §5.4. Do NOT recompute Current Values yet.
 
-2. **Re-apply Active Effects.** For each `ActiveEffectRecord`, reconstruct the `EffectSpec` from the stored `EffectClass` definition, `Level`, `SetByCallerMagnitudes`, and `CapturedAttributes`, and create `InstanceCount` instances of it on the GC using the restoration overrides (handle from `Handle`, duration from `RemainingDuration`, periodic state from `PeriodicState`, queue position from `ExecutionPolicyState`). Modifiers are added, Tags are granted and Abilities are granted exactly as for a normal application, but timers are initialized from the serialized state rather than from the effect's configured values, and the application-time side effects listed below are suppressed.
+2. **Re-apply Active Effects.** For each `ActiveEffectRecord`, reconstruct the `EffectSpec` from the stored `EffectClass` definition, `Level`, `SetByCallerMagnitudes`, and `CapturedAttributes`, and create its instance on the GC using the restoration overrides (handle from `Handle`, duration from `RemainingDuration`, periodic state from `PeriodicState`, queue position from `ExecutionPolicyState`). Modifiers are added, Tags are granted and Abilities are granted exactly as for a normal application, but timers are initialized from the serialized state rather than from the effect's configured values, and the application-time side effects listed below are suppressed. After a restore the GC issues handles above `LastEffectHandle`.
 
 3. **Restore Granted Abilities.** Re-grant abilities that were not sourced from an active effect. Effect-granted abilities are restored automatically in step 2.
 
@@ -296,15 +311,14 @@ function RestoreGC(gc: GameplayController, snapshot: GCSnapshot): void {
   // 2. Serialized effects — a RunInSequence queue is rebuilt in QueueIndex order
   for (const record of InQueueOrder(snapshot.ActiveEffects)) {
     const spec = ReconstructEffectSpec(record);
-    for (let i = 0; i < (record.InstanceCount ?? 1); i++) {
-      gc.ApplyGameplayEffect(spec, {
-        RestoredHandle: i === 0 ? record.Handle : NewHandle(),
-        ResumeRemainingDuration: record.RemainingDuration,
-        ResumePeriodicState: record.PeriodicState,
-        ResumeExecutionPolicyState: record.ExecutionPolicyState
-      });
-    }
+    gc.ApplyGameplayEffect(spec, {
+      RestoredHandle: record.Handle,
+      ResumeRemainingDuration: record.RemainingDuration,
+      ResumePeriodicState: record.PeriodicState,
+      ResumeExecutionPolicyState: record.ExecutionPolicyState
+    });
   }
+  gc.SetLastEffectHandle(snapshot.LastEffectHandle ?? GreatestHandle(snapshot.ActiveEffects));
 
   // 3. Non-effect-granted Abilities
   for (const grant of snapshot.GrantedAbilities) {
@@ -321,7 +335,7 @@ function RestoreGC(gc: GameplayController, snapshot: GCSnapshot): void {
 }
 ----
 
-`InQueueOrder` yields the records in snapshot order, except that the records of one `RunInSequence` instance key are yielded in ascending `QueueIndex`.
+`InQueueOrder` yields the running records in snapshot order, then the waiting records of each `RunInSequence` instance key in ascending `QueueIndex`.
 
 ==== 14.5 Offline Duration Advancement
 
@@ -374,14 +388,14 @@ function AdvanceOfflineTime(snapshot: GCSnapshot, elapsed: number): MissedExecut
   }
 
   snapshot.ActiveEffects = RenumberQueues(survivors);   // dropped records shift QueueIndex
-  // Chronological; equal times keep application (snapshot) order. An execution due at the
+  // Chronological; equal times keep activation (snapshot) order. An execution due at the
   // same time as an expiry precedes that expiry.
   return StableSortBy(missed, (m) => m.At);
 }
 ----
 
-A record with `InstanceCount: N` contributes each of its missed executions `N` times.
+An instance that starts during the gap becomes active then. Its record moves behind the records that were running at capture, and several such records are ordered by start time, then by their order in the snapshot.
 
-Whether to execute the missed periodic executions (batch-fire the ones that fell in the gap, including those of effects that expired during it) or to discard the returned list and only keep the advanced timers is a game-design decision. The spec does not mandate either behavior; implementations SHOULD document their choice. An implementation that executes them MUST do so in the returned order — chronological, periodic executions before an expiry due at the same time, ties in application order (§9.3) — and adds each one to the instance's `ExecutionCount`; one that discards them leaves `ExecutionCount` unchanged.
+Whether to execute the missed periodic executions (batch-fire the ones that fell in the gap, including those of effects that expired during it) or to discard the returned list and only keep the advanced timers is a game-design decision. The spec does not mandate either behavior; implementations SHOULD document their choice. An implementation that executes them MUST do so in the returned order — chronological, periodic executions before an expiry due at the same time, ties in activation order (§9.3, §14.3) — and adds each one to the instance's `ExecutionCount`; one that discards them leaves `ExecutionCount` unchanged.
 
 '''
