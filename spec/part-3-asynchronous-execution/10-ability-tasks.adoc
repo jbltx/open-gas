@@ -350,7 +350,8 @@ section defines how the array runs; §10.8 defines the task types every runtime 
 . *Order at one instant.* A wait that is due at an instant completes after every call made at that
   instant from outside the sequence — an Effect application or removal, an activation, a
   cancellation — and before the periodic executions and expiries due at it (§9.3 rules 4 and 6).
-  Waits due at the same instant complete in the order they began waiting. What a completed wait
+  Waits due at the same instant complete in the order they began waiting, whichever GCs own them
+  (§9.3 rule 4 orders the events of every GC together). What a completed wait
   leads to, the tasks after it up to the next task that waits, runs before the next wait, execution
   or expiry is processed. Three consequences:
   * an ability that applies a buff lasting 2, waits 2 and then hits, hits under the buff;
