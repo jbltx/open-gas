@@ -165,7 +165,7 @@ check("Health displays 100 once MaxHealth returns to 100",
       f"got {S.clamped_current('Health', attrs2, rules2)}")
 
 print("== 3. Legal 3-chain keeps working, order-independent ==")
-# A max: B, B max: C, C static max 100; all start at 500 -> all normalise to 100 at t=0.
+# A max: B, B max: C, C static max 100; all start at 500 -> all read 100 at t=0.
 cfg3 = {
     "attributes": {"A": 500.0, "B": 500.0, "C": 500.0},
     "clamping": {"A": {"max": "B"}, "B": {"max": "C"}, "C": {"max": 100}},
@@ -311,11 +311,11 @@ check("referenced attribute's base clamped to 200",
 check("dependent base is 100 (dependency order), not 200 (authored order)",
       attrs7["Health"].base_value == 100.0, f"got {attrs7['Health'].base_value}")
 
-print("== 7a. Out-of-bounds initial state is normalised at t=0 ==")
-# X starts at 500 against a static max of 100. The t=0 normalisation must write the
-# BASE down to 100; a display-only assertion at t=0 cannot see it, since read-time
-# clamping shows 100 either way. A later small Instant reveals which happened:
-# normalised base 100 - 10 -> 90; un-normalised base 500 - 10 -> 490, displayed 100.
+print("== 7a. Out-of-bounds initial state: kept as given, re-clamped by the first write ==")
+# X starts at 500 against a static max of 100. Building the world is not a write
+# (§5.2), so the base stays 500 and reads clamp it to 100. The first write re-clamps
+# before it operates (§5.2 step 1): 500 -> 100 -> 90. Operating on the stored 500
+# would give 490, displayed 100.
 cfg7a = {
     "attributes": {"X": 500.0},
     "clamping": {"X": {"max": 100}},
@@ -323,8 +323,23 @@ cfg7a = {
                  "modifiers": [{"attribute": "X", "operation": "Add", "value": -10.0}]}],
 }
 rows = run(cfg7a, duration=2)
-check("t=0 normalisation wrote the base, so the chip shows 90 (not 100)",
+check("the first write re-clamps the out-of-bounds base, so the chip shows 90 (not 100)",
       col(rows, 1.0, "X") == 90.0, f"got {col(rows, 1.0, 'X')}")
+
+# The stored base is the authored one until something writes it: Health starts at 100
+# under a MaxHealth of 80 and reads 80. Raising MaxHealth to 100 shows the 100 that was
+# there all along; a base clamped at construction would still read 80.
+cfg7a2 = {
+    "attributes": {"Health": 100.0, "MaxHealth": 80.0},
+    "clamping": {"Health": {"max": "MaxHealth"}},
+    "effects": [{"name": "Armor", "apply_at": 1.0, "duration_policy": "Infinite",
+                 "modifiers": [{"attribute": "MaxHealth", "operation": "Add", "value": 20.0}]}],
+}
+rows = run(cfg7a2, duration=2)
+check("an out-of-bounds initial base reads clamped at t=0",
+      col(rows, 0.0, "Health") == 80.0, f"got {col(rows, 0.0, 'Health')}")
+check("and is still there when the bound rises without a write",
+      col(rows, 1.0, "Health") == 100.0, f"got {col(rows, 1.0, 'Health')}")
 
 print("== 7b. Base clamping is actually WIRED IN, end to end ==")
 # Cases 2 and 7 compose apply_instant_modifiers + clamp_base_values by hand, which
@@ -651,19 +666,19 @@ check("a shared reference resolves consistently within one row",
       all(col(rows, 0.0, n) == 100.0 for n in "ABC"),
       f"got {[col(rows, 0.0, n) for n in 'ABC']}")
 
-# The batch-ordering rewrite (Kahn's) at scale: t=0 normalisation must still clamp
-# every base down the whole 1000-link chain, so a later chip off A0 starts from 100.
-# An un-normalised base of 500 would leave A0 displaying 100 instead of 90.
+# The batch-ordering rewrite (Kahn's) at scale: the write's first step must re-clamp
+# A0 against a bound resolved down the whole 1000-link chain, so the chip starts from
+# 100. Operating on the stored 500 would leave A0 displaying 100 instead of 90.
 cfg11f = ref_chain(1000)
 cfg11f["effects"] = [{"name": "Chip", "apply_at": 1.0, "duration_policy": "Instant",
                       "modifiers": [{"attribute": "A0", "operation": "Add",
                                      "value": -10.0}]}]
 rows = run(cfg11f, duration=1)
-check("t=0 normalisation clamped the 1000-link chain's bases, so the chip leaves 90",
+check("the write re-clamped A0 through the 1000-link chain, so the chip leaves 90",
       col(rows, 1.0, "A0") == 90.0, f"got {col(rows, 1.0, 'A0')}")
 
-# Found by review: every value in this section is 100.0, and t=0 normalisation has
-# already clamped every base to 100 by the time anything reads it — so the cases above
+# Found by review: every value in this section is 100.0, and every read is clamped to
+# 100 whatever the stored base is — so the cases above
 # pin TERMINATION at depth but not correctness at depth. A mutation resolving
 # references against the unclamped Current Value passes all of them (it fails only
 # sections 1 and 10, at depth <= 3). This is the file's own trap #2 at scale: the
@@ -680,10 +695,11 @@ cfg11g = {
                                 "value": -0.5}]}],
 }
 cfg11g["clamping"][f"A{DEPTH-1}"] = {"max": 100}
+cfg11g["attributes"][f"A{DEPTH-1}"] = 100.0  # the tail starts inside its bound
 LABEL = f"{DEPTH}-deep chain propagates a live debuff on its tail to its head"
 rows = expect_within(LABEL, 10.0, lambda: run(cfg11g, duration=4))
 if rows is not None:
-    # Tail: base clamped to 100 at t=0, then x(1 - 0.5) = 50 while the debuff is live.
+    # Tail: base 100, then x(1 - 0.5) = 50 while the debuff is live.
     # Every attribute above it is bounded by the one below, so all read 50 — and 100
     # again after expiry, with no base permanently damaged.
     during = [col(rows, 2.0, n) for n in ("A0", "A100", f"A{DEPTH-1}")]
