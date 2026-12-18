@@ -109,7 +109,7 @@ tags, and they are only ever read from `EffectTags`:
 
 * `Gameplay.Effect.AuthoritativeOnly` — the effect is never applied speculatively by a predicting
   client (§13.7).
-* `Gameplay.Effect.Persistent` — the effect is kept by the persistence filters of §14.3.2.
+* `Gameplay.Effect.Persistent` — a mark for a title's own persistence filter (§14.3.2).
 
 Titles MAY define further effect-level tags for their own classification (a damage type, a dispel
 category).
@@ -981,7 +981,7 @@ struct EffectSpecHandle {
 }
 
 struct ActiveEffectHandle {
-  /** Opaque identifier, unique within the target GC. 0 is the invalid handle. */
+  /** A positive integer, unique within the target GC for the GC's whole life, a restore included (§14.2). 0 is the invalid handle. */
   Handle: number;
   /** False when the application failed (the handle is invalid). */
   WasApplied: boolean;
