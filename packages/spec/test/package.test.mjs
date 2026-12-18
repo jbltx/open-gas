@@ -140,7 +140,7 @@ test('a skill run from the package finds the bundle beside it', () => {
   let out;
   try {
     out = execFileSync(
-      'python3',
+      process.env.PYTHON || 'python3',
       // -B: write no __pycache__ into the build, which is what gets packed.
       ['-B', path.join(BUILD, 'skills/gameplay-creator-assistant/scripts/validate_dir.py'), path.join(BUILD, 'conformance/valid'), '--json'],
       { cwd: tmpdir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },

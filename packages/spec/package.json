@@ -69,7 +69,11 @@
     "index.json",
     "SPEC.md",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "!**/__pycache__",
+    "!**/*.pyc",
+    "!**/*.pyo",
+    "!**/.DS_Store"
   ],
   "publishConfig": {
     "access": "public",
