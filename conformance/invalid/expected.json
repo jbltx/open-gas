@@ -147,6 +147,14 @@
     "keyword": "required",
     "path": "Bindings/0"
   },
+  "input_mapping_gesture_as_input.yaml": {
+    "keyword": "enum",
+    "path": "Bindings/0/Inputs/0/Input"
+  },
+  "input_mapping_key_not_catalogued.yaml": {
+    "keyword": "enum",
+    "path": "Bindings/0/Inputs/0/Input"
+  },
   "input_modifier_custom_missing_calculator.yaml": {
     "keyword": "required",
     "path": "Params"

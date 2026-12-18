@@ -141,31 +141,55 @@ Each Action Set MAY override the global input buffer configuration (see §11.7).
 
 A Device Input is a canonical, engine-agnostic identifier for a physical input on a hardware device. Device Inputs are referenced inline within Mappings using a `Device` + `Input` pair — they are not standalone entity files, since hardware is a finite catalogue, not game-specific authored data.
 
-[cols="1,3",options="header"]
+Identifiers use hierarchical dot notation, `{Category}.{Identifier}`. For the `Keyboard`, `Mouse`, `Gamepad` and `Gyro` devices the catalogue below is closed: a Mapping that names any other identifier for one of these devices is invalid, so that a Mapping written for one implementation binds the same inputs in every other. The schema (`schemas/input_mapping.json`) carries the same lists.
+
+[cols="1,1,4",options="header"]
 |===
 | Device
-| Example Inputs
+| Reports
+| Inputs
 
 | Keyboard
-| `Key.Space`, `Key.W`, `Key.LeftShift`, `Key.Escape`
+| Button
+| `Key.A` to `Key.Z`, `Key.0` to `Key.9`, `Key.F1` to `Key.F12`
+
+`Key.Space`, `Key.Enter`, `Key.Escape`, `Key.Tab`, `Key.Backspace`, `Key.Delete`, `Key.Insert`, `Key.Home`, `Key.End`, `Key.PageUp`, `Key.PageDown`, `Key.CapsLock`
+
+`Key.LeftShift`, `Key.RightShift`, `Key.LeftCtrl`, `Key.RightCtrl`, `Key.LeftAlt`, `Key.RightAlt`, `Key.LeftMeta`, `Key.RightMeta`
+
+`Key.UpArrow`, `Key.DownArrow`, `Key.LeftArrow`, `Key.RightArrow`
+
+`Key.Minus`, `Key.Equals`, `Key.LeftBracket`, `Key.RightBracket`, `Key.Backslash`, `Key.Semicolon`, `Key.Quote`, `Key.Comma`, `Key.Period`, `Key.Slash`, `Key.Backquote`
+
+`Key.Numpad0` to `Key.Numpad9`, `Key.NumpadAdd`, `Key.NumpadSubtract`, `Key.NumpadMultiply`, `Key.NumpadDivide`, `Key.NumpadDecimal`, `Key.NumpadEnter`
 
 | Mouse
-| `Mouse.LeftButton`, `Mouse.RightButton`, `Mouse.Axis.X`, `Mouse.Axis.Y`, `Mouse.Scroll`
+| Button
+| `Mouse.LeftButton`, `Mouse.RightButton`, `Mouse.MiddleButton`, `Mouse.BackButton`, `Mouse.ForwardButton`
+
+| Mouse
+| Axis
+| `Mouse.Axis` (2D motion), `Mouse.Axis.X`, `Mouse.Axis.Y`, `Mouse.Scroll`
 
 | Gamepad
-| `Gamepad.FaceBottom` (A/Cross), `Gamepad.FaceRight` (B/Circle), `Gamepad.LeftStick.X`, `Gamepad.RightTrigger`, `Gamepad.DPad.Up`
+| Button
+| `Gamepad.FaceBottom` (A/Cross), `Gamepad.FaceRight` (B/Circle), `Gamepad.FaceLeft` (X/Square), `Gamepad.FaceTop` (Y/Triangle), `Gamepad.LeftShoulder`, `Gamepad.RightShoulder`, `Gamepad.LeftStickPress`, `Gamepad.RightStickPress`, `Gamepad.DPad.Up`, `Gamepad.DPad.Down`, `Gamepad.DPad.Left`, `Gamepad.DPad.Right`, `Gamepad.Start`, `Gamepad.Select`
 
-| Touch
-| `Touch.Tap`, `Touch.Region.Left`, `Touch.Swipe`
+| Gamepad
+| Axis
+| `Gamepad.LeftTrigger`, `Gamepad.RightTrigger`, `Gamepad.LeftStick` (2D), `Gamepad.LeftStick.X`, `Gamepad.LeftStick.Y`, `Gamepad.RightStick` (2D), `Gamepad.RightStick.X`, `Gamepad.RightStick.Y`
 
 | Gyro
+| Axis
 | `Gyro.Pitch`, `Gyro.Yaw`, `Gyro.Roll`
-
-| Custom
-| Extension point for VR controllers, flight sticks, steering wheels. Uses `CustomDeviceName` for disambiguation.
 |===
 
-Implementations MUST bridge canonical Device Input identifiers to their engine-specific equivalents at runtime. The canonical naming convention uses hierarchical dot notation: `{Category}.{Identifier}` (e.g. `Key.Space`, `Gamepad.LeftStick.X`).
+. *Keys are positions, not characters.* A `Key.*` identifier names the key at that position on a US QWERTY layout, whatever the player's layout prints on it: `Key.W`, `Key.A`, `Key.S`, `Key.D` are the same four keys on an AZERTY keyboard. `Key.0` to `Key.9` are the digit row; the numeric keypad has its own identifiers.
+. *On these devices a gesture is not an input.* A double click, a tap or a hold is the `TriggerBehavior` of the Action (§11.2) or the `HoldThreshold` of the binding (§11.5), applied to a catalogued input. There is no identifier such as `Mouse.LeftButton.Double`.
+. *Touch is not catalogued in this version.* A `Touch` identifier follows the same notation and starts with `Touch.`: for example `Touch.Tap`, `Touch.Swipe`, and on-screen controls the title defines, such as `Touch.Button.Hint` or `Touch.Region.Left`.
+. *Other hardware uses `Custom`.* VR controllers, flight sticks, steering wheels and keys outside the catalogue use `Device: Custom` with a `CustomDeviceName`; their identifiers are the title's own.
+
+Implementations MUST bridge canonical Device Input identifiers to their engine-specific equivalents at runtime.
 
 ==== 11.5 Input Mappings
 
