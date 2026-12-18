@@ -433,9 +433,10 @@ effect has no instigator (a region-applied effect, §17.4), `Source` reads from 
 
 When the value is read depends on how the magnitude is used:
 
-* On an `Instant` effect, and on each periodic execution, the magnitude is evaluated at that
-  execution.
-* On a durational, non-periodic modifier the magnitude is *live* by default: it is re-evaluated
+* On an `Instant` effect, and on the `Add`, `AddPost` and `Override` modifiers that each periodic
+  execution writes (§9.3), the magnitude is evaluated at that execution.
+* On a modifier held as a Current-Value modifier — that of a durational, non-periodic effect, or a
+  `Multiply` modifier of a periodic effect (§9.2) — the magnitude is *live* by default: it is re-evaluated
   whenever the backing Attribute's Current Value changes, and the modified Attribute recalculates.
   This is how a derived Attribute follows its source (§6.4). If the source GC is destroyed, the last
   value is kept.
@@ -450,8 +451,10 @@ magnitudes to those that stand already, from other live magnitudes and from attr
 bounds, on every GC involved: a backing Attribute read from another GC links the two GCs. If they
 would form a cycle, the application fails (§9.1). A live magnitude whose backing Attribute is the
 Attribute it modifies, on the same GC, is a cycle by itself. Only live magnitudes create
-dependencies: a `Snapshot` magnitude, an `Instant` effect and a periodic execution read the backing
-Attribute once and create none. A `RunInMerge` re-application is checked the same way, against the
+dependencies: a `Snapshot` magnitude, an `Instant` effect and the `Add`, `AddPost` and `Override`
+modifiers of a periodic effect, which its executions write (§9.3), read the backing Attribute once and
+create none. The `Multiply` modifiers of a periodic effect stay Current-Value modifiers (§9.2), so a
+live magnitude on one is a dependency like any other. A `RunInMerge` re-application is checked the same way, against the
 dependencies the instance would have after the merge (§9.6). An instance that waits in a
 `RunInSequence` queue contributes no modifiers yet (§9.6), but the dependencies of its live
 magnitudes stand from the moment it is queued until it ends or is removed from the queue. The check
