@@ -85,9 +85,9 @@ Metadata:
 
 The `Name` field is the value that `InputID` fields on `GrantedAbilities` (§4) and `WaitInputRelease` tasks (§10.3) resolve to. Implementations MUST use exact string matching between `Action.Name` and `InputID`.
 
-`ConsumeInput` controls whether this action consumes the underlying input event. When `true` (the default), lower-priority actions bound to the same hardware input do not receive the event. When `false`, the event propagates.
+`ConsumeInput` controls whether this Action hides the Device Inputs it uses from other Actions. When it is `true` (the default), a binding of this Action that is on hides each Device Input it uses from the bindings of other Actions that have a strictly lower binding `Priority` (§11.5). Only binding `Priority` counts; the Action Set's `Priority` decides which set owns an Action (§11.3), not what is hidden. Equal priorities hide nothing. A binding that is itself hidden consumes nothing. When `ConsumeInput` is `false`, the binding hides nothing. A hidden binding is treated as off (§11.10).
 
-`Tags.ActionTags` enable bulk operations. A Gameplay Effect that grants the tag `Input.Blocked.Combat` could suppress all actions tagged `Input.Type.Combat` without listing them individually.
+`Tags.ActionTags` are metadata for title logic and tools. This specification defines no behaviour for them. To block an ability while a tag is present, put the tag in the ability's `ActivationBlockedTags` (§8).
 
 ==== 11.3 Action Sets
 
@@ -130,7 +130,7 @@ The runtime SHOULD store the list of currently active Action Set names on the GC
 
 ===== Per-Set Input Buffering
 
-Each Action Set MAY override the global input buffer configuration (see §11.7). This enables per-context tuning:
+Each Action Set MAY carry its own `InputBuffer` configuration (see §11.7). A set without one does not buffer. This enables per-context tuning:
 
 - Fighting games: aggressive buffering (0.1s window, 5 buffer size)
 - Platformers: moderate buffering (0.15s window, 3 buffer size)
@@ -234,7 +234,11 @@ Bindings:
 
 _Simple binding_: A single Device Input maps to an Action. The most common case.
 
-_Chord binding_: When the bound Action's value type is `Digital`, multiple Device Inputs in the `Inputs` array must all be active simultaneously for the binding to fire. Used for modifier keys (Shift+1 for an alternate ability slot). When a chord and a simple binding share an input, the chord SHOULD have a higher `Priority` to avoid the simple binding firing first.
+_Chord binding_: When the bound Action's value type is `Digital`, multiple Device Inputs in the `Inputs` array must all be active simultaneously for the binding to fire. Used for modifier keys (Shift+1 for an alternate ability slot). When a chord and a simple binding of another Action share an input, the chord SHOULD have a higher `Priority` and its Action `ConsumeInput: true`, so that the simple binding is hidden while the chord is on (§11.2).
+
+===== Hold Bindings
+
+A binding with a `HoldThreshold` turns on when its value has been nonzero, after its modifiers, without interruption for `HoldThreshold` seconds of tick time. Released earlier, the binding never turns on. The timing is fixed in §11.10.
 
 _Axis binding_: When the bound Action's value type is `Axis2D` or `Axis3D`, the `Inputs` array is not a chord. Its entries supply the components of the Action's value in declaration order — the first entry is X, the second Y, the third Z — and each component is read independently every frame, so an entry at rest contributes zero and does not prevent the binding from producing a value. The array MUST contain either one entry per component (two for `Axis2D`, three for `Axis3D`), each naming a single-axis input such as `Mouse.Axis.X` or `Gamepad.LeftStick.Y`, or exactly one entry naming an input that already reports a vector of that size, such as `Gamepad.RightStick`. This is what makes the `Look` binding above a 2D look vector and not a chord. The composed vector is the raw value that enters the binding's `Modifiers` pipeline (§11.6). An `Axis1D` Action takes its value from a single entry.
 
@@ -309,6 +313,20 @@ Metadata:
   DisplayName: Stick Dead Zone
 ----
 
+===== Parameter Defaults
+
+A parameter that a modifier leaves out takes its default. `InvertX` and `InvertY` default to `false`, and `PressThreshold` to `0.5`. The other defaults change nothing: `InnerThreshold` `0`, `OuterThreshold` `1`, `DeadZoneShape` `Axial`, `Multiplier` `1`, `MultiplierX` and `MultiplierY` the value of `Multiplier`, `CurveType` `Linear`, `Exponent` `1`, `ScaleX`, `ScaleY` and `ScaleZ` `1`, `SwizzleOrder` `XYZ`, `MaxRadius` `1`; `Min` and `Max` bound nothing. A `Custom` curve without `CurvePoints` is linear.
+
+===== One-Component Values
+
+A `Digital` or `Axis1D` binding carries a value of one component. Each modifier applies to it as follows:
+
+* `DeadZone`, `Sensitivity`, `ResponseCurve`, `TriggerThreshold` and `Clamp` apply to the single value. `Sensitivity` uses `Multiplier`.
+* `AxisInvert` reads `InvertX`; `AxisScale` reads `ScaleX`.
+* `AxisSwizzle` keeps the value when `SwizzleOrder` starts with `X`, and gives `0` otherwise.
+* `RadialScaling` clamps the value to the range from `-MaxRadius` to `MaxRadius`.
+* `Normalize` gives the sign of the value: `-1`, `0` or `1`.
+
 ===== Pipeline Processing
 
 Modifiers in a binding's `Modifiers` array are processed in order — the output of each modifier feeds into the next. The pipeline runs every frame for axis-type actions and on input events for digital actions.
@@ -327,7 +345,7 @@ When `UserConfigurable` is `true`, the runtime SHOULD expose the modifier's para
 
 ==== 11.7 Input Buffering
 
-Input buffering allows players to queue inputs during animations or recovery frames. The buffer configuration is specified per Action Set (see §11.3) or globally:
+Input buffering allows players to queue inputs during animations or recovery frames. Each local player (§11.9) has one buffer, ordered by arrival. An entry is governed by the `InputBuffer` field of the Action Set that contains its Action (see §11.3). An Action Set without one, or with `Enabled: false`, does not buffer:
 
 [source,typescript]
 ----
@@ -338,39 +356,41 @@ struct InputBufferConfig {
   /** Buffer window in seconds */
   BufferWindow: float;
 
-  /** Maximum buffered inputs */
+  /** Maximum buffered entries of this set's Actions */
   MaxBufferSize: number;
 }
 ----
 
-When input buffering is enabled:
+When input buffering is enabled for the Action Set that contains an Action:
 
-1. Input arrives during "blocked" state (animation, recovery)
-2. Input is stored in buffer with timestamp
-3. When block ends, buffered inputs are processed in order
-4. Expired inputs (beyond buffer window) are discarded
+1. *What enters the buffer.* A trigger of the Action that comes from an input call, attempts at least one grant (§11.9), and activates none, is buffered, stamped with the tick time of the call. A `WhileHeld` repeat is not buffered. A trigger that matches no grant is not buffered. A trigger that activated something is not buffered.
+2. *Size.* A set's `MaxBufferSize` bounds the number of entries of that set's Actions. When an entry would exceed it, the oldest entry of that set is dropped.
+3. *When it drains.* The buffer is drained at each update of the runtime, before the input calls of that update.
+4. *What is kept.* An entry is kept while `now - at < BufferWindow`, with the `BufferWindow` of the set that contains its Action, and while the Action Set that contains its Action is active. Other entries are discarded.
+5. *Order and clearing.* Entries are tried in order, oldest first. The first that activates something clears the whole buffer, the entries of every set. Entries that fail stay until they expire.
+6. *A retry is an ordinary attempt.* Trying an entry attempts its grants like the trigger did. It goes through §8.3 like any activation, so a failed retry is a rejected activation, as a failed `WhileHeld` repeat is.
 
 [source,typescript]
 ----
-function ProcessBufferedInputs(actionSet: ActionSet): void {
-  const config = actionSet.InputBuffer ?? this.GlobalBufferConfig;
-  if (!config.Enabled) return;
+// Called at each update, before the input calls of that update.
+// this.InputBuffer: the local player's buffer, ordered by arrival.
+function DrainInputBuffer(): void {
+  const now = GetTickTime();
 
-  const now = GetCurrentTime();
+  // Keep live entries only
+  this.InputBuffer = this.InputBuffer.filter(entry => {
+    const set = OwningActionSet(entry.ActionName);
+    return set.IsActive && now - entry.At < set.InputBuffer.BufferWindow;
+  });
 
-  // Remove expired inputs
-  this.InputBuffer = this.InputBuffer.filter(
-    input => now - input.Timestamp < config.BufferWindow
-  );
-
-  // Process valid inputs
-  for (const input of this.InputBuffer) {
-    if (TryActivateAbilityByInputID(input.ActionName)) {
-      break;  // Successfully activated, stop processing
+  // Oldest first; the first success clears every set's entries
+  for (const entry of this.InputBuffer) {
+    if (TryActivateAbilitiesByInputID(entry.ActionName)) {
+      this.InputBuffer = [];
+      return;
     }
   }
-
-  this.InputBuffer.Clear();
+  // Failed entries stay until they expire
 }
 ----
 
@@ -420,11 +440,14 @@ The sections above say what a device input becomes. This one says which GC recei
 The sections above describe input per frame. This one fixes how input meets tick time (§9.2), so that two runtimes given the same input calls at the same times reach the same state.
 
 . *An input change is an outside call.* A change of a Device Input reaches the runtime as a call, made at the current tick time. Changes are processed in the order of the calls. They are calls made from outside an ability: at one instant they come before the waits, periodic executions and expiries due at it (§9.3 rule 4, §10.7 rule 8).
-. *When an Action is on.* A binding is on when its input is nonzero, or, for a chord, when all of its inputs are. An Action is on when at least one of its bindings is on, among the mappings that apply to its Action Set: the mappings of the current platform together with the mappings that name no platform (§11.5). Several bindings of one Action are alternatives; several `Inputs` of one `Digital` binding are a chord.
+. *When an Action is on.* A binding is on when its value is nonzero after its modifier pipeline (§11.6), or, for a chord, when all of its inputs are, and it is not hidden by a consuming binding (§11.2). A binding with a `HoldThreshold` is on only once its hold has completed (rule _Hold thresholds_). An Action is on when at least one of its bindings is on, among the mappings that apply to its Action Set: the mappings of the current platform together with the mappings that name no platform (§11.5). Several bindings of one Action are alternatives; several `Inputs` of one `Digital` binding are a chord.
 . *Edges.* `OnPressed` triggers when the Action turns on, and `OnReleased` when it turns off. Every edge triggers, in call order: a press and a release delivered between two updates are a press and a release, not nothing.
-. *`WhileHeld`.* A `WhileHeld` Action triggers when it turns on, and then once at each later update of the runtime while it is still on, after the input calls of that update. It is the one trigger whose count depends on the update rate. An ability bound to it is paced by its own cooldown or duration, and it activates again at the first update at or after the instant its requirements pass.
+. *`WhileHeld`.* A `WhileHeld` Action triggers when it turns on, and then once at each later update of the runtime while it is still on, after the input calls of that update. It and buffered retries (§11.7) are the two triggers whose count depends on the update rate. An ability bound to it is paced by its own cooldown or duration, and it activates again at the first update at or after the instant its requirements pass.
 . *A set that becomes active under a held input.* When an Action Set becomes active while an input bound to one of its Actions is already held, that Action stays off until the input is released: nothing is triggered, and the next press turns it on. A player who holds Fire while leaving a vehicle does not fire on foot.
 . *A set that stops being active.* When an Action Set stops being active, each of its Actions that is on turns off, unless another active set still provides it. `OnReleased` does not trigger, since the player released nothing, but the Action is no longer held: a `WaitInputRelease` on it completes (§10.8).
+. *Buffered retries.* Buffered entries are tried at updates, like `WhileHeld` repeats (§11.7). The update instants are inputs of a run in this respect: a buffered entry activates at the first update at or after the instant its requirements pass, if it has not expired by then.
+. *Hold thresholds.* A binding with a `HoldThreshold` turns on at the press time plus the threshold, if its value stays nonzero after modifiers without interruption until then. That instant is exact: it is processed like a wait due at that instant (§10.7), whatever the update step. A binding released earlier never turns on. The hold counts only while the binding is not hidden: being hidden interrupts it, and once hiding ends the input must return to zero first (rule _A hidden Action_).
+. *A hidden Action.* An Action that is on turns off because of hiding when its last binding that was on becomes hidden (§11.2). `OnReleased` does not trigger, since the player released nothing, but the Action is no longer held: a `WaitInputRelease` on it completes (§10.8). A binding that has been hidden stays off after it stops being hidden, until its own value after modifiers, or for a chord the value of every input, has returned to zero; the next press turns it on. So a binding whose input is pressed while it is hidden never turns on for that press. With `Shift+1` consuming: `1` then Shift turns plain `1` off without `OnReleased`; Shift+1 then releasing Shift first does not fire plain `1`.
 . *Equal priority.* When two active sets of equal `Priority` contain the same Action, the set whose `Name` comes first in ordinal string order wins for that Action (§11.3 rule 3). Authors SHOULD give such sets different priorities.
 
 '''

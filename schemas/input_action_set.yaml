@@ -50,7 +50,7 @@ properties:
       the same or lower priority. Useful for modal contexts like vehicles or cutscenes.
   InputBuffer:
     type: object
-    description: Per-set input buffering configuration, overrides the global InputBufferConfig
+    description: Input buffering configuration of this set (§11.7). A set without one does not buffer.
     additionalProperties: false
     properties:
       Enabled:

@@ -55,7 +55,7 @@
     "ConsumeInput": {
       "type": "boolean",
       "default": true,
-      "description": "Whether this action consumes the input event, preventing lower-priority actions from receiving it"
+      "description": "Whether an on binding of this action hides each Device Input it uses from the bindings of other actions with a strictly lower binding Priority (§11.2)"
     },
     "Tags": {
       "type": "object",
