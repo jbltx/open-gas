@@ -9,6 +9,7 @@ Name: Arena
 Placements:
   - Controller: PlayerCharacter
     InstanceId: player-1
+    PlayerIndex: 0  # the first local player's input is routed to this instance (§11.9)
     Position: [0, 0, 0]
     StartupTags:
       - Faction.Player

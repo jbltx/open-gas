@@ -2353,6 +2353,10 @@ properties:
         InstanceId:
           type: string
           description: Stable identity for this instance, used as the persistence key
+        PlayerIndex:
+          type: integer
+          minimum: 0
+          description: The local player whose input is routed to this instance, numbered from 0 (§11.9). Omitted = the instance receives no input. Unique among the enabled placements of a loaded world
         Position:
           type: array
           description: World position as x, y, z
@@ -2572,6 +2576,7 @@ Name: Arena
 Placements:
   - Controller: PlayerCharacter
     InstanceId: player-1
+    PlayerIndex: 0  # the first local player's input is routed to this instance (§11.9)
     Position: [0, 0, 0]
     StartupTags:
       - Faction.Player
