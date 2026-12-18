@@ -137,7 +137,7 @@ Before an Ability can activate, the following checks MUST pass, in this order:
 2. _No Conflicting Activation_: With `Instancing: Single` (the default) the grant must be neither active nor pending validation. With `Instancing: Multiple` each activation is a separate attempt with its own attempt state, task cursor and owned-tags effect, and this check always passes.
 3. _Required Tags_: The owner must have all tags in `ActivationRequiredTags`.
 4. _Blocked Tags_: The owner must NOT have any tag in `ActivationBlockedTags`.
-5. _Not Blocked by an Active Ability_: No ability currently active on the same GC lists, in its `BlockAbilitiesWithTags`, a tag that matches one of this ability's `AbilityTags`.
+5. _Not Blocked by an Active Ability_: No other grant currently active on the same GC lists, in its `BlockAbilitiesWithTags`, a tag that matches one of this ability's `AbilityTags`.
 6. _Cooldown Verification_: The ability must not be on cooldown.
 7. _Cost Verification_: The cost must be affordable.
 8. _Range_: When the ability declares `MaxRange` and the activation names a target, the target must be within range (§17.3).
@@ -145,6 +145,11 @@ Before an Ability can activate, the following checks MUST pass, in this order:
 Tag tests in checks 3–6 use the hierarchical `MatchesTag` semantics of §7.3. "Matches" in check 5
 (and in `CancelAbilitiesWithTags`, §8.4) is between an ability's own `AbilityTags` and the listed
 tags: an ability tagged `Ability.Type.Spell.Fire` is matched by a listed `Ability.Type.Spell`.
+
+`BlockAbilitiesWithTags` and `CancelAbilitiesWithTags` act on _other_ grants. A grant never blocks
+or cancels its own attempts, even when its own `AbilityTags` match: whether a grant may run several
+attempts at once is decided by `Instancing` alone (check 2). Two grants of the same ability on one
+GC are two grants, and do block or cancel each other.
 
 The four tag fields that gate or interrupt abilities are distinct and MUST NOT be conflated:
 
@@ -169,6 +174,10 @@ that effect's `GrantedTags`. There is no separate cooldown timer: the cooldown l
 as an active effect grants one of those tags. A Cooldown effect MUST be durational and MUST grant at
 least one tag under the reserved `Cooldown.*` prefix (§7.1). Two abilities whose Cooldown effects
 grant the same tag share a cooldown.
+
+An ability whose `Cooldown` effect breaks that rule, or whose `Cost` effect is not `Instant`, is an
+authoring error. A runtime MUST refuse to grant it and report the reason, as it does for an unknown
+task type (§10.7); it MUST NOT grant it and fail at the first Commit.
 
 ===== Cost check
 
@@ -242,7 +251,8 @@ is reversible through §13.5. Once authoritative commit succeeds:
 2. Cooldown Effect is applied (cooldown tag granted)
 3. Activation Owned Tags are granted
 4. Every other active ability on the same GC whose `AbilityTags` match a tag in this ability's
-   `CancelAbilitiesWithTags` is cancelled (§8.6)
+   `CancelAbilitiesWithTags` is cancelled (§8.6): every active attempt of every matching grant, in
+   the order the attempts were activated
 5. Ability proceeds to execution: its `Tasks` start (§10.7)
 
 Commit is performed by the runtime, once, before any ability logic runs. An ability does not commit
@@ -362,6 +372,9 @@ Cancelling an active ability MUST, in this order:
   which still run, in declaration order (§10.7);
 . remove the owned-tags effect;
 . call the ability's end handler with `wasCancelled = true`.
+
+`CancelAbility` names a grant. With `Instancing: Multiple` it cancels every active attempt of that
+grant, in the order the attempts were activated.
 
 Cancellation after Commit refunds nothing. The cost stays spent and the cooldown keeps running,
 because both are ordinary Effects that were applied at Commit and are not owned by the activation.
