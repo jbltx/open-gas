@@ -569,7 +569,18 @@ check("every engine scenario is of series E and uses an engine part",
 parts_seen = {part for s in engine for part in R.engine_parts(s)}
 check("the engine scenarios cover every engine part",
       parts_seen == {"several controllers", "an AttributeBased magnitude written inline",
-                     "ability activation", "an `active` check"}, f"got {sorted(parts_seen)}")
+                     "ability activation", "an `active` check",
+                     "an AttributeBased Duration written inline"}, f"got {sorted(parts_seen)}")
+check("an AttributeBased Duration written inline is an engine part, a curve Duration is not",
+      R.engine_parts({"world": {"effects": [{"Duration": {"Type": "AttributeBased",
+                                                          "BackingAttribute": "Focus"}}]},
+                      "timeline": [], "expect": []}) == ["an AttributeBased Duration written inline"]
+      and R.engine_parts({"world": {"effects": [{"Duration": {"Type": "ScalableFloat",
+                                                              "Curve": "C"}}]},
+                          "timeline": [], "expect": []}) == [])
+check("the reference refuses an AttributeBased Duration by name",
+      any("E13" in f and "an AttributeBased Duration written inline" in f
+          for f in R.run(ENGINE, GENRES)["failures"]))
 refused = R.run(ENGINE, GENRES)
 check("the reference refuses every engine scenario, by the parts it uses",
       refused["checks"] == 0 and len(refused["failures"]) == len(engine)

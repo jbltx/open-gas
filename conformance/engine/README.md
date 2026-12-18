@@ -42,6 +42,8 @@ scenario is wrong, and the specification decides which.
 | `E10` | Evaluate, then write: a Modifier reads an attribute as it was before its own execution | §9.4.2 |
 | `E11` | A queued `RunInSequence` instance takes its `Snapshot` magnitude when it is queued | §9.4.2, §9.6 |
 | `E12` | A `RunInMerge` re-application captures a `Snapshot` magnitude again, also from another source | §9.4.2, §9.6 |
+| `E13` | An `AttributeBased` `Duration` that evaluates to 0 fails the application | §9.1, §9.4.2 |
+| `E14` | A queued `RunInSequence` instance evaluates its `Duration` when it is queued | §9.4.2, §9.6 |
 
 `E05` and `E06` only tell a runtime apart when the clock is advanced in large steps as
 well as small ones. Run them, like the core corpus, at several step sizes.

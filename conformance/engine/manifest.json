@@ -11,6 +11,8 @@
     "E09-target-at-exactly-max-range-is-in-range",
     "E10-magnitudes-are-evaluated-before-any-modifier-is-written",
     "E11-queued-instance-snapshots-when-it-is-queued",
-    "E12-merge-captures-a-snapshot-again"
+    "E12-merge-captures-a-snapshot-again",
+    "E13-duration-evaluated-at-zero-fails-the-application",
+    "E14-queued-instance-takes-its-duration-when-it-is-queued"
   ]
 }
