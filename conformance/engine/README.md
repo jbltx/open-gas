@@ -2,7 +2,7 @@
 
 Scenarios in the [core scenario format](../core/README.md) that need a full runtime:
 several Gameplay Controllers, magnitudes read from another controller, ability
-activation. They are series **E** of that format, and they are validated against the
+activation, scenes with regions and movement. They are series **E** of that format, and they are validated against the
 same schema, [`../core/format.schema.json`](../core/format.schema.json).
 
 The reference implementation does not run them. `scripts/run_core_conformance.py`
@@ -44,9 +44,37 @@ scenario is wrong, and the specification decides which.
 | `E12` | A `RunInMerge` re-application captures a `Snapshot` magnitude again, also from another source | §9.4.2, §9.6 |
 | `E13` | An `AttributeBased` `Duration` that evaluates to 0 fails the application | §9.1, §9.4.2 |
 | `E14` | A queued `RunInSequence` instance evaluates its `Duration` when it is queued | §9.4.2, §9.6 |
+| `E17` | Placements are the controllers; `Position` is the anchor, `Team` the team, and a placement without a `Position` is never a target | §17.1, §17.2, §18.2 |
+| `E18` | `AttributeOverrides` replace Base Values before the configuration's startup effects | §4.3, §18.2 |
+| `E19` | An override is a Base Value, not a write: the first write re-clamps it | §5.2, §5.4, §18.2 |
+| `E20` | `StartupTags` come after the configuration's effects and before `StartupEffects`, as a grant of their own | §9.1, §9.7, §18.2 |
+| `E21` | `StartupEffects` in listed order, at level 1 | §9.4.2, §9.9, §18.2 |
+| `E22` | An override on an attribute the controller does not register: the scene is not loaded | §18.2 |
+| `E23` | A region applies on entry and removes exactly its own instance on exit; it is evaluated at load | §17.4, §18.3 |
+| `E24` | Every entry of an evaluation before any exit, whichever region is declared first | §17.4 |
+| `E25` | A filter reads a tag granted earlier in the same evaluation; declaration order is observable | §17.4 |
+| `E26` | A filter sees the tag of a region being left; a controller that stops matching has left | §17.4 |
+| `E27` | A failed region application is not retried while inside | §9.1, §17.4 |
+| `E28` | A region's `HasDuration` effect starts at the evaluation, is not applied again after it expires inside, and is removed on exit | §9.3, §17.4 |
+| `E29` | Region effects have no instigator and level 1; an `Instant` one is applied once per entry | §9.4.2, §9.9, §17.4 |
+| `E30` | Overlapping regions each apply their own instance and grant their own tag | §7.2, §17.4 |
+| `E31` | A `RunInMerge` effect two regions share ends when the first is left | §9.6, §17.4 |
+| `E32` | A hierarchical `RequireTags`, an `ExcludeTags`, and matching again | §17.2, §17.4 |
+| `E33` | An evaluation precedes the expiry due at its instant | §9.3, §17.4 |
+| `E34` | A surface is inside; a box and a capsule are not bounding spheres; capsule end points are offsets | §17.2, §17.4 |
+| `E35` | A box follows its `Orientation` | §17.2, §17.4 |
+| `E36` | The racing pack's `TestTrack` scene as shipped | §17.4, §18.3 |
 
-`E05` and `E06` only tell a runtime apart when the clock is advanced in large steps as
-well as small ones. Run them, like the core corpus, at several step sizes.
+`E05`, `E06` and `E28` only tell a runtime apart when the clock is advanced in large
+steps as well as small ones. Run them, like the core corpus, at several step sizes.
+
+`E17` to `E36` use a scene. They follow the harness rules under "Scenes, regions and
+movement" in the core README: membership is evaluated at load and at each `evaluate`
+entry only, and an evaluation comes before the waits, executions and expiries of its
+instant. `E22`, `E24` to `E26`, `E33` and `E35` rest on readings of §17.4 and §18.2
+that the specification states as of the same change: a scene with an authoring error
+is not loaded at all, entries and exits are decided once per region per evaluation, an
+evaluation precedes the expiries of its instant, and a box is rotated by `q v q*`.
 
 `manifest.json` lists every scenario id, and the directory holds exactly those files
 plus this README and the manifest.
