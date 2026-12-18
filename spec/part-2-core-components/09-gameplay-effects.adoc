@@ -450,8 +450,10 @@ magnitudes to those that stand already, from other live magnitudes and from attr
 bounds, on every GC involved: a backing Attribute read from another GC links the two GCs. If they
 would form a cycle, the application fails (§9.1). A live magnitude whose backing Attribute is the
 Attribute it modifies, on the same GC, is a cycle by itself. Only live magnitudes create
-dependencies: a `Snapshot` magnitude, an `Instant` effect and a periodic execution read the backing
-Attribute once and create none. A `RunInMerge` re-application is checked the same way, against the
+dependencies: a `Snapshot` magnitude, an `Instant` effect and the `Add`, `AddPost` and `Override`
+modifiers of a periodic effect, which its executions write (§9.3), read the backing Attribute once and
+create none. The `Multiply` modifiers of a periodic effect stay Current-Value modifiers (§9.2), so a
+live magnitude on one is a dependency like any other. A `RunInMerge` re-application is checked the same way, against the
 dependencies the instance would have after the merge (§9.6). An instance that waits in a
 `RunInSequence` queue contributes no modifiers yet (§9.6), but the dependencies of its live
 magnitudes stand from the moment it is queued until it ends or is removed from the queue. The check

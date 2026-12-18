@@ -278,6 +278,8 @@ Restoring a GC from a snapshot MUST follow this sequence:
 
 Restoration is not a new application. As for a prediction checkpoint (§13.8.3), restoring MUST NOT reapply Instant effects, re-consume costs, execute `ExecuteOnApplication` or the current period again, invoke gameplay callbacks, or emit cues: no burst cue is executed and no cue notification is sent for a restored effect. Once restoration completes, a client's Cue Manager starts the looping cues whose (target GC, cue tag) key is active in the restored state (§12.4); burst cues are never replayed.
 
+Restoring active and queued effect instances restores the dependencies of their live magnitudes as they stood at capture, a queued instance's included (§9.4.2). The application tests of §9.1, the cycle check among them, are not run again on restore.
+
 [source,typescript]
 ----
 function RestoreGC(gc: GameplayController, snapshot: GCSnapshot): void {
