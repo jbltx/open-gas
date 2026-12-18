@@ -18,7 +18,9 @@ A task passes when all five stages pass:
 
   files       `ugas/<pack>/entities/` exists and holds at least one `.yaml` document
   schema      every document validates against the entity schemas of this checkout,
-              and every `$schema` names one concrete version
+              and every `$schema` names the UGAS version being graded (`--ugas-version`,
+              by default this checkout's, e.g. `v1.0.0-draft.15`): `latest`, `<VERSION>`,
+              a guess, or the version without its `v` all fail
   references  every cross-entity reference resolves (`check_example_references.py`)
   entities    the entities `task.json` requires exist, with the fields it names
   behaviour   every scenario under `checks/` passes on the reference implementation
@@ -179,8 +181,16 @@ def load_documents(entities: Path) -> tuple:
     return documents, failures
 
 
-def grade_schema(documents: list, validator, allow_placeholder: bool) -> list:
-    failures, versions = [], set()
+def checkout_version() -> str:
+    """The version as published URLs spell it: `v` + the package version, which is what
+    `versions.json` lists and what `%%UGAS_VERSION%%` becomes at publish time."""
+    return "v" + json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+
+
+def grade_schema(documents: list, validator, version: str) -> list:
+    """`version` is the one every `$schema` must name: a release, or the placeholder
+    for the reference solutions, which live inside this repository."""
+    failures = []
     for label, document in documents:
         url = document.get("$schema")
         match = SCHEMA_URL.match(url) if isinstance(url, str) else None
@@ -188,18 +198,16 @@ def grade_schema(documents: list, validator, allow_placeholder: bool) -> list:
             failures.append(f"{label}: $schema is not https://ugas.jbltx.com/<version>/"
                             f"schemas/<type>.json: {url!r}")
             continue
-        if match.group("version") == PLACEHOLDER and not allow_placeholder:
-            failures.append(f"{label}: $schema carries the {PLACEHOLDER} placeholder, "
-                            f"not a concrete version")
-        versions.add(match.group("version"))
+        if match.group("version") != version:
+            what = ("carries the placeholder" if match.group("version") == PLACEHOLDER
+                    else f"names version {match.group('version')!r}")
+            failures.append(f"{label}: $schema {what}, expected {version!r}")
         for error in sorted(validator.iter_errors(document), key=lambda e: list(e.absolute_path)):
             leaf = error
             while leaf.context:  # report the failing keyword, not the if/then dispatch
                 leaf = min(leaf.context, key=lambda e: -len(list(e.absolute_path)))
             at = "/".join(map(str, leaf.absolute_path)) or "<root>"
             failures.append(f"{label}: {at}: {leaf.message}")
-    if len(versions) > 1:
-        failures.append(f"documents name different versions: {sorted(versions)}")
     return failures
 
 
@@ -258,7 +266,7 @@ def grade_behaviour(task: dict, genres: Path) -> tuple:
     return passed, total, failures
 
 
-def grade(task: dict, workdir: Path, validator, allow_placeholder: bool = False) -> dict:
+def grade(task: dict, workdir: Path, validator, version: str) -> dict:
     """Grade one task's output. Returns {"id", "passed", "stages": {stage: [failure, ...]}, ...}.
 
     A stage that could not run because an earlier one failed holds None, so a
@@ -277,7 +285,7 @@ def grade(task: dict, workdir: Path, validator, allow_placeholder: bool = False)
                                     [f"ugas/{task['pack']}/entities/ holds no .yaml document"])
     if not documents:
         return result
-    stages["schema"] = grade_schema(documents, validator, allow_placeholder)
+    stages["schema"] = grade_schema(documents, validator, version)
     try:
         stages["references"] = check_example_references.check(entities)
     except Exception as exc:  # the checker assumes schema-valid input
@@ -290,8 +298,13 @@ def grade(task: dict, workdir: Path, validator, allow_placeholder: bool = False)
     return result
 
 
-def run(tasks_dir: Path = DEFAULT_TASKS, outputs: Path | None = None, only=None) -> dict:
-    """Grade every task (or those named in `only`). Raises TaskError on a bad task set."""
+def run(tasks_dir: Path = DEFAULT_TASKS, outputs: Path | None = None, only=None,
+        version: str | None = None) -> dict:
+    """Grade every task (or those named in `only`). Raises TaskError on a bad task set.
+
+    `version` is the UGAS version the outputs must name; it defaults to this
+    checkout's. The reference solutions always carry the placeholder instead.
+    """
     tasks = load_tasks(tasks_dir)
     if only:
         unknown = sorted(set(only) - {t["id"] for t in tasks})
@@ -299,11 +312,13 @@ def run(tasks_dir: Path = DEFAULT_TASKS, outputs: Path | None = None, only=None)
             raise TaskError(f"unknown task(s): {unknown}")
         tasks = [t for t in tasks if t["id"] in only]
     validator = Draft7Validator(build_schema_bundle.build(ROOT / "schemas", "v0"))
+    expected = PLACEHOLDER if outputs is None else (version or checkout_version())
     results = []
     for task in tasks:
         workdir = task["directory"] / "reference" if outputs is None else outputs / task["id"]
-        results.append(grade(task, workdir, validator, allow_placeholder=outputs is None))
-    return {"mode": "reference" if outputs is None else "outputs", "tasks": results,
+        results.append(grade(task, workdir, validator, expected))
+    return {"mode": "reference" if outputs is None else "outputs", "version": expected,
+            "tasks": results,
             "passed": sum(r["passed"] for r in results), "total": len(results)}
 
 
@@ -316,12 +331,18 @@ def main(argv=None) -> int:
                              "without it the reference solutions are graded")
     parser.add_argument("--task", action="append", metavar="ID",
                         help="grade only this task (repeatable)")
+    parser.add_argument("--ugas-version", metavar="VERSION",
+                        help="the UGAS version the outputs must name in $schema "
+                             "(default: this checkout's; needs --outputs)")
     parser.add_argument("--json", type=Path, metavar="FILE", help="also write the report as JSON")
     args = parser.parse_args(argv)
     if args.outputs is not None and not args.outputs.is_dir():
         parser.error(f"--outputs: {args.outputs} is not a directory")
+    if args.ugas_version and args.outputs is None:
+        parser.error("--ugas-version applies to --outputs only: the reference solutions "
+                     "carry the placeholder")
     try:
-        report = run(args.tasks, args.outputs, args.task)
+        report = run(args.tasks, args.outputs, args.task, args.ugas_version)
     except TaskError as exc:
         for line in str(exc).splitlines():
             print(f"FAIL {line}")

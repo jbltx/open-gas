@@ -39,7 +39,7 @@ choosing `RunInMerge`, a `Channel` or an attribute-referenced `Max` is the task.
 | `bleed` | Stacks with a cap | `MaxInstances` |
 | `burn` | A refresh that never stacks | `RunInMerge` |
 | `potion-queue` | Applications that wait their turn | `RunInSequence` with `MaxInstances` |
-| `stun-immunity` | An effect that fails on a tag | `ApplicationRequiredTags`, `ApplicationBlockedTags`, `OwnedTags` |
+| `stun-immunity` | An effect that fails on a tag | `ApplicationRequiredTags`, `ApplicationBlockedTags`, a tag the controller always has |
 | `fireball` | An ability with a cost and a cooldown | Instant cost, durational cooldown, ability wiring |
 | `knight-loadout` | A controller that starts equipped | Owned tags and a startup effect, not baked base values |
 | `permanent-upgrade` | A change made for good | `Instant` effects writing the Base Value |
@@ -56,7 +56,7 @@ task passes when all five pass.
 | Stage | Passes when |
 |---|---|
 | `files` | The directory exists, every `.yaml` file parses into mappings, and it holds nothing a pack loader would skip: a `.yml` or `.json` entity file, or a sub-directory. |
-| `schema` | Every document validates against the entity schemas of this checkout, and every `$schema` is `https://ugas.jbltx.com/<version>/schemas/<type>.json` with one concrete version. |
+| `schema` | Every document validates against the entity schemas of this checkout, and every `$schema` is `https://ugas.jbltx.com/<version>/schemas/<type>.json` with the version being graded, spelled as the site publishes it (`v1.0.0-draft.15`): this checkout's, or the one given with `--ugas-version`. `latest`, a placeholder such as `<VERSION>`, a release that does not exist and the version without its `v` all fail: none of them is a URL the site serves. |
 | `references` | Every cross-entity reference resolves, by the rules of `scripts/check_example_references.py`. |
 | `entities` | The entities `task.json` lists exist, with the fields it names. |
 | `behaviour` | Every scenario under `checks/` passes on the reference implementation. |
@@ -88,8 +88,11 @@ the grader expects:
 2. Install the skills as real skills in it: copy `.claude/skills/ugas-schema-author`,
    `.claude/skills/gameplay-creator-assistant` and `.claude/skills/ugas-harness` to
    `<workdir>/.claude/skills/`.
-3. Give the agent the content of `prompt.md` as its only message, at the tier under test.
-4. Collect the working directories under one directory, named by task id, and grade:
+3. Let the agent do what the skills tell it to do. It must be able to reach
+   `https://ugas.jbltx.com`, which is how it learns the version to write in `$schema`, and to
+   run Python with `PyYAML` and `jsonschema`, which is how it validates its own output.
+4. Give the agent the content of `prompt.md` as its only message, at the tier under test.
+5. Collect the working directories under one directory, named by task id, and grade:
 
 ```sh
 python scripts/run_authoring_evals.py --outputs runs/<tier>-<n> --json runs/<tier>-<n>.json
@@ -99,8 +102,13 @@ python scripts/run_authoring_evals.py --outputs runs/<tier>-<n> --json runs/<tie
 task, the failures of each stage and how many scenario expectations passed, so several runs
 of a tier can be averaged.
 
-Record the model, the effort level and the UGAS version with every result. A result without
-them cannot be compared with another.
+Record the model, the effort level, the UGAS version and what the agent was allowed to do
+with every result. A result without them cannot be compared with another.
+
+Step 3 is not a detail. In a first trial the agents could neither reach the site nor run
+most of their checks, and no run wrote a correct `$schema`: they wrote `latest`,
+`<UGAS_VERSION>`, an invented release, or left the field out. A run made that way measures
+the restriction, not the agent.
 
 ## The engine layer
 

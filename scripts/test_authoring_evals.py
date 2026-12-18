@@ -13,9 +13,10 @@ import shutil
 import tempfile
 import unittest
 
-from run_authoring_evals import DEFAULT_TASKS, PLACEHOLDER, STAGES, TaskError, load_tasks, main, run
+from run_authoring_evals import (DEFAULT_TASKS, PLACEHOLDER, STAGES, TaskError, checkout_version,
+                                 load_tasks, main, run)
 
-VERSION = "1.0.0-test"
+VERSION = checkout_version()
 
 # (task, reference file, text to replace, replacement, stages that must fail)
 WRONG_ANSWERS = [
@@ -41,7 +42,7 @@ WRONG_ANSWERS = [
     ("potion-queue", "effect_healing_potion.yaml", "MaxInstances: 2", "MaxInstances: 3", {"behaviour"}),
     ("potion-queue", "effect_healing_potion.yaml", "MaxInstances: 2", "MaxInstances: 1", {"behaviour"}),
     ("stun-immunity", "effect_stun.yaml", "ApplicationBlockedTags:\n  - Status.Immune.Stun\n", "", {"entities", "behaviour"}),
-    ("stun-immunity", "gameplay_controller.yaml", "OwnedTags:\n  - State.Alive\n", "", {"entities", "behaviour"}),
+    ("stun-immunity", "gameplay_controller.yaml", "OwnedTags:\n  - State.Alive\n", "", {"behaviour"}),
     ("fireball", "effect_fireball_cost.yaml", "Value: -30.0", "Value: -20.0", {"behaviour"}),
     ("fireball", "effect_fireball_cost.yaml", "Attribute: Mana", "Attribute: Health", {"behaviour"}),
     ("fireball", "gameplay_controller.yaml", "GrantedAbilities:\n  - AbilityClass: GA_Fireball\n    Level: 1\n", "", {"entities"}),
@@ -101,6 +102,71 @@ class AuthoringEvalTests(unittest.TestCase):
         self.assertEqual(report["mode"], "outputs")
         self.assertEqual(report["passed"], report["total"])
 
+    def test_outputs_must_name_the_version_being_graded(self):
+        """Seen in the first agent runs: `latest`, `<UGAS_VERSION>` and invented releases."""
+        outputs = self.outputs()
+        files = sorted((outputs / "burn" / "ugas" / "burn" / "entities").glob("*.yaml"))
+        originals = {path: path.read_text() for path in files}
+        self.assertRegex(VERSION, r"^v\d+\.\d+\.\d+")  # as versions.json and the published URLs spell it
+        for written in ("latest", "<UGAS_VERSION>", "1.0.0", "v1.0.0-draft.4", VERSION[1:]):
+            with self.subTest(version=written):
+                for path, text in originals.items():
+                    path.write_text(text.replace(VERSION, written))
+                result = run(outputs=outputs, only=["burn"])["tasks"][0]
+                self.assertEqual(failed_stages(result), {"schema"})
+                self.assertEqual(len(result["stages"]["schema"]), len(files))
+                self.assertIn(f"expected {VERSION!r}", result["stages"]["schema"][0])
+                self.assertEqual(result["checks_passed"], result["checks_total"])
+        # Outputs written against another release are graded by naming it.
+        for path, text in originals.items():
+            path.write_text(text.replace(VERSION, "v1.0.0-draft.4"))
+        report = run(outputs=outputs, only=["burn"], version="v1.0.0-draft.4")
+        self.assertEqual((report["version"], report["passed"]), ("v1.0.0-draft.4", 1))
+        self.assertEqual(run(outputs=outputs, only=["vigor"], version="v1.0.0-draft.4")["passed"], 0)
+        self.assertEqual(run()["version"], PLACEHOLDER)
+
+    def test_a_startup_effect_entry_is_read_for_its_effect_class_only(self):
+        """Seen in agent runs: `Level: 1`, and `DurationPolicy: Infinite`, on a startup effect.
+
+        §4.2: a configuration entry needs only EffectClass; snapshot fields are ignored when
+        a controller is created from a configuration. So these change nothing.
+        """
+        outputs = self.outputs()
+        path = self.entity_file(outputs, "knight-loadout", "gameplay_controller.yaml")
+        entry = "  - EffectClass: GE_PlateArmor\n"
+        original = path.read_text()
+        self.assertEqual(original.count(entry), 1)
+        for extra in ("    Level: 1\n", "    DurationPolicy: Infinite\n    Level: 1\n", "    Handle: h1\n"):
+            with self.subTest(extra=extra.strip()):
+                path.write_text(original.replace(entry, entry + extra))
+                result = run(outputs=outputs, only=["knight-loadout"])["tasks"][0]
+                self.assertTrue(result["passed"], result["stages"])
+        # An entry that names another effect is still a different answer.
+        path.write_text(original.replace(entry, "  - EffectClass: GE_Missing\n"))
+        result = run(outputs=outputs, only=["knight-loadout"])["tasks"][0]
+        self.assertEqual(failed_stages(result), {"references", "entities", "behaviour"})
+
+    def test_a_tag_the_controller_always_has_may_come_from_a_startup_effect(self):
+        """Seen in an agent run: `State.Alive` granted by an Infinite startup effect.
+
+        The prompt asks for a controller that always has the tag, not for `OwnedTags`.
+        The behaviour checks read the tag at time 0, so either way of having it passes
+        and having it in neither fails.
+        """
+        outputs = self.outputs()
+        path = self.entity_file(outputs, "stun-immunity", "gameplay_controller.yaml")
+        owned = "OwnedTags:\n  - State.Alive\n"
+        original = path.read_text()
+        self.assertEqual(original.count(owned), 1)
+        path.write_text(original.replace(owned, "ActiveEffects:\n  - EffectClass: GE_Alive\n"))
+        result = run(outputs=outputs, only=["stun-immunity"])["tasks"][0]
+        self.assertEqual(failed_stages(result), {"references", "behaviour"})
+        schema = original.splitlines()[0].replace("gameplay_controller", "gameplay_effect")
+        path.with_name("effect_alive.yaml").write_text(
+            f"{schema}\nName: GE_Alive\nDurationPolicy: Infinite\nGrantedTags:\n  - State.Alive\n")
+        result = run(outputs=outputs, only=["stun-immunity"])["tasks"][0]
+        self.assertTrue(result["passed"], result["stages"])
+
     def test_every_wrong_answer_fails_where_it_should(self):
         outputs = self.outputs()
         for task, name, old, new, stages in WRONG_ANSWERS:
@@ -136,7 +202,7 @@ class AuthoringEvalTests(unittest.TestCase):
             "a list": ("effect_poison.yaml", "- one\n- two\n", {"files", "entities", "behaviour"}),
             "no schema": ("effect_poison.yaml", "Name: GE_Poison\nDurationPolicy: Instant\n", {"schema", "entities", "behaviour"}),
             "wrong shapes": ("gameplay_controller.yaml",
-                             "$schema: https://ugas.jbltx.com/1.0.0-test/schemas/gameplay_controller.json\n"
+                             f"$schema: https://ugas.jbltx.com/{VERSION}/schemas/gameplay_controller.json\n"
                              "Name: GC_Hero\nOwnerActor: 3\nAttributeSets: HeroAttributes\n",
                              {"schema", "behaviour"}),
             "unknown field": ("effect_poison.yaml",
@@ -256,6 +322,9 @@ class AuthoringEvalTests(unittest.TestCase):
         code, lines = call("--outputs", str(outputs), "--task", "vigor", "--task", "bleed")
         self.assertEqual((code, lines[-1]), (0, "authoring evals (outputs): ok — 2 of 2 tasks passed"))
         self.assertEqual(call("--outputs", str(self.tmp / "nowhere"))[0], 2)
+        self.assertEqual(call("--ugas-version", VERSION)[0], 2)
+        code, lines = call("--outputs", str(outputs), "--task", "vigor", "--ugas-version", "0.0.1")
+        self.assertEqual((code, lines[-1]), (1, "authoring evals (outputs): FAILED — 0 of 1 tasks passed"))
         code, lines = call("--task", "no-such-task")
         self.assertEqual((code, lines[-1]), (2, "authoring evals: FAILED — the task set could not be loaded"))
 
