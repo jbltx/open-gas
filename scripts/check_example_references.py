@@ -32,7 +32,8 @@ same directory:
 Also checked: entity names are unique per kind; a controller lists an attribute
 under the set that declares it; an ability's Cost is Instant and its Cooldown is
 durational and grants a Cooldown.* tag (§8.3); a curve's Points are in strictly
-ascending In (§9.4.2); a document's $schema names one of the entity schemas; and
+ascending In (§9.4.2); no two input mappings share an ActionSet and Platform, an
+absent Platform counting as its own value (§11.5); a document's $schema names one of the entity schemas; and
 every directory argument exists.
 
 Not checked, because UGAS defines no named entity for them: CalculatorClass,
@@ -368,6 +369,19 @@ def check_entities(entities: dict, scope: str) -> list[str]:
                 errors.append(f"{src}: Bindings.Action '{action}' is not in action set '{set_name}'")
             expect_all(src, "Bindings.Modifiers", binding.get("Modifiers"), "input modifier")
             tags(src, "Bindings.Tags.RequiredTags", mapping(binding.get("Tags")).get("RequiredTags"))
+
+    # §11.5: at most one mapping per pair of ActionSet and Platform, an absent Platform
+    # counting as its own value; a runtime refuses every mapping of a repeated pair.
+    pairs: dict[tuple[str, str | None], list[str]] = {}
+    for src, imap in entities.get("input_mapping", []):
+        set_name, platform = imap.get("ActionSet"), imap.get("Platform")
+        if isinstance(set_name, str) and (platform is None or isinstance(platform, str)):
+            pairs.setdefault((set_name, platform), []).append(src)
+    for (set_name, platform), sources in pairs.items():
+        if len(sources) > 1:
+            where = f"platform '{platform}'" if platform is not None else "no platform"
+            for src in sources:
+                errors.append(f"{src}: input mapping for action set '{set_name}' and {where} is repeated (§11.5)")
 
     if tag_uses and not registered:
         errors.append(f"{scope}/: tags are used but there is no tag registry (a gameplay_tag document) to declare them")

@@ -118,6 +118,37 @@ test("mapping bindings must be in the mapping's action set", () => {
   );
 });
 
+const SETS = [
+  e('input_action_set', { Name: 'OnFoot', Actions: [] }),
+  e('input_action_set', { Name: 'InVehicle', Actions: [] }),
+];
+const MAP = (ActionSet, Platform) =>
+  e('input_mapping', { ActionSet, ...(Platform ? { Platform } : {}), Bindings: [] });
+
+test('a pair of action set and platform has at most one mapping (§11.5)', () => {
+  expectIssues(
+    run(...SETS, MAP('OnFoot', 'PC'), MAP('OnFoot', 'PC')),
+    "e2.yaml: input mapping for action set 'OnFoot' and platform 'PC' is repeated (§11.5)",
+    "e3.yaml: input mapping for action set 'OnFoot' and platform 'PC' is repeated (§11.5)",
+  );
+});
+
+test('a mapping with no platform is repeated like any other (§11.5)', () => {
+  expectIssues(
+    run(...SETS, MAP('OnFoot'), MAP('OnFoot')),
+    "e2.yaml: input mapping for action set 'OnFoot' and no platform is repeated (§11.5)",
+    "e3.yaml: input mapping for action set 'OnFoot' and no platform is repeated (§11.5)",
+  );
+});
+
+test('a platform mapping and a platformless one for the same set are distinct pairs', () => {
+  expectIssues(run(...SETS, MAP('OnFoot', 'PC'), MAP('OnFoot')));
+});
+
+test('the same platform for two action sets is two pairs', () => {
+  expectIssues(run(...SETS, MAP('OnFoot', 'PC'), MAP('InVehicle', 'PC')));
+});
+
 test('a parent of a registered tag counts as registered', () => {
   expectIssues(run(REGISTRY, e('gameplay_effect', { Name: 'GE', DurationPolicy: 'Instant', GrantedTags: ['Faction'] })));
 });
