@@ -711,6 +711,13 @@ exists under the key does not create a second one. Instead, on the existing inst
 
 The application returns the handle of the existing instance.
 
+Every application that merged refers to the same instance, and nothing counts them: removing the
+instance through any one of those handles removes it for all. A caller that
+removes what it applied — a region on exit (§17.4), an ability's cleanup task (§10.7) — therefore
+ends a `RunInMerge` effect that another caller still relies on. An effect that several callers apply
+and remove independently SHOULD use `RunInParallel`, under which each application is its own
+instance.
+
 Every application under a key is of the same effect, so all of them share one `DurationPolicy`: an
 `Infinite` application never meets a timed instance, and no rule is needed for that case.
 
