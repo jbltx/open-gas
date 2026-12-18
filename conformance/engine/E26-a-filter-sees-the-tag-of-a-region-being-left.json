@@ -5,7 +5,7 @@
   "spec": [
     "17.4"
   ],
-  "comment": "Dock (sphere [0, 0, 0], r 2) grants Pass.Dock. Ship (sphere [10, 0, 0], r 2) requires Pass.Dock and applies Boarded (Infinite, State.Aboard). `sailor` starts in Dock: Pass.Dock 1. At 1 it steps to [10, 0, 0]. Entries come before exits (17.4 rule 5), so at Ship's entry it still holds Pass.Dock and matches (rule 6): Boarded applied, State.Aboard 1. Then the Dock exit removes Pass.Dock: 0. At 2 an evaluation with no move finds the sailor inside Ship's shape but no longer matching its filter: it has left (rule 4), and Boarded is removed: State.Aboard 0.",
+  "comment": "Dock (sphere [0, 0, 0], r 2) grants Pass.Dock. Ship (sphere [10, 0, 0], r 2) requires Pass.Dock and applies Boarded (Infinite, State.Aboard). `sailor` starts in Dock: Pass.Dock 1. At 1 it steps to [10, 0, 0]. Entries come before exits (17.4 rule 6), so at Ship's entry it still holds Pass.Dock and matches (rule 7): Boarded applied, State.Aboard 1. Then the Dock exit removes Pass.Dock: 0. At 2 an evaluation with no move finds the sailor inside Ship's shape but no longer matching its filter: it has left (rule 4), and Boarded is removed: State.Aboard 0.",
   "world": {
     "configurations": [
       {

@@ -6,7 +6,7 @@
     "17.4",
     "18.3"
   ],
-  "comment": "Walker: Speed 10. Swamp is a sphere at [10, 0, 0], radius 5, applying Slow (Infinite, Speed -4, State.Slowed) and granting Zone.Swamp. `inside` is placed at the Swamp's centre, so the evaluation at load applies Slow to it: Speed 6 at 0. `walker` starts at the origin, 10 away. At 1 it steps to [8, 0, 0] and enters: Speed 6, State.Slowed 1, Zone.Swamp 1. At 2 the timeline applies a second Slow to it (RunInParallel, its own instance): Speed 2, State.Slowed 2. At 3 it steps out to [20, 0, 0]: the region removes the instance it applied and only that one (17.4 rule 1): Speed 6, State.Slowed 1, Zone.Swamp 0. At 4 it steps back in to [10, 0, 0]: a new region instance, Speed 2, State.Slowed 2.",
+  "comment": "Walker: Speed 10. Swamp is a sphere at [10, 0, 0], radius 5, applying Slow (Infinite, Speed -4, State.Slowed) and granting Zone.Swamp. `inside` is placed at the Swamp's centre, so the evaluation at load (18.3 step 4) applies Slow to it: Speed 6 at 0. `walker` starts at the origin, 10 away. At 1 it steps to [8, 0, 0] and enters: Speed 6, State.Slowed 1, Zone.Swamp 1. At 2 the timeline applies a second Slow to it (RunInParallel, its own instance): Speed 2, State.Slowed 2. At 3 it steps out to [20, 0, 0]: the region removes the instance it applied and only that one (17.4 rule 1): Speed 6, State.Slowed 1, Zone.Swamp 0. At 4 it steps back in to [10, 0, 0]: a new region instance, Speed 2, State.Slowed 2.",
   "world": {
     "configurations": [
       {

@@ -6,7 +6,7 @@
     "9.3",
     "17.4"
   ],
-  "comment": "E32's world. Phase (HasDuration 2, State.Ghost) is applied to the car at 1 and the evaluation at 1 finds it no longer matching Lane: Zone.Lane 0. Phase is due to expire at 3. The evaluation at 3 is a call made from outside any ability, processed before the expiries of its instant (9.3 rules 4 and 6): it still sees State.Ghost, so the car stays out. Immediately after it: State.Ghost 1, Zone.Lane 0. Then Phase expires: at 3, State.Ghost 0 and Zone.Lane still 0. The evaluation at 3.5 lets it in: Zone.Lane 1. A runtime that expired Phase first would show Zone.Lane 1 at 3.",
+  "comment": "E32's world. Phase (HasDuration 2, State.Ghost) is applied to the car at 1 and the evaluation at 1 finds it no longer matching Lane: Zone.Lane 0. Phase is due to expire at 3. The evaluation at 3 is a call made from outside any ability, processed before the expiries of its instant (17.4 rule 5, 9.3 rules 4 and 6): it still sees State.Ghost, so the car stays out. Immediately after it: State.Ghost 1, Zone.Lane 0. Then Phase expires: at 3, State.Ghost 0 and Zone.Lane still 0. The evaluation at 3.5 lets it in: Zone.Lane 1. A runtime that expired Phase first would show Zone.Lane 1 at 3.",
   "world": {
     "configurations": [
       {
