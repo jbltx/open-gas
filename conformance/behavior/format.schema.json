@@ -589,6 +589,12 @@
                                 "minLength": 1
                               },
                               "description": "Labels that make the node ineligible while the shown state holds any of them in tags, cooldowns or effects. Stands for the §8.3 checks other than cost. Defaults to none."
+                            },
+                            "draws": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 16,
+                              "description": "Raw words the node draws from the stream of (seed, its Sub) each time it is applied. Defaults to 0."
                             }
                           },
                           "required": [
@@ -609,6 +615,11 @@
                       },
                       "late_nonpredictable": {
                         "type": "boolean"
+                      },
+                      "seed": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]*)$",
+                        "description": "Server-assigned Seed of the Base as unsigned decimal text. Defaults to \"42\"."
                       }
                     },
                     "required": [
@@ -1134,6 +1145,21 @@
             "pattern": "^((predict|send|authority|unwind|replay|replay-step|cancel|update):[0-9]+|ineligible:[0-9]+:[0-9]+|expired|resync|reconnect)$"
           },
           "description": "Events in the order they happened."
+        },
+        "rolls": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[0-9]+:[0-9]+$"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "description": "Raw words drawn by each surviving speculative node, per Base:Sub label."
         }
       }
     }

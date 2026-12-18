@@ -34,7 +34,7 @@ OBSERVATION_FIELDS = {
     "rng": {"output", "draws", "state", "increment"},
     "async": {"mana", "now", "commits", "pending", "active", "terminal", "cooldowns", "tags", "trace"},
     "prediction": {"state", "overlays", "pending", "journal", "history_frames", "ready",
-                   "revision", "watermark", "epoch", "trace"},
+                   "revision", "watermark", "epoch", "trace", "rolls"},
 }
 # The one observation derived from elapsed time. A runtime that keeps time in seconds
 # reports it with binary residue (5.000000000000001), so it is compared within the core

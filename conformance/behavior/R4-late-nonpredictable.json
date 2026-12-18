@@ -12,7 +12,8 @@
           {
             "sub": 0,
             "parent": null,
-            "cost": 10
+            "cost": 10,
+            "draws": 1
           }
         ],
         "late_nonpredictable": true
@@ -29,7 +30,8 @@
           "predict:1",
           "unwind:1",
           "send:1"
-        ]
+        ],
+        "rolls": {}
       }
     },
     {

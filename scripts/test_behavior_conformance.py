@@ -514,6 +514,52 @@ class BehaviorConformanceTests(unittest.TestCase):
         self.assertEqual(failing(_apply=ignoring_blockers(True)), ["N2-replay-rechecks-blocking-state"])
         self.assertEqual(failing(_apply=ignoring_blockers(False)), ["N1-blocked-at-prediction"])
 
+    def test_corpus_pins_the_prediction_stream_rules(self):
+        """§9.5 under prediction: each rule undone in the model must fail exactly the scenarios
+        listed."""
+        def failing(stream=RNG, **patches):
+            failures = []
+            with contextlib.ExitStack() as stack:
+                stack.enter_context(patch("behavior_model.RNG", stream))
+                for method, replacement in patches.items():
+                    stack.enter_context(patch.object(Prediction, method, replacement))
+                run(CORPUS, failures=failures)
+            return [id for id, _ in failures]
+
+        apply = Prediction._apply
+
+        # Replay continues each node's stream instead of starting it again.
+        def continuing_apply(model, request, replay=False, subs=None):
+            applied = apply(model, request, replay=replay, subs=subs)
+            streams = model.__dict__.setdefault("streams", {})
+            for node in request["nodes"]:
+                label = f'{request["base"]}:{node["sub"]}'
+                if node["sub"] in applied and node.get("draws"):
+                    stream = streams.setdefault(label, RNG(request["seed"], node["sub"]))
+                    model.rolls[label] = [stream.raw() for _ in range(node["draws"])]
+            return applied
+
+        stream_scenarios = ["R4-replay-restores-stream", "R4-streams-per-seed-and-sub"]
+        self.assertEqual(failing(), [])
+        self.assertEqual(failing(_apply=continuing_apply), stream_scenarios)
+        # One stream per Base: the Sub is ignored.
+        self.assertEqual(failing(stream=lambda seed, sub: RNG(seed, 0)), ["R4-streams-per-seed-and-sub"])
+        # One stream per Sub: the Seed is ignored.
+        self.assertEqual(failing(stream=lambda seed, sub: RNG("42", sub)), ["R4-streams-per-seed-and-sub"])
+        # A declined or unwound prediction still leaves its draws (§9.5 rule 4).
+        predict = Prediction._predict
+        def leaky_predict(model, request):
+            predict(model, request)
+            if (not request["predictable"] or request["local_failure"]
+                    or request["late_nonpredictable"]):
+                for node in request["nodes"]:
+                    if node.get("draws"):
+                        stream = RNG(request["seed"], node["sub"])
+                        model.rolls[f'{request["base"]}:{node["sub"]}'] = [
+                            stream.raw() for _ in range(node["draws"])]
+        self.assertEqual(failing(_predict=leaky_predict),
+                         ["R4-authority-fallback", "R4-late-nonpredictable"])
+
     def test_bad_fixture_cannot_silently_pass(self):
         original = load(CORPUS / "A1-success-duplicate.json")
         for mutation in (lambda c: c.update(version=2),
