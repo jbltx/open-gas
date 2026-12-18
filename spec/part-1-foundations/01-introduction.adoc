@@ -74,12 +74,25 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "S
 | Truly optional; interoperability must be ensured
 |===
 
+===== Data Formats
+
+UGAS entities are authored as JSON or YAML and validated against the JSON Schemas in `schemas/`. Tools read YAML under either YAML 1.1 or YAML 1.2, and the two versions read some plain (unquoted) scalars differently without any error. A UGAS YAML document MUST therefore read the same under YAML 1.1 and the YAML 1.2 core schema. A plain scalar, as a value or as a key, MUST NOT be one of these:
+
+- a YAML 1.1 boolean word that YAML 1.2 reads as a string: `yes`, `no`, `on`, `off`, `y`, `n`, in any case (`Y` is `true` in some 1.1 parsers, which is why curve points are `{In, Out}`, see §9.4.2);
+- an integer with a leading zero (`010` is 8 in 1.1 and 10 in 1.2) or with an underscore (`1_0`), or a sexagesimal number (`1:30`);
+- a binary (`0b1`), octal (`0o17`) or signed hexadecimal (`-0x1F`) integer;
+- a float whose exponent has no sign (`1e3`) or that starts with a sign and a dot (`+.5`);
+- a date or timestamp (`2001-12-14`);
+- `=`, or a merge key `<<`.
+
+A string that looks like one of these is written in quotes (`'010'`, `"yes"`). Plain decimal integers, decimal floats, `0x` hexadecimal, `true`/`false`, `null`/`~`, `.inf` and `.nan` read the same in both versions. JSON documents are unaffected. `scripts/check_yaml_portability.py` checks a YAML document against this rule.
+
 ==== 1.4 Normative References
 
 - RFC 2119: Key words for use in RFCs to Indicate Requirement Levels
 - IEEE 754: Standard for Floating-Point Arithmetic
 - JSON Schema: Draft-07 (the dialect the published UGAS schemas declare in their `$schema`)
-- YAML 1.2 Specification
+- YAML 1.2 Specification, and YAML 1.1 for the portable subset in §1.3
 
 '''
 

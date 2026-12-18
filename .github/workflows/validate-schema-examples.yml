@@ -61,6 +61,13 @@ jobs:
           sys.exit(1 if failed else 0)
           PY
 
+      - name: Check YAML data reads the same under YAML 1.1 and 1.2
+        # Spec §1.3, Data Formats: a plain scalar such as `010`, `yes` or `1:30` is read
+        # differently by PyYAML and by a YAML 1.2 parser, without an error.
+        run: |
+          python scripts/check_yaml_portability.py
+          python scripts/test_check_yaml_portability.py
+
       - name: Validate schema examples
         run: |
           python scripts/validate_schema_examples.py
