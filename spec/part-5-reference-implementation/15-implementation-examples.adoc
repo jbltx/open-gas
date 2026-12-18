@@ -234,8 +234,9 @@ class ExecCalc_ArmorPenetration extends ExecutionCalculation {
     // Apply critical hit.
     // Draw from the deterministic, seeded stream (context.RNG) rather than a
     // bare RandomFloat(), so a predicting client and the server roll the same
-    // crit and avoid a rollback. The stream is seeded from PredictionKey.Seed
-    // (§13.8.1) and positioned at the activation Sub's shared cursor (§9.5.1); see the
+    // crit and avoid a rollback. The stream is the effect stream of this
+    // application: it descends from PredictionKey.Seed (§13.8.1) through a
+    // derived seed (§9.5.1); see the
     // "Randomness in Execution Calculations" rule in §9.5. (This calculation
     // stays Predictable; a roll that must be server-only would instead set
     // Predictable = false: check before speculative commit, or unwind and
