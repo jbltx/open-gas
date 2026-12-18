@@ -94,8 +94,8 @@ Normative:
   controller, so the mistake can always be seen in the data.
 . *Startup tags are an effect.* `StartupTags` are granted by one runtime-generated `Infinite` effect
   (§9.7), in addition to the effect generated for the controller configuration's own `OwnedTags`
-  (§4.3). Neither is serialized: on restore both are re-created, from the placement and from the
-  configuration, before the saved effects are re-applied.
+  (§4.3). Neither is serialized: both are re-created, from the placement and from the
+  configuration, when the instance is restored (§14.4).
 . *Team.* A placement's `Team`, when present, is the instance's team in place of the one its
   controller configuration names (§17.2). This is how one configuration is placed on two sides. A
   side is written as a `Team`, not as a startup tag: `Affiliation` does not read tags.
@@ -154,7 +154,9 @@ Loading a Scene MUST follow this order so that dependencies are satisfied as eac
 . *Spawn points.* Register each `SpawnPoint` (§18.4); they instantiate nothing at load.
 . *First evaluation.* Evaluate region membership once (§17.4), at the load instant, after the last
   placement is instantiated. An instance placed inside a region has the region's effects before the
-  world first advances, applied after its own startup state (§18.2 rule 3).
+  world first advances, applied after its own startup state (§18.2 rule 3). A scene loaded to
+  restore a save makes no first evaluation: each restored instance takes its memberships from its
+  snapshot (§14.4).
 
 Unloading a Scene reverses this: despawn placed instances (releasing their spatial registration and
 tags), then tear down regions. An instance's persistable state MAY be captured (§14) before unload so a
@@ -194,8 +196,9 @@ error; an implementation MUST report it rather than silently pick a winner.
 
 *Streaming.* Large worlds load and unload scenes as chunks. What is _active_ is governed by the spatial
 partition (§17.6) and the ambient budget (§10.6); what _persists_ across a load/unload cycle is governed
-by §14 — an instance keyed by `InstanceId` resumes its captured state when its chunk reloads. Region-applied effects and
-perception state are derived (§17.4, §17.5): they are re-evaluated on load, never streamed.
+by §14 — an instance keyed by `InstanceId` resumes its captured state when its chunk reloads. Region memberships and
+region-applied effects are part of an instance's saved state (§14.2). Perception state is derived
+(§17.5): it is re-evaluated on load, never streamed.
 
 ==== 18.6 Determinism and Persistence
 
@@ -205,8 +208,8 @@ machines and across a save/reload. This is what lets a replay (§14) or a predic
 the same world state the authoritative load produced.
 
 Persistence composes directly: a loaded scene's runtime state is the set of per-instance §14 snapshots
-keyed by `InstanceId`. Capturing the scene captures each instance's base values, active effects, and
-granted abilities; restoring re-instantiates the scene, then applies each snapshot. Derived state —
-current values, region-applied effects and tags (§17.4), startup tags (§18.2), perception (§17.5) — is recomputed, never serialised
+keyed by `InstanceId`. Capturing the scene captures each instance's base values, active effects,
+granted abilities and region memberships; restoring re-instantiates the scene, then applies each snapshot. Derived state —
+current values, region-granted tags (§17.4), startup tags (§18.2), perception (§17.5) — is recomputed, never serialised
 (§14.2), so a scene reloaded from a save is indistinguishable from one freshly composed and advanced to
 the same point.
