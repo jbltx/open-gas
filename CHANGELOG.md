@@ -1,5 +1,48 @@
 # ugas
 
+## 1.0.0-draft.16
+
+### Patch Changes
+
+- 31d7e42: [Fixed] Three grader defects found by the first agent runs of the authoring evals, and the protocol gap behind them.
+
+  - `scripts/run_authoring_evals.py` accepted any text as the version in a `$schema` URL, so `latest`, `<UGAS_VERSION>` and invented releases passed. An output must now name the version being graded, spelled as the site publishes it (`v1.0.0-draft.15`): this checkout's, or the one given with the new `--ugas-version`. The JSON report records it.
+  - The core scenario adapter (`scripts/run_core_conformance.py`) refused a controller whose startup `ActiveEffects` entry carried anything beyond `EffectClass`, such as `Level: 1` or `DurationPolicy: Infinite`. §4.2 says a configuration entry needs only its `EffectClass` and that snapshot fields are ignored when a controller is created from a configuration, so the adapter now reads `EffectClass` and ignores the rest. `conformance/core/README.md` says so.
+  - `evals/authoring/README.md` states what an agent's environment must allow (reaching `ugas.jbltx.com` and running Python), and that a result records it.
+  - Three tasks (`arena-brawler`, `stun-immunity`, `knight-loadout`) required the tag a controller always has to be written in `OwnedTags`. The prompts ask for the tag, not for the field, and an agent granted it with an Infinite startup effect. The behaviour checks already read the tag at time 0, so the `OwnedTags` requirement is removed.
+
+- 1c54e2b: Six harder authoring eval tasks, added once both target tiers passed every run of the first thirteen.
+
+  - `gear-and-blessing`: `Add` against `AddPost`.
+  - `freeze-beats-slow`: `Override` with a `Priority`, so the result does not depend on which effect landed first.
+  - `renew`: a heal counted in heals, with one on application and one at the expiry.
+  - `ward`: a tag test on a parent tag, and immunity to a family of effects.
+  - `undying`: a lower bound a buff raises, which needs an attribute the prompt does not name.
+  - `mage-duel`: a whole duelist with fifteen effects, for `gameplay-creator-assistant`.
+
+  Each has a reference solution that passes its checks and recorded wrong answers that fail them.
+
+- 86733e3: [Added] `evals/authoring/`: thirteen tasks that measure whether an agent can author entities that are valid and behave as asked. Each task has the prompt the agent is given, a hand-written reference solution, and checks written in the core conformance format, so an engine runtime can grade the same output with the same expectations. `scripts/run_authoring_evals.py` grades a set of working directories in five stages (files, schema, references, required entities, behaviour) without calling a model; `scripts/test_authoring_evals.py` re-authors each reference the way its task is easy to get wrong and requires the grader to reject it. No agent result is recorded yet.
+- 9476e1b: [Added] A Gameplay Effect accepts `Metadata` (`DisplayName`, `Description`, `Icon`), like an ability, an attribute and a controller already do.
+
+  Every entity that a player or a designer sees by name had `Metadata` except the effect, which is the one a status bar shows. The core conformance README already told consumers to ignore an effect's `Metadata`, and the reference adapter already did, but the closed schema refused the key. In the authoring eval runs, 69 of 166 Haiku runs wrote `Metadata` on an effect and had to remove it after the validator refused it.
+
+  - `schemas/gameplay_effect.json` and its YAML twin define `Metadata` as a closed object.
+  - §9.1 lists it and says a runtime must not let it change behaviour: two effects that differ only in `Metadata` behave the same.
+  - The tag registry still has no `Metadata`; each tag carries its own `Description`. The skills say so.
+
+- 57ec4c0: The authoring skills check cross-entity references without Node, and `ugas-schema-author` ships a validator of its own.
+
+  In the first authoring eval runs no agent installed `@ugas/spec`, so the reference check was skipped in almost every run, and every remaining Opus failure was a reference the check would have reported (a tag with no registry, an `InputID` naming no input action).
+
+  - `validate_dir.py` runs the reference check with `check_references.py`, a generated copy of `scripts/check_example_references.py` that ships beside it. It needs Python with PyYAML and jsonschema, and no Node or npm package.
+  - `ugas-schema-author` ships the same two scripts, so it validates in a project where `gameplay-creator-assistant` is not installed.
+  - `validate_dir.py` names itself when it fetches the bundle. The site answers urllib's default client with HTTP 403, so the fetch never worked.
+  - A missing `$schema` is reported as a failure with what to write, where the run used to stop with "no schema bundle".
+  - The skills say to write the version exactly as `versions.json` spells it, and no longer show `v1.0.0-draft.4` as an example, which agents copied.
+  - The missing registry message says what is missing: "tags are used but there is no tag registry (a gameplay_tag document) to declare them", in both the Python checker and `checkReferences`.
+  - `scripts/sync_skill_scripts.py` writes the copies and `--check` fails CI when one drifts.
+
 ## 1.0.0-draft.15
 
 ### Patch Changes
