@@ -462,6 +462,9 @@ start cooldown, grant ActivationOwnedTags, or execute authoritative gameplay Tas
 ability. Presentation-only wind-up is permitted. Multiple-instance abilities require distinct
 attempt records; one shared `spec.State` cannot represent several concurrent validations.
 
+A request names the grant it activates, by its handle (§4.5): a GC that holds two grants of one
+ability has two targets, and nothing in this section chooses between them.
+
 Every activation has an immutable attempt ID distinct from its grant handle, even without
 client prediction. Callbacks, timeout/cancel messages, and prediction keys identify that
 attempt. IDs MUST NOT be reused within an epoch; stale messages cannot apply to a new attempt
@@ -473,6 +476,19 @@ supply and document a finite positive default. The server sets the deadline from
 monotonic clock at entry to pending. Timeout is elapsed real time, unaffected by gameplay
 pause or time scale. Async success at or after the deadline is failure, even if the timeout
 callback has not yet run. Client prediction has its separate, usually shorter, §13.8.2 window.
+
+The default timeout is a real-time duration in milliseconds, as `TimeoutMs` is. Neither is tick
+time (§9.2), which pauses and scales. A runtime with no clock of its own — a headless runtime, a
+test, a replay — takes the monotonic clock from its host.
+
+Timeouts are delivered in a fixed order (normative):
+
+. Several timeouts that are due are delivered in deadline order, and for equal deadlines in the
+  order their attempts entered `PendingConfirmation`.
+. A timeout is not an event of the tick-time clock, so §9.3 rule 4 and §10.7 rule 8 do not place
+  it. Where one call advances both clocks — a host that drives the monotonic clock from its update,
+  a replay — the runtime first processes every tick-time event that call makes due, then delivers
+  the timeouts due at the new monotonic time.
 
 ===== 8.8.2 Transition Table
 

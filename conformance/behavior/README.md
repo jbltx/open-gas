@@ -17,6 +17,10 @@ directory that is not listed (so a scenario saved as `.jsn` or `.json.bak` is no
 skipped), and when `scenarios.txt` itself is absent. Add a scenario by adding its file and its
 line. Series prefixes: `A` asynchronous activation, `N` network prediction, `R` RNG.
 
+A series can be adopted alone, with one exception: `R4-authority-fallback` and
+`R4-late-nonpredictable` are about the RNG and use the `prediction` model, so a runtime
+finishes series R only once it implements that model.
+
 ## Fixture format
 
 A fixture has `version`, `id`, `description`, `model`, optional `initial` settings, and
@@ -136,6 +140,13 @@ raw words per integer call; it fails instead of producing a biased value).
 
 One GC with a Mana pool and any number of named single-instance abilities.
 `initial`: `mana` (100), `default_timeout` (5000 ms, must be positive), `max_requests` (64).
+
+The model takes `cost` as an argument of the request. In UGAS data a cost belongs to the
+ability, as its `Cost` effect (§8.5). An adapter over a data-driven runtime may therefore
+map each (ability, cost) pair to an ability of its own, provided the abilities of one name
+share their cooldown. No fixture starts an ability at one cost while an attempt of that
+name at another cost is pending, so the pending conflict between two such abilities is never
+observed; the runner's tests keep that true.
 
 | Operation | Arguments (default) | Meaning |
 |---|---|---|
