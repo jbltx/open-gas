@@ -125,7 +125,7 @@
           }
         },
         "position": {
-          "description": "The controller's anchor (17.1) as x, y, z. Present when it has one.",
+          "description": "The controller's anchor (17.1) as x, y, z. Present in every scenario, with a scene or without, when the controller has one; absent when it has none.",
           "type": "array",
           "minItems": 3,
           "maxItems": 3,
@@ -134,7 +134,7 @@
           }
         },
         "regions": {
-          "description": "In a scenario with a scene: the names of the regions the controller is a member of, in declared order.",
+          "description": "In a scenario with a scene: the names of the regions the controller is a member of, in declared order. A region is listed from its `entered` event and no longer from its `left` event.",
           "type": "array",
           "uniqueItems": true,
           "items": {
