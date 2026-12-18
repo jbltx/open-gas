@@ -56,7 +56,8 @@ _Cancellation_: Task is aborted (ability cancelled, owner died)
 
 ===== WaitDelay
 
-Waits for a specified duration.
+Waits for a specified duration. The wait is due at the task's activation time plus `Duration` and
+completes at that time, whatever the update step (§10.7).
 
 [source,typescript]
 ----
@@ -337,8 +338,31 @@ section defines how the array runs; §10.8 defines the task types every runtime 
 . *Per-attempt state.* The position in the sequence (`TaskCursor`, §8.1) belongs to the activation
   attempt. With `Instancing: Multiple` each attempt advances independently.
 . *Time.* Task durations are measured in the runtime's tick time, the same clock as Effect
-  durations (§9.2). A `WaitDelay` completes in the first update at which the time elapsed since its
-  activation is greater than or equal to its `Duration`.
+  durations (§9.2). A task activates at a time: the time of the activation attempt for the first
+  task, and otherwise the time at which the task before it completed. A `WaitDelay` of duration
+  stem:[D] that activates at stem:[t_a] is _due_ at exactly stem:[t_a + D] and completes at that
+  time, not at the end of the update that reaches it. The tasks after it activate at the due time: an Effect one
+  of them applies becomes active then (its stem:[t_0], §9.3), and a later `WaitDelay` is due from
+  then. An update that advances time past several due waits, executions and expiries processes each
+  at its due time, in ascending order (§9.3 rules 3 and 4). An ability MUST therefore produce the
+  same result for one update of 1.0 as for ten updates of 0.1, as an Effect does. Whether two due
+  times are the same instant is decided as in §9.3 rule 7.
+. *Order at one instant.* A wait that is due at an instant completes after every call made at that
+  instant from outside the sequence — an Effect application or removal, an activation, a
+  cancellation — and before the periodic executions and expiries due at it (§9.3 rules 4 and 6).
+  Waits due at the same instant complete in the order they began waiting. What a completed wait
+  leads to, the tasks after it up to the next task that waits, runs before the next wait, execution
+  or expiry is processed. Three consequences:
+  * an ability that applies a buff lasting 2, waits 2 and then hits, hits under the buff;
+  * an ability cancelled at the instant its wait is due is cancelled, and the tasks after the wait
+    are skipped (rule 5);
+  * a `RemoveEffectFromOwner` reached at the instant of a periodic execution of the Effect it
+    removes prevents that execution, as any explicit removal does (§9.3 rule 6).
+. *Waits on a condition.* `WaitTagAdded` and `WaitTagRemoved` complete immediately after the event
+  that meets their condition (an application, an execution, an expiry or a removal) and before the
+  next event is processed; several waits met by one event complete in the order they began
+  waiting. `WaitInputRelease` and `WaitGameplayEvent` complete within the call that delivers the
+  release or the event.
 
 [source,typescript]
 ----
@@ -415,7 +439,7 @@ instigator and the ability as `SourceAbility` (§9.9).
 
 | `WaitDelay`
 | `Duration` (required, number ≥ 0)
-| Waits `Duration` tick-time units.
+| Waits `Duration` tick-time units: due at the task's activation time plus `Duration` (§10.7).
 
 | `WaitInputRelease`
 | `InputID` (required)
@@ -473,11 +497,12 @@ wrong the moment the ability is granted to the other team.
 
 `ApplyEffectToTarget` selects its single target by the first rule that applies:
 
-. *Supplied target.* If the activation carries target data — from the activation request (§13.7) or
-  from a preceding `WaitTargetData` task — that target is used, provided it passes the filter and is
-  within range.
-. *Nearest candidate.* Otherwise the target is the first result of `Nearest(ownerAnchor, 1, filter)`
-  (§17.2) that lies within range.
+. *Supplied target.* If the activation carries target data — from `TryActivateAbility` (§4.5), from
+  the activation request (§13.7) or from a preceding `WaitTargetData` task — that target is the only
+  candidate. It is selected when it passes the filter and is within range; otherwise no target is
+  selected, and rule 2 does not apply.
+. *Nearest candidate.* When the activation carries no target data, the target is the first result
+  of `Nearest(ownerAnchor, 1, filter)` (§17.2) that lies within range.
 
 Range is the task's `MaxRange`, falling back to the ability's `MaxRange` (§8.7); when neither is
 set or the value is `0`, range is unbounded. Because rule 2 is a deterministic §17.2 query, an

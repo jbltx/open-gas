@@ -208,7 +208,9 @@ Let stem:[t_0] be the time the instance became active, stem:[P] its period and s
   `RunInSequence` queue, the order in which it started running (§9.6). An effect application made at that same
   instant is processed before both: a re-application landing exactly on a `RunInMerge` instance's
   end extends it, and an Instant write landing exactly on a buff's expiry is still made under the
-  buff. A runtime MUST produce the same result for one update of 1.0 as for ten updates of 0.1.
+  buff. An ability task whose wait is due at that instant completes after such applications and
+  before the executions and expiries (§10.7). A runtime MUST produce the same result for one update
+  of 1.0 as for ten updates of 0.1.
 . *Operations.* An execution applies `Add`, `AddPost` and `Override` modifiers to the Base Value;
   `Multiply` modifiers of a periodic effect are not applied on executions and remain Current-Value
   modifiers while the effect is active (§5.2).

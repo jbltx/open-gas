@@ -309,7 +309,7 @@ A timeline entry is an application (`apply`) or an activation (`activate`):
 | `at` | When the activation is attempted. |
 | `activate` | The ability's `Name`: `TryActivateAbility` on the controller's grant of it. A scenario does not activate an ability its controller holds two grants of. |
 | `controller` | The controller that activates. Required with several controllers. |
-| `target` | Optional. The target the activation carries: the supplied target of §10.8, and the target of the §8.3 range check. |
+| `target` | Optional. The target given to `TryActivateAbility` (§4.5): the supplied target of §10.8, and the target of the §8.3 range check. |
 | `id` | Optional handle that expectations refer to. |
 | `cancel_at` | Optional. When the attempt this entry started is cancelled (`CancelAbility`). Nothing happens if the attempt was rejected or the ability has already ended. |
 | `comment` | What the entry stands for. |
@@ -339,22 +339,30 @@ The harness around the runtime is part of what a scenario means:
   completes at once (§10.8). A scenario does not activate an ability whose sequence
   waits on `WaitGameplayEvent`, nor one that requires asynchronous validation (§8.8;
   `../behavior/` covers that protocol).
-- **A wait ends in an update.** §10.7 completes a `WaitDelay` in the first update at
-  or after its time, so the time of what follows a wait depends on the update step.
-  The consumer advances the clock at least to each timeline entry and each checked
-  time, which makes a `state` check at or after the wait's end see what follows it. A
-  scenario asserts no event time that follows a wait, and keeps its checks clear of
-  the end of an effect that a task applied after one.
+- **A wait is due at its own time.** A `WaitDelay` completes at its activation time
+  plus `Duration`, whatever the update step (§10.7 rule 7). A scenario therefore
+  asserts the time of what follows a wait like any other time, and a consumer may
+  advance the clock in any steps. `E05` asserts such times as event times: run it in
+  one update and in many.
 
 ### Order within one instant, with engine parts
 
-Timeline entries of one instant are processed in file order, applications and
-activations alike. Explicit removals (`remove_at`) and cancellations (`cancel_at`)
-follow, in timeline order, then periodic executions, then expiries.
+Events due at the same time are processed in this order (§9.3 rules 4 and 6, §10.7
+rule 8):
 
-The specification does not order a task that stops waiting at an instant against the
-executions and expiries of that instant. A scenario is written so that no result
-depends on it.
+1. timeline entries, in file order, applications and activations alike;
+2. explicit removals (`remove_at`) and cancellations (`cancel_at`), in timeline order;
+3. the waits due at that instant, in the order they began waiting, each followed at
+   once by the tasks after it, up to the next task that waits;
+4. periodic executions, in the order their instances became active;
+5. expiries, in the same order.
+
+Steps 1 and 2 are the calls made from outside an ability, and they come before a wait
+due at the same instant: in `E05` an application made at the instant a wait is due
+still sees the tag that the wait's next task removes. Step 3 comes before steps 4 and
+5: in `E06` a meal whose wait is due at the instant of a hunger decay is eaten first.
+A wait on a tag completes immediately after the event that meets its condition,
+wherever that event is in this order (§10.7 rule 9).
 
 ## Tolerance
 
