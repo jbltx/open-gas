@@ -522,7 +522,7 @@ with tempfile.TemporaryDirectory(prefix="ugas-core-") as tmp:
           code == 2 and out == [] and "at least 1e-09" in err, f"exit {code}, got {out!r} {err!r}")
 code, out, err = cli("--rel-tol", "1e-5")
 check("a tolerance without --results is a usage error: the reference is not loosened",
-      code == 2 and out == [] and "--results only" in err, f"exit {code}, got {out!r} {err!r}")
+      code == 2 and out == [] and "--results and --traces only" in err, f"exit {code}, got {out!r} {err!r}")
 code, out, err = cli("--corpus", str(ROOT / "conformance" / "nowhere"))
 check("a corpus directory that does not exist exits 1, not 0",
       code == 1 and "does not exist" in out[0] and "Traceback" not in err, f"got {out!r} {err!r}")
@@ -709,6 +709,125 @@ except R.CorpusError as exc:
     refused_directly = str(exc)
 check("the reference refuses an engine scenario handed to it directly (the authoring grader's path)",
       "does not run several controllers" in refused_directly, f"got {refused_directly!r}")
+
+
+print("\n== 14. run traces ==")
+import copy  # noqa: E402
+
+traces = R.reference_traces(CORPUS, GENRES)
+validator = R.trace_validator()
+check("the reference writes a trace for every scenario it runs",
+      len(traces) == len([s for s in R.load_corpus(CORPUS)]) and len(traces) > 0)
+check("every reference trace matches trace.schema.json",
+      all(not list(validator.iter_errors(t)) for t in traces.values()))
+check("a reference trace is the same run as itself",
+      all(not R.compare_traces(t, copy.deepcopy(t)) for t in traces.values()))
+P01 = traces["P01-duration-over-period-executions"]
+check("a trace holds the events in order with the state after each",
+      [(e["at"], e["event"]) for e in P01["events"][:3]]
+      == [(0, "applied"), (1, "executed"), (2, "executed")]
+      and P01["events"][1]["state"]["base"]["Health"] == 95
+      and P01["initial"]["base"]["Health"] == 100)
+check("only the event a timeline entry caused directly names it",
+      P01["events"][0].get("timeline") == 0 and "timeline" not in P01["events"][1])
+OWNED = next((t for t in traces.values() if t["initial"]["tags"]), None)
+check("owned tags are in the initial state, without an event of their own",
+      OWNED is not None and all(e["effect"] != R.OWNED_TAGS_EFFECT
+                                for t in traces.values() for e in t["events"]))
+
+
+def trace_problems(mutate, source=P01):
+    changed = copy.deepcopy(source)
+    mutate(changed)
+    errors = list(validator.iter_errors(changed))
+    # Traces are compared only once they match the schema, as `check_traces` does.
+    return errors, ([] if errors else R.compare_traces(source, changed))
+
+
+def expect_trace_difference(label, mutate, needle):
+    _, problems = trace_problems(mutate)
+    check(f"a trace differs when {label}", any(needle in p for p in problems),
+          f"got {problems}")
+
+
+expect_trace_difference("a value is off",
+                        lambda t: t["events"][1]["state"]["base"].update({"Health": 94.9}),
+                        "base Health is 94.9")
+_, tiny = trace_problems(lambda t: t["events"][1]["state"]["base"].update({"Health": 95 + 1e-12}))
+check("a difference within the tolerance is the same run", tiny == [], f"got {tiny}")
+expect_trace_difference("an event is missing",
+                        lambda t: t["events"].pop(), "event(s), expected")
+expect_trace_difference("two events are in another order",
+                        lambda t: t["events"].__setitem__(slice(0, 2), t["events"][1::-1]),
+                        "events[0]")
+expect_trace_difference("an event is late",
+                        lambda t: t["events"][1].update({"at": 1.5}), "at 1.5")
+expect_trace_difference("a tag count is off",
+                        lambda t: t["events"][1]["state"]["tags"].update({"State.X": 1}),
+                        "tags are")
+expect_trace_difference("an attribute is missing from a state",
+                        lambda t: t["events"][1]["state"]["current"].pop("Health"),
+                        "current holds []")
+expect_trace_difference("the initial state differs",
+                        lambda t: t["initial"]["base"].update({"Health": 1}), "initial:")
+expect_trace_difference("the timeline entry is not named",
+                        lambda t: t["events"][0].pop("timeline"), "timeline is None")
+
+
+def expect_invalid_trace(label, mutate):
+    errors, _ = trace_problems(mutate)
+    check(f"the trace schema rejects {label}", bool(errors))
+
+
+expect_invalid_trace("an event without a state", lambda t: t["events"][0].pop("state"))
+expect_invalid_trace("an unknown event name", lambda t: t["events"][0].update({"event": "ticked"}))
+expect_invalid_trace("an ability event name on an effect",
+                     lambda t: t["events"][0].update({"event": "activated"}))
+expect_invalid_trace("an event with both an effect and an ability",
+                     lambda t: t["events"][0].update({"ability": "GA_X"}))
+expect_invalid_trace("a tag held zero times",
+                     lambda t: t["events"][0]["state"]["tags"].update({"State.X": 0}))
+expect_invalid_trace("a controller named in a one-controller trace",
+                     lambda t: t["events"][0].update({"controller": "hero"}))
+SEVERAL = {
+    "scenario": "E00-example", "duration": 1,
+    "initial_states": {"a": P01["initial"], "b": P01["initial"]},
+    "events": [
+        {"at": 0, "event": "applied", "effect": "GE_Cost", "timeline": 0, "controller": "a",
+         "states": {"a": P01["initial"], "b": P01["initial"]}},
+        {"at": 0, "event": "activated", "ability": "GA_X", "timeline": 0, "controller": "a",
+         "states": {"a": P01["initial"], "b": P01["initial"]}},
+        {"at": 1, "event": "ended", "ability": "GA_X", "controller": "a",
+         "states": {"a": P01["initial"], "b": P01["initial"]}}]}
+check("the trace schema accepts several controllers and ability events",
+      not list(validator.iter_errors(SEVERAL)),
+      f"got {[e.message for e in validator.iter_errors(SEVERAL)][:2]}")
+no_controller = copy.deepcopy(SEVERAL)
+del no_controller["events"][0]["controller"]
+check("with several controllers every event names one",
+      bool(list(validator.iter_errors(no_controller))))
+
+with tempfile.TemporaryDirectory() as tmp:
+    out = Path(tmp) / "traces"
+    written = R.write_traces(out, CORPUS, GENRES)
+    outcome = R.check_traces(out, CORPUS, GENRES)
+    check("written reference traces compare clean",
+          written == len(traces) and outcome["failures"] == []
+          and outcome["traces"] == written, f"got {outcome['failures'][:2]}")
+    victim = out / "P01-duration-over-period-executions.trace.json"
+    doc = json.loads(victim.read_text(encoding="utf-8"))
+    doc["events"][2]["state"]["current"]["Health"] = 0
+    victim.write_text(json.dumps(doc), encoding="utf-8")
+    (out / "C01-spec-worked-example.trace.json").unlink()
+    (out / "notes.txt").write_text("x", encoding="utf-8")
+    failures = R.check_traces(out, CORPUS, GENRES)["failures"]
+    check("a wrong trace is reported by scenario and event",
+          any(f.startswith("P01-duration-over-period-executions: trace: events[2]")
+              for f in failures), f"got {failures[:3]}")
+    check("a missing trace is reported",
+          any("C01-spec-worked-example: no trace" in f for f in failures))
+    check("a stray file in the trace directory is reported",
+          any(f.startswith("notes.txt") for f in failures))
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)
