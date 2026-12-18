@@ -1,5 +1,60 @@
 # ugas
 
+## 1.0.0-draft.18
+
+### Patch Changes
+
+- 21b052b: [Fixed] Six ability rules a second runtime found open are stated (§8.3, §8.4, §8.6, §10.7, §10.8).
+
+  - **A grant never blocks or cancels itself (§8.3).** `BlockAbilitiesWithTags` and `CancelAbilitiesWithTags` act on other grants. Whether a grant runs several attempts at once is decided by `Instancing` alone.
+  - **A cancel reaches every attempt (§8.4, §8.6).** `CancelAbility` and `CancelAbilitiesWithTags` cancel every active attempt of a grant, in the order the attempts were activated.
+  - **A bad cost or cooldown effect is refused at grant (§8.3).** A runtime refuses to grant an ability whose `Cooldown` effect is not durational or grants no `Cooldown.*` tag, or whose `Cost` effect is not `Instant`. It does not grant it and fail at the first Commit.
+  - **A `WaitAny` child can wait (§10.7).** An instantaneous core task is not a valid child, and the `gameplay_ability` schema rejects it. When a child completes during its own activation, the children after it are not activated.
+  - **`WaitDelay` with `Duration: 0` is no wait (§10.8).** The task completes during its own activation.
+
+  **Breaking for authored data:** an ability with an instantaneous core task as a `WaitAny` child no longer validates. No pack or example has one.
+
+- a232cce: [Fixed] The engine corpus README no longer says "six scenarios": it holds eight, and the sentence now points at the table instead of a count.
+- 9322cb6: [Fixed] The GC identifier that breaks ties in spatial queries is defined: creation order (§17.2).
+
+  §17.2 and §17.3 broke ties "by GC identifier" without saying what that is, so `Nearest` with two targets equally near could differ between runtimes.
+
+  - **GC identifier (§17.2).** The GC's position in the creation order of its world. A scene creates its placements in declaration order, so among placed instances it is placement order. On a networked title the order is the authority's, and a restored world keeps it.
+  - **Target selection (§10.8).** With an unbounded range no distance is measured: a supplied target is selected even without an anchor, and the nearest candidate is selected at any distance. Of two candidates equally near, the one created first is selected.
+  - **Engine scenario `E08`.** A hero between two rivals at the same distance hits the one declared first.
+
+- 4e51b4f: [Fixed] How input meets tick time is stated (§11.10).
+
+  The input chapter spoke of frames and left several cases open, so two runtimes could turn the same key presses into different activations.
+
+  - **An input change is an outside call**, processed in call order and before the waits, executions and expiries of its instant.
+  - **When an Action is on.** Several bindings of one Action are alternatives, several `Inputs` of one `Digital` binding are a chord, and a mapping without `Platform` applies alongside the platform's mappings.
+  - **Edges.** Every press and release triggers, in call order, even when both arrive between two updates.
+  - **`WhileHeld`** triggers on the press and then once per update while held. It is the one trigger whose count depends on the update rate.
+  - **A set that becomes active under a held input** triggers nothing until the input is released and pressed again.
+  - **A set that stops being active** turns its Actions off without triggering `OnReleased`; a `WaitInputRelease` on them completes.
+  - **Equal priority.** Between two active sets of equal `Priority` that contain the same Action, the one whose `Name` sorts first wins.
+
+- 6242430: [Fixed] The reference solution of the `mage-duel` authoring task uses `ApplyEffectToOwner`. It named `ApplyEffectToSelf`, which is not a core task: the schema accepts it as an extension task, and a runtime refuses to grant an ability that uses one it does not implement (§10.7).
+- 3096467: [Fixed] A refused grant does not stop a controller from being created, and `@ugas/spec` exports the task classes.
+
+  §10.7 and §8.3 say a runtime refuses to grant some abilities, and did not say what becomes of a controller whose configuration lists one. A runtime could fail the whole controller, so one unimplemented task took down scenarios that never touch the ability.
+
+  - **A refused grant (§4.3).** The GC is created without that ability, the runtime reports the ability and the reason, and activating it fails the Granted check. `GrantAbility` returns an invalid handle.
+  - **An unknown type (§10.7).** A runtime cannot tell an unimplemented extension task from a mistyped name. An authoring tool that knows a title's extension tasks SHOULD report every other type.
+  - **`@ugas/spec`.** `CORE_TASK_TYPES`, `PRESENTATION_TASK_TYPES` and `taskClass(type)`, so a tool can tell a core or presentation task from anything else.
+
+- a0fee4f: [Added] A run trace format for conformance scenarios: every event of a run, in order, each with the complete state after it (`conformance/core/trace.schema.json`).
+
+  A check observes one moment. A grader or a viewer that wants to replay a run needs all of it, in a shape that means the same thing in every runtime.
+
+  - **The format.** `{scenario, duration, initial, events}`. Each event has `at`, an event name, the `effect` or `ability`, the `timeline` entry that directly caused it, and the full `state` (`current`, `base`, `tags`). With several controllers, `initial_states`, and `controller` and `states` on each event.
+  - **It does not depend on the update step.** The specification fixes the order of events and their due times, so two conforming runtimes produce the same trace.
+  - **The reference implementation writes it** for every scenario it runs: `run_core_conformance.py --trace DIR`.
+  - **A runtime's traces are compared with it:** `run_core_conformance.py --traces DIR`, within the corpus tolerance. A trace of series E is validated against the schema and not compared.
+
+  The expectations of a scenario stay the authority. Reference traces are generated and not stored in the repository.
+
 ## 1.0.0-draft.17
 
 ### Patch Changes
