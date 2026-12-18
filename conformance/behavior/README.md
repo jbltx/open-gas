@@ -18,8 +18,10 @@ skipped), and when `scenarios.txt` itself is absent. Add a scenario by adding it
 line. Series prefixes: `A` asynchronous activation, `N` network prediction, `R` RNG.
 
 A series can be adopted alone, with one exception: `R4-authority-fallback` and
-`R4-late-nonpredictable` are about the RNG and use the `prediction` model, so a runtime
-finishes series R only once it implements that model.
+`R4-late-nonpredictable` show the two fallbacks of §9.5 rule 4 (prediction declined,
+prediction unwound). They observe no draw: passing them says nothing about a stream surviving
+replay. They use the `prediction` model, so a runtime finishes series R only once it
+implements that model.
 
 ## Fixture format
 
@@ -39,10 +41,16 @@ observation taken after it.
 
 ### Comparison rules
 
-- **Numbers** compare by value across JSON spellings: `1`, `1.0` and `1e0` are equal. This is
-  the only widening. A float expectation such as `0.6303101778030396` is the exact binary64
-  value of the result and is compared exactly, with no tolerance; `NextFloat` results are
-  multiples of 2^-24, so they survive a binary32 round trip.
+- **Numbers** compare by value across JSON spellings: `1`, `1.0` and `1e0` are equal. A float
+  expectation such as `0.6303101778030396` is the exact binary64 value of the result and is
+  compared exactly. One field is the exception: `state.period.elapsed` (model `prediction`) is
+  the only observation derived from elapsed time, and a runtime that keeps time in seconds
+  reports it with binary residue (`5.000000000000001`). It is equal when it differs by at most
+  `1e-9` absolutely or `1e-9` relatively, whichever is larger, as in the core corpus. With
+  `--results`, `--rel-tol` and `--abs-tol` loosen that one field's tolerance (never below
+  `1e-9`) for a runtime that computes in single precision. `state.period.count`, Mana and every
+  other number stay exact; `NextFloat` results are multiples of 2^-24, so they survive a
+  binary32 round trip.
 - **Booleans** are never numbers: `true` does not equal `1`, at any nesting depth.
 - **Objects** compare by key set and value; key order is irrelevant. This applies to `state`,
   `state.period` and `terminal`.
@@ -194,7 +202,13 @@ Errors: `request identity reused with different payload`, `request budget exhaus
 The owning client of one GC in one connection epoch. `initial`: `mana` (100), `max_millis`
 (250), `max_frames` (16), `max_actions` (8), `max_requests` (64), `epoch` (1), `owner`
 (`"player"`), `period_ms` (0, no periodic effect), `tick_mana` (0). The four limits must be
-positive.
+positive. Fixture times are milliseconds. An adapter converts them to its runtime's unit; it
+does not need to run its runtime in milliseconds.
+
+A fixture `base` is the request's Base (§13.8.1) and the unit of `resolved_through`, `outcomes`
+and `included`. A node is the attempt `(Base, Sub)`. The journal has one coordinate, the frame:
+the model's frame counter starts at 0 and every step of an `advance` adds 1, simulated or not.
+It is not reset by `reconnect`. `checkpoint_frame` is a value of that counter.
 
 `state` is the owning GC's gameplay state: `mana`, `cooldowns`, `tags`, `effects`, and, when
 `period_ms` is set, `period` with the periodic effect's `elapsed` milliseconds and tick
@@ -204,13 +218,17 @@ order.
 
 | Operation | Arguments (default) | Meaning |
 |---|---|---|
-| `submit` | `base`, `nodes`, `predictable` (true), `local_failure` (false), `late_nonpredictable` (false) | One independent input: a root (Sub 0, `parent: null`) and its same-frame dependents in increasing Sub order. Each node charges `cost` and grants a cooldown and a tag labelled `Base:Sub`. An optional `target` (a non-empty string) creates a presentation overlay only, never a mutation of another GC; `authority_only` suppresses even that. The client predicts when it can and submits to authority exactly once either way. `predictable: false` stands for any failed eligibility check; the other two flags make prediction fail after partial work, which is unwound. Repeating a `base` with the same payload is a retransmission; a `base` at or below the watermark is retired and ignored. |
+| `submit` | `base`, `nodes`, `predictable` (true), `local_failure` (false), `late_nonpredictable` (false) | One independent input: a root (Sub 0, `parent: null`) and its same-frame dependents in increasing Sub order. Each node charges `cost` and grants a cooldown and a tag labelled `Base:Sub`. An optional `target` (a non-empty string) creates a presentation overlay only, never a mutation of another GC; `authority_only` suppresses even that. The client predicts when it can and submits to authority exactly once either way. `predictable: false` stands for any failed eligibility check; the other two flags make prediction fail after partial work, which is unwound. An adapter may realise `predictable: false` with any eligibility failure it has, for example a request with no seed, as long as it is part of the request's payload. Repeating a `base` with the same payload is a retransmission; a `base` at or below the watermark is retired and ignored. |
 | `advance` | `milliseconds`, `frames` (1), `simulation_ms` (`milliseconds`) | Advance local monotonic time by `milliseconds` over `frames` simulated steps. `simulation_ms` is the game time those steps simulate; it differs from `milliseconds` under pause or time scale and does not affect the window. Both totals are split across the frames: step *i* ends at floor(total × *i* / frames) and the last step ends exactly at the total. With `frames: 0` only the clock moves and expiry is checked: nothing is simulated or recorded and per-frame action capacity is not reset; `simulation_ms` must then be absent or zero. |
-| `update` | `revision`, `state`, `outcomes`, `resolved_through` (0), `included` (none), `checkpoint_frame` (0), `complete_history` (true), `epoch` (current), `owner` (current) | An authoritative update. It is ignored without error when `epoch` or `owner` does not match or `revision` is not newer. That test comes first: an ignored update is not validated, so its content raises no error and forces no resynchronization. `outcomes` lists complete per-Base results (`accepted` has one boolean per node, in Sub order). `included` lists Bases whose execution `state` already represents. `checkpoint_frame` is the client frame `state` represents: recorded steps at or before it are not replayed. `resolved_through` is the contiguous terminal watermark. `complete_history: false` says the replay suffix is unavailable. |
+| `update` | `revision`, `state`, `outcomes`, `resolved_through` (0), `included` (none), `checkpoint_frame` (0), `complete_history` (true), `epoch` (current), `owner` (current) | An authoritative update. It is ignored without error when `epoch` or `owner` does not match or `revision` is not newer. That test comes first: an ignored update is not validated, so its content raises no error and forces no resynchronization. `outcomes` lists complete per-Base results (`accepted` has one boolean per node, in Sub order). `included` lists Bases that `state` already represents and that have no outcome in this update. A Base with an outcome in `outcomes` is incorporated without being listed. No node of an incorporated Base is replayed. `checkpoint_frame` is the client frame `state` represents: recorded steps at or before it are not replayed. `resolved_through` is the contiguous terminal watermark, counted in Bases. `complete_history: false` says the replay suffix is unavailable. |
 | `receipt` | `base` | The server received the request. It resolves nothing. |
 | `cancel` | `base` | Local cancellation: retire that group's presentation. The server still decides the outcome. Ignored for an unknown Base. |
 | `reconnect` | `epoch`, `owner` (unchanged) | Retire the current epoch and start `epoch`: speculation, request identities and the watermark are cleared, Base allocation restarts at 1, and prediction stays off until the next accepted update. The owner is kept unless given. |
 | `observe` | none | No operation. |
+
+No fixture sets `local_failure` or `late_nonpredictable` on a request with an ineligible node,
+so an adapter may attach the failure to the execution of the last node. The runner's tests
+keep that true.
 
 | Observation | Type and order | Meaning |
 |---|---|---|
@@ -250,15 +268,20 @@ Within one `update`, the replay entries appear in journal order, followed by `up
   (§13.8.5). A record holds that frame's step and the requests predicted during the frame, so
   `history_frames` counts the frames with at least one retained action. A multi-frame
   `advance` therefore adds one record per frame, and an update can place its checkpoint
-  between them.
+  between them. In a record the step comes first: its requests are those submitted after that
+  step and before the next one, and replay runs them in that order. A request submitted in a
+  frame that has no record opens one without a step, so 15 steps after a request are 16
+  records.
 - Both window limits are measured from the oldest speculative record still in the journal
   (§13.8.2): time from the local time at which that record's first action began, frames from
   the frame boundary it began at. When an update retires the records before a checkpoint the
   window slides to the oldest one left; when none is left there is no open window.
-- The limit is checked before each step and on clock-only advances. At equality (250 ms or
-  16 steps by default) the step is not simulated: speculation and overlays are discarded, the
-  baseline is shown, and `ready` becomes false until the next accepted update. Unresolved
-  requests stay pending.
+- The limit is checked before each step and on clock-only advances, against the time at which
+  the step runs and the frame number it would produce. At equality the step is not simulated:
+  with the defaults, a step that would run 250 ms after the origin, or would be the 16th since
+  it, is refused. At most 15 steps are simulated ahead of the origin, and the journal holds at
+  most `max_frames` records. Speculation and overlays are discarded, the baseline is shown, and
+  `ready` becomes false until the next accepted update. Unresolved requests stay pending.
 - While `ready` is false nothing is simulated ahead of the baseline and nothing is recorded.
 - A frame may predict at most `max_actions` nodes; a group that does not fit goes to authority
   whole.

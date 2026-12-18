@@ -266,6 +266,81 @@ class BehaviorConformanceTests(unittest.TestCase):
             run(CORPUS, failures=[])
         self.assertEqual(seen, [])
 
+    def test_prediction_failure_flags_sit_on_requests_whose_nodes_all_apply(self):
+        """README, model `prediction`: an adapter may attach `local_failure` or
+        `late_nonpredictable` to the execution of the last node. That holds while every
+        flagged request that is predicted applies all its nodes."""
+        seen = []
+        predict = Prediction._predict
+        def watching(model, request):
+            flagged = request["local_failure"] or request["late_nonpredictable"]
+            before = len(model.trace)
+            predict(model, request)
+            added = model.trace[before:]
+            if flagged and model.ready and request["predictable"] and (
+                    any(entry.startswith("ineligible:") for entry in added)
+                    or f"authority:{request['base']}" in added):
+                seen.append((request["base"], added))
+        with patch.object(Prediction, "_predict", watching):
+            run(CORPUS, failures=[])
+        self.assertEqual(seen, [])
+
+    def test_elapsed_time_is_the_only_tolerant_number(self):
+        """README, comparison rules: state.period.elapsed is equal within 1e-9 absolutely or
+        relatively; period.count, Mana and every other number stay exact."""
+        id = "N7-checkpoint-timer-suffix"
+        observations = run(CORPUS)
+        index = next(i for i, observation in enumerate(observations[id])
+                     if observation["state"].get("period", {}).get("elapsed") == 5)
+        zero = next(i for i, observation in enumerate(observations[id])
+                    if observation["state"].get("period", {}).get("elapsed") == 0)
+        def results(at, field, value):
+            broken = deepcopy(observations)
+            target = broken[id][at]["state"]
+            if field == "mana":
+                target["mana"] = value(target["mana"])
+            else:
+                target["period"][field] = value(target["period"][field])
+            return broken
+        cases = [
+            (index, "elapsed", lambda v: 5.000000000000001, True),
+            (index, "elapsed", lambda v: 4.999999999, True),
+            (index, "elapsed", lambda v: 5.0000001, False),
+            (zero, "elapsed", lambda v: 8.7e-16, True),
+            (zero, "elapsed", lambda v: False, False),
+            (index, "count", lambda v: v + 1e-12, False),
+            (index, "mana", lambda v: v + 1e-12, False),
+        ]
+        for at, field, value, passes in cases:
+            with self.subTest(field=field, value=value(0)):
+                broken = results(at, field, value)
+                if passes:
+                    run(CORPUS, broken)
+                else:
+                    with self.assertRaisesRegex(ValueError, "state"):
+                        run(CORPUS, broken)
+        # The flags only loosen, and only for --results.
+        loose = results(index, "elapsed", lambda v: 5.0000001)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "results.json"
+            path.write_text(json.dumps(loose))
+            for argv, code in ((["--results", str(path)], 1),
+                               (["--results", str(path), "--rel-tol", "1e-6"], 0),
+                               (["--results", str(path), "--abs-tol", "1e-6"], 0)):
+                with self.subTest(argv=argv), contextlib.redirect_stdout(io.StringIO()), \
+                        contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(main(argv), code)
+            for argv in (["--rel-tol", "1e-6"], ["--results", str(path), "--abs-tol", "1e-12"],
+                         ["--results", str(path), "--rel-tol", "nan"]):
+                with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()), \
+                        self.assertRaises(SystemExit) as raised:
+                    main(argv)
+                self.assertEqual(raised.exception.code, 2)
+        broken = deepcopy(observations)
+        broken[id][index]["state"]["mana"] += 1e-6
+        with self.assertRaisesRegex(ValueError, "state"):
+            run(CORPUS, broken, rel_tol=1e-3, abs_tol=1e-3)
+
     def test_corpus_pins_the_orders_and_identity_rules_it_documents(self):
         """Each rule below is undone in the model; exactly its own scenario must then fail."""
         def failing(**patches):
@@ -335,6 +410,14 @@ class BehaviorConformanceTests(unittest.TestCase):
                 raise ValueError("decreasing resolution watermark")
             update(model, revision, state, outcomes, **args)
 
+        def watermark_may_reach_next_base(model, revision, state, outcomes, **args):
+            # Accept resolved_through == next_base: one past the highest allocated Base.
+            model.next_base += 1
+            try:
+                update(model, revision, state, outcomes, **args)
+            finally:
+                model.next_base -= 1
+
         self.assertEqual(failing(), [])
         self.assertEqual(failing(A__advance=advance_in_start_order), ["A3-timeouts-in-deadline-order"])
         self.assertEqual(failing(A__change=ungrant_in_reverse_order), ["A4-ungrant-retires-in-start-order"])
@@ -347,6 +430,7 @@ class BehaviorConformanceTests(unittest.TestCase):
         self.assertEqual(failing(P__update=validate_before_filtering),
                          ["N2-overlap-server-effect", "N5-late-duplicate-and-reconnect",
                           "N9-stale-update-is-not-validated"])
+        self.assertEqual(failing(P__update=watermark_may_reach_next_base), ["N9-watermark-allocation-boundary"])
 
     def test_bad_fixture_cannot_silently_pass(self):
         original = load(CORPUS / "A1-success-duplicate.json")

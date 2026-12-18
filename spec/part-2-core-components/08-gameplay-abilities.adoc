@@ -430,7 +430,7 @@ Ability:
     Required: boolean             # If true, route through PendingConfirmation
     Kind: string                  # AntiCheat | RemoteInventory | Entitlement | Custom
     TimeoutMs: number             # Positive monotonic ms; omitted uses finite adapter default
-    Predicted: boolean            # If true, client may speculatively Activate (§13.8)
+    Predicted: boolean            # Async-validated abilities only: the client may predict (§8.8.4). Others need no flag (§13.4)
 
   Tasks:                          # Sequential task definitions (§10.7)
     - Type: string                # Task type name (§10.8)
@@ -449,8 +449,11 @@ Ability:
 
 An activation may require an asynchronous server-side decision (anti-cheat, remote inventory,
 or entitlement). The optional `AsyncValidation` marker selects this path. When `Required`
-is absent or false, activation retains the synchronous §8.3 → §8.4 path. `Predicted` defaults
-to false; true requires `Required: true`. `Kind` remains an extensible adapter-defined string.
+is absent or false, activation retains the synchronous §8.3 → §8.4 path. `Predicted`
+concerns only abilities that require asynchronous validation: it defaults to false, and true
+requires `Required: true`. An ability with no asynchronous validation needs no marker. The
+owning client MAY predict its activation under §13.4, because the server decides it with the
+same synchronous checks the client runs. `Kind` remains an extensible adapter-defined string.
 
 [[pending-confirmation]]
 ===== 8.8.1 The PendingConfirmation State
@@ -467,7 +470,9 @@ ability has two targets, and nothing in this section chooses between them.
 
 Every activation has an immutable attempt ID distinct from its grant handle, even without
 client prediction. Callbacks, timeout/cancel messages, and prediction keys identify that
-attempt. IDs MUST NOT be reused within an epoch; stale messages cannot apply to a new attempt
+attempt. For an activation a client requested, the attempt ID on the wire is the `(Base, Sub)`
+of its `PredictionKey` in that epoch (§13.8.1), and the request for a Base is one message
+(§13.4). IDs MUST NOT be reused within an epoch; stale messages cannot apply to a new attempt
 on the same grant. Ungrant, owner death/destruction, or disconnect MUST retire affected pending
 attempts and release their timers/reservations according to the adapter contract.
 
@@ -556,7 +561,8 @@ as speculative client work.
 
 ===== 8.8.4 Path B — Client-Side Prediction
 
-When `AsyncValidation.Predicted == true`, the owning client MAY speculatively commit while
+Predicting an activation that requires asynchronous validation is an authoring decision,
+because the client cannot evaluate the validation. When `AsyncValidation.Predicted == true`, the owning client MAY speculatively commit while
 the server holds PendingConfirmation. Use exactly the §13.4 request/prediction procedure:
 capture before any mutation, check eligibility and finite limits, then submit once whether
 or not prediction was possible. A window guard MUST NOT return before authority submission.

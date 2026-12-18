@@ -110,13 +110,15 @@ struct QuantizedHealth {
 ==== 13.4 Client-Side Prediction
 
 A client MAY predict an owned GC's ability activation when it has the replayable state,
-server-assigned seed, and capacity required by §13.8. Prediction is optional; submitting
+server-assigned seed, and capacity required by §13.8. An ability with
+`AsyncValidation.Required: true` is predicted only when it also sets `Predicted: true`
+(§8.8.4). Any other owned activation may be predicted. Prediction is optional; submitting
 an otherwise valid input to authority MUST NOT depend on being able to predict it.
 
 [source,typescript]
 ----
 function TryActivateAbility_Predicted(handle: AbilitySpecHandle): void {
-  const request = NewActivationRequest(handle); // stable attempt ID, even without prediction
+  const request = NewActivationRequest(handle); // next Base; the root is node (Base, Sub 0), even without prediction
   if (CanPredict(request)) {
     const before = CaptureState();             // BEFORE cost, tags, tasks, or effects
     RegisterPrediction(request, before);
@@ -125,9 +127,31 @@ function TryActivateAbility_Predicted(handle: AbilitySpecHandle): void {
       RetireLocalSpeculation(request);
     }
   }
-  SubmitOnce(request); // authority fallback also submits; retransmits reuse the same ID
+  SubmitOnce(request); // one message per Base with all its nodes; authority fallback also submits; retransmits reuse the Base
 }
 ----
+
+An _activation request_ is the unit a client sends. There is one per independent input, identified
+by its `Base` (§13.8.1). It names the root activation as node `Sub 0` and lists every dependent
+activation the client predicted in the same frame as a further node `(Sub, ParentSub)`, each with
+the grant it activates and the client input it consumes. A client that does not predict sends the
+root node alone. A dependent activation made while a root executes adds a node to that root's
+request; it does not allocate a Base and is not sent on its own. The request is sent once, after
+the root's same-frame execution has finished or its prediction has been unwound, so its node list
+is complete. A retransmission repeats the same Base and the same nodes.
+
+The server executes the root. It MUST NOT activate a dependent node because the request lists it:
+a dependent activation happens on the server only when the server's own execution causes it
+(§13.7). The server gives each such activation the Sub of the listed node that has the same
+ParentSub and grant, in Sub order. A listed node with no such activation is Rejected. An
+activation with no listed node has no outcome and appears only in State.
+
+On the wire, the attempt ID of §8.8.1 for a client-requested activation is `(Base, Sub)`, within
+the Epoch and OwnerGC of the message that carries it. A runtime MAY keep its own attempt handle;
+it maps to that pair one to one. Outcomes, cancel messages and the attempts recorded in a
+`PredictionSnapshot` use the pair. An attempt the server started on its own has a server-allocated
+ID, which is never a `(Base, Sub)` pair of the epoch and never appears in `Outcomes` or
+`IncludedBases`.
 
 `CanPredict` includes the window/capacity checks, synchronous activation requirements,
 replayable tasks and external inputs, and the predictability of known calculations.
@@ -176,7 +200,8 @@ the client discards speculation, keeps its last confirmed baseline, and installs
 that update. Only a valid update is installed and replayed over.
 
 Replay MUST exclude inputs already incorporated in the checkpoint, rejected attempts and
-all their dependent descendants. Applying a newer update MUST NOT erase unrelated confirmed
+all their dependent descendants. A Base with a terminal outcome in the update is incorporated
+(§13.8.6). Applying a newer update MUST NOT erase unrelated confirmed
 state. Old/duplicate revisions cannot overwrite newer state. Visual blending MAY hide
 corrections, but cannot change the authoritative gameplay result.
 
@@ -213,7 +238,7 @@ corrections, but cannot change the authoritative gameplay result.
 
 ===== Core requirement
 
-Clients do not send effect applications. The only gameplay request a client sends is an ability activation request (§13.4): its attempt identity and `PredictionKey`, the granted ability it names, and any client-supplied input that ability consumes (for example target data). The server runs the ability on authoritative state and _derives_ every effect application from that execution. It MUST NOT accept an effect class, effect spec, level, magnitude or `SetByCaller` value from a client as the content of an application, and clients MUST NOT be permitted to mutate server-authoritative GC state directly.
+Clients do not send effect applications. The only gameplay request a client sends is an ability activation request (§13.4): its `PredictionKey`, which is its attempt identity on the wire (§13.4), the granted ability it names, and any client-supplied input that ability consumes (for example target data). The server runs the ability on authoritative state and _derives_ every effect application from that execution. It MUST NOT accept an effect class, effect spec, level, magnitude or `SetByCaller` value from a client as the content of an application, and clients MUST NOT be permitted to mutate server-authoritative GC state directly.
 
 ===== Validation pipeline
 
@@ -296,6 +321,9 @@ const NONE = 65535;
 
 The correlation identity is `(ClientId, Epoch, OwnerGC, Base, Sub)`. `Seed` is validated
 against the server's assignment, not used to make a substituted key a new identity.
+Base values are allocated 1, 2, 3, … in each epoch: one per activation request, predicted or not,
+with no gaps, and every allocated Base is sent. Zero is not a Base. `ResolvedThrough` (§13.8.6)
+counts Bases, which is why the allocation has no gaps.
 The server MUST reject wrong owners/epochs, unknown parents, cycles, duplicate Sub values
 with different payloads, and values outside negotiated limits. Identical retransmissions
 MUST return the existing outcome without committing again. Renew the epoch before Base
@@ -323,13 +351,23 @@ Seed derivation::
 [cols="2,1,4",options="header"]
 |===
 | Limit | Recommended default | Measurement
-| `MaxPredictionMillis` | 250 ms | Local monotonic elapsed time since the oldest speculative frame.
-| `MaxPredictionFrames` | 16 | Number of simulated steps since the confirmed checkpoint, including empty-input steps.
+| `MaxPredictionMillis` | 250 ms | Local monotonic time elapsed since the window origin.
+| `MaxPredictionFrames` | 16 | Simulated steps since the window origin, counting the step about to be simulated. Empty-input steps count.
 |===
 
-Both limits MUST be finite and positive; the first reached stops speculation. At equality,
-the client MUST NOT advance further speculative simulation. Check limits before each step
-and activation, and expire speculation even when no new input arrives. A title MAY configure
+The _window origin_ is the boundary at which the oldest action still in the replay journal
+(§13.8.5) began: the local monotonic time and frame count just before the oldest retained step,
+or those at which the oldest retained activation was made. It is the confirmed checkpoint while
+the journal continues from that checkpoint without a gap, and it moves forward when an update
+retires the records before its checkpoint. An empty journal has no window.
+
+Both limits MUST be finite and positive. A limit is reached at equality, and reaching either one
+is expiry. Before simulating a step the client measures both: the local time now elapsed since
+the origin, and the steps since the origin including this one. If either has reached its limit,
+the step MUST NOT be simulated. Speculation therefore exists for less than `MaxPredictionMillis`
+and for at most `MaxPredictionFrames - 1` simulated steps (15 by default), and the journal never
+holds more than `MaxPredictionFrames` records. Check the limits before each step and activation,
+and check the time limit even when no step runs and no input arrives. A title MAY configure
 other limits (including for §13.6's high latency guidance), but MUST retain finite bounds.
 Wall-clock adjustments and game-time pause/scale MUST NOT extend the real-time limit.
 
@@ -363,7 +401,7 @@ periodic phase/count, execution-policy state, and grant provenance (§14.3).
 | Abilities | Grants, active/pending phases, attempt IDs, activation-owned effect handles,
 cooldown/charge state, and resumable task state.
 | Tags | Owned-tag counts and the effect/ability handles responsible for those counts.
-| Replay context | Simulation frame, input sequence, simulation time, RNG state/raw-draw cursors,
+| Replay context | Simulation frame, simulation time, RNG state/raw-draw cursors,
 and deterministic scheduler state necessary to resume the above.
 |===
 
@@ -407,16 +445,22 @@ the target GC arrive by ordinary replication, never the owner's rollback. Effect
 [source,typescript]
 ----
 struct PredictedInputRecord {
-  Sequence: uint64;        // monotonic input-step sequence, echoed by authority
-  Frame: uint64;
-  SampledAt: number;       // LOCAL monotonic milliseconds; never compared to server time
-  DeltaTime: number;       // simulation seconds advanced by this step
-  Actions: OrderedInput[]; // action values plus activation requests and original keys
+  Frame: uint64;           // the client's count of simulated steps: the record's position in the journal
+  SampledAt: number;       // LOCAL monotonic milliseconds at which the record began; never compared to server time
+  DeltaTime: number;       // simulation seconds advanced by this record's step; absent when the record has no step
+  Actions: OrderedInput[]; // made after the step: action values plus activation requests and original keys
   ExternalInputs: ReplayInputs; // recorded query inputs/results or other reproducible inputs
 }
 ----
 
-Keep one record per simulated step, including idle steps that advance effects/tasks. Retain
+Keep one record per simulated step, including idle steps that advance effects/tasks.
+A record is opened by its step and then collects, in the order they are made, the actions made
+before the next step. An action made when the current frame has no record (before the first step
+after a checkpoint, or after recovery) opens a record that has no step. Replay preserves this
+order: a record's step, then its actions. The per-frame action limit of §13.8.2 counts the actions
+of one record.
+
+Retain
 a complete suffix after the restore checkpoint within BOTH window limits and the configured
 record/action/byte limits. Replaying MUST use the recorded DeltaTime, input order, keys,
 seeds, and RNG positions; allocating new identities or reading current wall-clock time changes
@@ -450,18 +494,29 @@ struct PredictionUpdate {
   Epoch: uint64;
   OwnerGC: GCIdentity;
   Revision: uint64;             // monotonically increasing authoritative state revision
-  CheckpointFrame: uint64;
-  CheckpointSequence: uint64;   // input boundary represented by State
-  ResolvedThrough: uint64;      // contiguous terminal-input watermark, NOT packet receipt
+  CheckpointFrame: uint64;      // Frame of the last client step State represents; 0 when it represents none
+  ResolvedThrough: uint32;      // highest Base B such that every Base <= B of this epoch is terminal; 0: none. NOT packet receipt
   Outcomes: GroupOutcome[];     // complete per-Base sets of (Sub, ParentSub, Accepted/Rejected)
-  IncludedAttempts: AttemptId[];// executions already represented in State (including later inputs)
+  IncludedBases: uint32[];      // Bases State represents that have no terminal outcome in this update
   State: PredictionSnapshot;    // owning GC only, including server-originated changes
 }
 ----
 
 An adapter MUST map the checkpoint to the client's input journal without comparing clocks.
-It MUST identify all incorporated attempts, including commits beyond a still-pending input,
-so replay never charges them again. Outcomes/identities omitted because they precede the
+`CheckpointFrame` is that mapping: the client does not replay the steps of records with
+`Frame <= CheckpointFrame` and replays the later ones. Whether an activation is represented is
+never read from `CheckpointFrame`. It is said by `Outcomes` and `IncludedBases` alone: an
+activation made in a frame after the checkpoint can be incorporated, and one made before it can
+still have to be replayed.
+
+A Base with a terminal outcome in the update is incorporated in that update's State: its Accepted
+nodes are in State and its Rejected nodes contributed nothing. `IncludedBases` lists every other
+Base that State represents, including commits beyond a still-pending input and a Base whose root
+has committed while one of its nodes still awaits validation. The client replays no node of an
+incorporated Base, so replay never charges it again. A Base on which the server has executed
+nothing is not listed, and the client keeps replaying it.
+
+Outcomes/identities omitted because they precede the
 acknowledged resolved watermark need not be repeated. A fresh checkpoint plus watermark
 must suffice to recover after packet loss; a delta requires its declared base revision.
 
@@ -472,11 +527,10 @@ and cannot be reconstructed from that checkpoint, use authority recovery rather 
 it against an incompatible state. Lost results are retransmitted under the same request ID
 or recovered from a fresh authoritative checkpoint. Disconnect retires the epoch and clears
 local speculation; reconnect requires a new epoch/checkpoint before predicting.
-The resolved-input watermark MUST NOT exceed the highest input sequence allocated in that
-epoch. An invalid watermark triggers resynchronization without retiring request identities
+`ResolvedThrough` MUST NOT exceed the highest Base allocated in that epoch. An invalid watermark triggers resynchronization without retiring request identities
 or advancing input allocation.
 
-Example: input 10 predicts cost 10 from Mana 100, then input 11 predicts cost 20. Authority
+Example: the input with Base 10 predicts cost 10 from Mana 100, then Base 11 predicts cost 20. Authority
 rejects input 10 and includes an unrelated Mana +5 effect in its checkpoint (Mana 105).
 Replaying still-eligible input 11 once yields Mana 85, not 80 or 100. If input 11 is already
 included, use the authoritative Mana directly without charging it again. If input 11's child

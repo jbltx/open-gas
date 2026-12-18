@@ -74,6 +74,7 @@ N9-future-watermark.json
 N9-local-failure-receipt.json
 N9-stale-update-is-not-validated.json
 N9-terminal-outcome-changed.json
+N9-watermark-allocation-boundary.json
 N9-watermark-pending.json
 N9-wrong-owner-or-epoch.json
 R1-float-and-integer.json
