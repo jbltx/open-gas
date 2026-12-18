@@ -313,6 +313,22 @@
           }
         }
       ]
+    },
+    "Metadata": {
+      "type": "object",
+      "description": "Display data for tools and UI (§9.1). Never changes how the effect applies.",
+      "additionalProperties": false,
+      "properties": {
+        "DisplayName": {
+          "type": "string"
+        },
+        "Description": {
+          "type": "string"
+        },
+        "Icon": {
+          "type": "string"
+        }
+      }
     }
   },
   "$defs": {

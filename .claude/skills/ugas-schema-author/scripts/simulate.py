@@ -216,7 +216,7 @@ MODIFIER_KEYS = ("attribute", "operation", "value", "channel")
 # them wholesale, so the error should say they are unsupported rather than typos.
 SPEC_ONLY_EFFECT_KEYS = frozenset({
     "executions", "effecttags", "grantedabilities", "gameplaycues",
-    "area", "$schema",
+    "area", "metadata", "$schema",
 })
 
 

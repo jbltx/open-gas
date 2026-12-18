@@ -122,8 +122,9 @@ How to read it:
 - **Validate what you write.** Outside the UGAS repository, run
   `python3 <this skill's directory>/scripts/validate_dir.py <directory of the entity files>`.
   It checks every document against these schemas and every name against the set, and
-  the set is done when it reports `all_valid: true`. `Metadata`, for one, exists on
-  some entities and not on others (a Gameplay Effect has none): the validator tells.
+  the set is done when it reports `all_valid: true`. A field that reads as natural can
+  still be missing from a schema (a tag registry has no `Metadata`; each tag carries
+  its own `Description`): the validator tells.
 """
 
 

@@ -304,7 +304,7 @@ If the game uses none, say so. Never leave a mechanic resting on an unlisted sea
 - **No placeholder scalars.** Use real values; tokens like `string`/`float` fail validation.
 - **Closed schemas.** A field the schema does not define fails validation — never add one to
   carry a note; use a YAML comment, or `Metadata` on an entity whose schema defines it (a
-  Gameplay Effect and a tag registry have none).
+  tag registry has none: each tag carries its own `Description`).
 - **Validate and fix.** One path, and it works in a project that has nothing of UGAS but
   these files:
 
