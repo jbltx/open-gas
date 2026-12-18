@@ -465,7 +465,12 @@ a complete suffix after the restore checkpoint within BOTH window limits and the
 record/action/byte limits. Replaying MUST use the recorded DeltaTime, input order, keys,
 seeds, and RNG positions; allocating new identities or reading current wall-clock time changes
 the simulation. No RPCs, remote validation calls, or duplicate presentation may escape replay.
-Recheck activation requirements against the corrected state before each replayed activation.
+Before each replayed activation, run every activation check of §8.3 against the corrected state,
+as `RecheckMutableRequirements` does before Commit (§8.4). The attempt being replayed is excluded
+from the conflicting-activation check: an attempt that State holds as pending under the same
+`(Base, Sub)` is that attempt, not a conflict. The first prediction runs the same checks. An
+activation refused by any of them (grant, conflicting activation, required or blocking tag, a
+block by an active ability, cooldown, cost, range) is ineligible.
 An ineligible activation and its dependent descendants MUST NOT spend resources or grant
 tags/cooldowns; remove their speculation while retaining the original authoritative request.
 Other eligible branches may still replay.

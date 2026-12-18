@@ -432,6 +432,88 @@ class BehaviorConformanceTests(unittest.TestCase):
                           "N9-stale-update-is-not-validated"])
         self.assertEqual(failing(P__update=watermark_may_reach_next_base), ["N9-watermark-allocation-boundary"])
 
+    def test_corpus_pins_the_cancel_and_blocking_rules(self):
+        """§8.8.5 cancel and §13.8.5 replay recheck: each rule undone in the model must fail
+        exactly the scenarios listed."""
+        def failing(**patches):
+            failures = []
+            with contextlib.ExitStack() as stack:
+                for method, replacement in patches.items():
+                    stack.enter_context(patch.object(Prediction, method, replacement))
+                run(CORPUS, failures=failures)
+            return [id for id, _ in failures]
+
+        apply, cancel, update, show = (Prediction._apply, Prediction.cancel,
+                                       Prediction.update, Prediction._show_baseline)
+
+        # A cancel that also gives back the speculative cost and cooldown.
+        def refunding_cancel(model, base):
+            for node in model.requests.get(base, {}).get("nodes", ()):
+                label = f'{base}:{node["sub"]}'
+                if label in model.state["cooldowns"] and label not in model.cancelled:
+                    model.state["mana"] += node["cost"]
+                    model.state["cooldowns"].remove(label)
+            cancel(model, base)
+        def refunding_apply(model, request, replay=False, subs=None):
+            applied = apply(model, request, replay=replay, subs=subs)
+            for node in request["nodes"]:
+                label = f'{request["base"]}:{node["sub"]}'
+                if node["sub"] in applied and label in model.cancelled:
+                    model.state["mana"] += node["cost"]
+                    model.state["cooldowns"].remove(label)
+            return applied
+
+        # The old reading: a cancel stops presentation only and keeps the owned tag.
+        def tag_keeping_cancel(model, base):
+            tags = model.state["tags"][:]
+            cancel(model, base)
+            model.state["tags"] = tags
+        def tag_keeping_apply(model, request, replay=False, subs=None):
+            applied = apply(model, request, replay=replay, subs=subs)
+            model.state["tags"] += [f'{request["base"]}:{sub}' for sub in applied
+                                    if f'{request["base"]}:{sub}' in model.cancelled]
+            return applied
+        def unfiltered_baseline(model):
+            cancelled, model.cancelled = model.cancelled, set()
+            try:
+                show(model)
+            finally:
+                model.cancelled = cancelled
+
+        # The cancel record does not survive rollback, so replay does not re-apply it.
+        def forgetting_update(model, revision, state, outcomes, **args):
+            model.cancelled.clear()
+            update(model, revision, state, outcomes, **args)
+
+        # The cancel record is retired at the watermark even while State still lists it.
+        def retired_at_watermark(model, revision, state, outcomes, **args):
+            through = args.get("resolved_through", 0)
+            if model.watermark <= through < model.next_base:
+                model.cancelled = {label for label in model.cancelled
+                                   if int(label.split(":")[0]) > through}
+            update(model, revision, state, outcomes, **args)
+
+        def ignoring_blockers(on_replay):
+            def mutated(model, request, replay=False, subs=None):
+                if replay == on_replay:
+                    request = {**request, "nodes": [{**node, "blocked_by": []}
+                                                    for node in request["nodes"]]}
+                return apply(model, request, replay=replay, subs=subs)
+            return mutated
+
+        cancel_scenarios = ["N5-reconnect-clears-identities", "N6-cancel-ends-local-activation",
+                            "N6-cancel-wins"]
+        self.assertEqual(failing(), [])
+        self.assertEqual(failing(cancel=refunding_cancel, _apply=refunding_apply), cancel_scenarios)
+        self.assertEqual(failing(cancel=tag_keeping_cancel, _apply=tag_keeping_apply,
+                                 _show_baseline=unfiltered_baseline), cancel_scenarios)
+        self.assertEqual(failing(update=forgetting_update),
+                         ["N5-reconnect-clears-identities", "N6-cancel-ends-local-activation",
+                          "N6-cross-gc-overlay"])
+        self.assertEqual(failing(update=retired_at_watermark), ["N6-cancel-ends-local-activation"])
+        self.assertEqual(failing(_apply=ignoring_blockers(True)), ["N2-replay-rechecks-blocking-state"])
+        self.assertEqual(failing(_apply=ignoring_blockers(False)), ["N1-blocked-at-prediction"])
+
     def test_bad_fixture_cannot_silently_pass(self):
         original = load(CORPUS / "A1-success-duplicate.json")
         for mutation in (lambda c: c.update(version=2),
@@ -846,13 +928,13 @@ class BehaviorConformanceTests(unittest.TestCase):
         for base in range(1, 101):
             model.submit(base, [{"sub": 0, "parent": None, "cost": 10, "target": "enemy"}])
             model.cancel(base)
-            self.assertEqual(model.presentation_retired, {f"{base}:0"})
+            self.assertEqual(model.cancelled, {f"{base}:0"})
             # A terminal outcome alone is not yet a safe retirement watermark.
             model.update(2 * base - 1, baseline, [{"base": base, "accepted": [False]}],
                          resolved_through=base - 1)
-            self.assertEqual(model.presentation_retired, {f"{base}:0"})
+            self.assertEqual(model.cancelled, {f"{base}:0"})
             model.update(2 * base, baseline, [], resolved_through=base)
-            self.assertEqual(model.presentation_retired, set())
+            self.assertEqual(model.cancelled, set())
             self.assertEqual(model.terminal, {})
             self.assertEqual(model.requests, {})
             self.assertEqual(model.journal, [])

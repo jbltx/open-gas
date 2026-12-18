@@ -205,7 +205,7 @@ class Prediction:
         self.terminal = {}
         self.journal = []
         self.overlays = set()
-        self.presentation_retired = set()
+        self.cancelled = set()  # Base:Sub labels of locally cancelled attempts (§8.8.5)
         self.trace = []
         self.ready = True
         self.next_base = 1
@@ -218,15 +218,19 @@ class Prediction:
             if node["sub"] not in allowed:
                 continue
             label = f'{request["base"]}:{node["sub"]}'
+            held = self.state["tags"] + self.state["cooldowns"] + self.state["effects"]
             if ((node["parent"] is not None and node["parent"] not in applied)
-                    or self.state["mana"] < node["cost"]):
+                    or self.state["mana"] < node["cost"]
+                    or any(blocker in held for blocker in node.get("blocked_by", ()))):
                 self.trace.append("ineligible:" + label)
                 continue
             self.state["mana"] -= node["cost"]
             self.state["cooldowns"].append(label)
-            self.state["tags"].append(label)
             applied.append(node["sub"])
-            if node.get("target") and not node.get("authority_only") and label not in self.presentation_retired:
+            if label in self.cancelled:
+                continue  # ended locally: cost and cooldown stay, no owned tag, no presentation
+            self.state["tags"].append(label)
+            if node.get("target") and not node.get("authority_only"):
                 self.overlays.add(label)
         if applied:  # an activation that applied nothing was neither predicted nor replayed
             self.trace.append(("replay:" if replay else "predict:") + str(request["base"]))
@@ -261,7 +265,8 @@ class Prediction:
         payload = {"base": base, "nodes": deepcopy(nodes), "predictable": predictable,
                    "local_failure": local_failure, "late_nonpredictable": late_nonpredictable}
         # Identity is compared after defaults: an omitted optional node field equals its default.
-        identity = {**payload, "nodes": [{"target": None, "authority_only": False, **node} for node in nodes]}
+        identity = {**payload, "nodes": [{"target": None, "authority_only": False, "blocked_by": [], **node}
+                                         for node in nodes]}
         if base <= self.watermark:
             return  # retired identity; cannot execute again
         if base in self.requests:
@@ -302,9 +307,14 @@ class Prediction:
             return  # The original authoritative request remains outstanding.
         self._record({"kind": "request", "request": request, "subs": subs}, (self.now, self.frame))
 
-    def _discard(self, reason):
+    def _show_baseline(self):
+        """The baseline as shown locally: an attempt cancelled here is not shown active."""
         self.state = deepcopy(self.baseline)
+        self.state["tags"] = [tag for tag in self.state["tags"] if tag not in self.cancelled]
         self.overlays.clear()
+
+    def _discard(self, reason):
+        self._show_baseline()
         self.journal.clear()
         self.ready = False
         self.trace.append(reason)
@@ -344,8 +354,10 @@ class Prediction:
             return
         for n in self.requests[base]["nodes"]:
             label = f'{base}:{n["sub"]}'
-            self.presentation_retired.add(label)
+            self.cancelled.add(label)
             self.overlays.discard(label)
+        # §8.6 applied to the local activation: the owned tag goes, cost and cooldown stay.
+        self.state["tags"] = [tag for tag in self.state["tags"] if tag not in self.cancelled]
         self.trace.append("cancel:" + str(base))
         # Client intent is distinct from the server's eventual terminal outcome.
 
@@ -378,17 +390,18 @@ class Prediction:
             raise
         self.revision, self.watermark = revision, resolved_through
         self.baseline = deepcopy(state)
-        self.state = deepcopy(state)
-        self.overlays.clear()
         # Outcomes identify executions already incorporated, even past the watermark.
         incorporated = set(included or []) | set(resolved)
         self.terminal.update(resolved)
         for base in list(self.requests):
             if base <= resolved_through:
-                retired = self.requests.pop(base)
+                self.requests.pop(base)
                 self.terminal.pop(base, None)
-                self.presentation_retired.difference_update(
-                    f'{base}:{node["sub"]}' for node in retired["nodes"])
+        # A cancel record is kept until its request is past the watermark and State no
+        # longer holds the attempt active; until then the attempt is ended again locally.
+        self.cancelled = {label for label in self.cancelled
+                          if int(label.split(":")[0]) > resolved_through or label in state["tags"]}
+        self._show_baseline()
         if not complete_history:
             self._discard("resync")
             return
@@ -423,7 +436,7 @@ class Prediction:
             self.owner = owner
         self.requests.clear()
         self.terminal.clear()
-        self.presentation_retired.clear()
+        self.cancelled.clear()
         self.revision = self.watermark = 0
         self.next_base = 1
         self._discard("reconnect")
