@@ -18,6 +18,6 @@ Tags:
 Cost: GE_MendCost
 Cooldown: GE_MendCooldown
 Tasks:
-  - Type: ApplyEffectToSelf
+  - Type: ApplyEffectToOwner
     Params:
       EffectClass: GE_Mend

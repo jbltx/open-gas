@@ -20,7 +20,8 @@ python scripts/test_core_conformance.py       # prove the runner fails when it s
 ```
 
 Both need Python with `PyYAML` and `jsonschema` installed, also when the runner only
-compares another runtime's observations (`--results`).
+compares another runtime's observations (`--results`) or traces (`--traces`, see
+[Run traces](#run-traces)).
 
 ## Series
 
@@ -425,6 +426,75 @@ python scripts/run_core_conformance.py --results observed.json
 | `active` | `{"active": boolean}` |
 
 Every scenario must be present; a missing, extra or short entry fails.
+
+## Run traces
+
+A check observes one moment. A _trace_ is the whole run: every event, in the order it
+was processed, each with the complete state after it. It is what a viewer replays and
+what a grader keeps, and it means the same thing in every runtime.
+[`trace.schema.json`](trace.schema.json) defines it.
+
+```json
+{
+  "scenario": "P01-duration-over-period-executions",
+  "duration": 12,
+  "initial": {"current": {"Health": 100}, "base": {"Health": 100}, "tags": {}},
+  "events": [
+    {"at": 0, "event": "applied", "effect": "GE_Poison", "timeline": 0,
+     "state": {"current": {"Health": 100}, "base": {"Health": 100}, "tags": {}}},
+    {"at": 1, "event": "executed", "effect": "GE_Poison",
+     "state": {"current": {"Health": 95}, "base": {"Health": 95}, "tags": {}}}
+  ]
+}
+```
+
+- **State.** `current` and `base` hold every registered attribute; `tags` holds
+  `ExplicitTagCounts` (§7.2), every tag held with its count. A state is complete, not a
+  difference: a reader can start at any event.
+- **`initial`** is the controller once created and before its startup effects: its
+  Base Values and its owned tags (§4.3 steps 1 to 5).
+- **Events** are in processing order. The specification fixes that order (§9.3 rules 4
+  and 6, §10.7 rule 8), and due times are exact, so a trace does not depend on the
+  update step: two conforming runtimes produce the same trace.
+- **Effect events** carry `effect` and one of the names of the `events` check:
+  `applied`, `executed`, `expired`, `removed`, `merged`, `queued`, `rejected`. A queued
+  instance that starts running is `applied` at that moment, so every start and every
+  end of an instance is an event. A `rejected` event changes nothing and still carries
+  the state.
+- **Ability events** carry `ability` and one of `activated`, `rejected`, `ended`,
+  `cancelled`. `activated` comes when Commit is done (§8.4): after the `applied` events
+  of the cost and the cooldown, and with the activation's owned tags in its state.
+  `ended` and `cancelled` come after the owned tags are removed. A wait that completes
+  has no event of its own: what its next tasks do has.
+- **Generated effects have no event.** The effects a runtime generates for a
+  controller's owned tags and for an ability's owned tags (§9.7) have no name. Their
+  tags show in `initial` and in the state of `activated`.
+- **`timeline`** is the position, from 0, of the timeline entry that directly caused
+  the event: an application and its execution on application, an activation and its
+  Commit. It is absent on everything that follows later and on startup effects.
+- **Several controllers.** `initial_states` replaces `initial`, and every event has
+  `controller` (the controller the effect is on, or that owns the ability) and
+  `states`, the state of every controller after the event, in place of `state`. With
+  one controller no key names one, as in a scenario.
+
+The runner writes the reference implementation's traces, and compares a runtime's
+traces with them:
+
+```sh
+python scripts/run_core_conformance.py --trace traces/          # write <id>.trace.json
+python scripts/run_core_conformance.py --traces observed/       # compare a runtime's
+```
+
+Two traces are the same run when they have the same events in the same order, each
+with the same names and `timeline`, and when every time and every attribute value is
+equal within the [tolerance](#tolerance); tag counts are compared exactly. The
+reference implementation runs no scenario with engine parts, so a trace of series E is
+validated against the schema and not compared: two runtimes compare theirs with each
+other. Reference traces are generated, never written by hand and never stored here.
+The expectations of a scenario stay the authority, and a trace adds nothing to them.
+
+Not in a trace today: when an instance will expire, positions (fixed in a scenario),
+Gameplay Cues and presentation tasks.
 
 ## Reference implementation
 

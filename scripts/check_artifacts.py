@@ -267,7 +267,7 @@ def check_core(version_dir: Path, manifest: dict, errors: list[str]) -> None:
         if not result["scenarios"]:
             fail("core conformance: the packaged corpus holds no scenario", errors)
         expected = {p.name for p in corpus.glob("*.json")
-                    if p.name not in {"format.schema.json", "manifest.json"}}
+                    if p.name not in {"format.schema.json", "manifest.json", "trace.schema.json"}}
         listed = {Path(r["path"]).name for r in manifest["resources"]
                   if r["kind"] == "core-conformance"}
         if expected != listed:

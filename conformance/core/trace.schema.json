@@ -1,0 +1,237 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "UGAS run trace",
+  "description": "Every event of one run of a scenario, in processing order, each with the complete state after it. See README.md, 'Run traces'.",
+  "type": "object",
+  "required": [
+    "scenario",
+    "duration",
+    "events"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "scenario": {
+      "description": "The id of the scenario that was run.",
+      "type": "string"
+    },
+    "duration": {
+      "description": "The time the run was advanced to.",
+      "type": "number",
+      "minimum": 0
+    },
+    "initial": {
+      "description": "One controller: its state once created, before its startup effects.",
+      "$ref": "#/definitions/state"
+    },
+    "initial_states": {
+      "description": "Several controllers: the state of each once created, before any startup effect.",
+      "type": "object",
+      "minProperties": 2,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/state"
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/event"
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "initial"
+      ],
+      "properties": {
+        "events": {
+          "items": {
+            "required": [
+              "state"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "controller"
+                  ]
+                },
+                {
+                  "required": [
+                    "states"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "required": [
+        "initial_states"
+      ],
+      "properties": {
+        "events": {
+          "items": {
+            "required": [
+              "controller",
+              "states"
+            ],
+            "not": {
+              "required": [
+                "state"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "state": {
+      "description": "The complete state of one controller.",
+      "type": "object",
+      "required": [
+        "current",
+        "base",
+        "tags"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "current": {
+          "description": "The Current Value of every registered attribute (5.3, clamped).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "base": {
+          "description": "The Base Value of every registered attribute (5.2).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "tags": {
+          "description": "ExplicitTagCounts (7.2): every tag held, with its count.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": [
+        "at",
+        "event"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "description": "The time of the event: a due time, or the time of the call that caused it.",
+          "type": "number",
+          "minimum": 0
+        },
+        "event": {
+          "enum": [
+            "applied",
+            "executed",
+            "expired",
+            "removed",
+            "merged",
+            "queued",
+            "rejected",
+            "activated",
+            "ended",
+            "cancelled"
+          ]
+        },
+        "effect": {
+          "description": "The Name of the effect, for an effect event.",
+          "type": "string"
+        },
+        "ability": {
+          "description": "The Name of the ability, for an ability event.",
+          "type": "string"
+        },
+        "timeline": {
+          "description": "The position, from 0, of the timeline entry that directly caused the event. Absent for anything that follows later.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "controller": {
+          "description": "Several controllers: the controller the effect is on, or that owns the ability.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "state": {
+          "description": "One controller: its state after the event.",
+          "$ref": "#/definitions/state"
+        },
+        "states": {
+          "description": "Several controllers: the state of every controller after the event.",
+          "type": "object",
+          "minProperties": 2,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/state"
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "effect"
+          ],
+          "not": {
+            "required": [
+              "ability"
+            ]
+          },
+          "properties": {
+            "event": {
+              "enum": [
+                "applied",
+                "executed",
+                "expired",
+                "removed",
+                "merged",
+                "queued",
+                "rejected"
+              ]
+            }
+          }
+        },
+        {
+          "required": [
+            "ability"
+          ],
+          "not": {
+            "required": [
+              "effect"
+            ]
+          },
+          "properties": {
+            "event": {
+              "enum": [
+                "activated",
+                "rejected",
+                "ended",
+                "cancelled"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

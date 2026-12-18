@@ -63,8 +63,10 @@ REL_TOL = 1e-9
 ABS_TOL = 1e-9
 
 # Files of the corpus directory that are not scenarios.
-SUPPORT_FILES = frozenset({"README.md", "format.schema.json", "manifest.json"})
+SUPPORT_FILES = frozenset({"README.md", "format.schema.json", "manifest.json",
+                           "trace.schema.json"})
 FORMAT_SCHEMA = "format.schema.json"
+TRACE_SCHEMA = "trace.schema.json"
 # The series the reference implementation runs, and the one it does not.
 SERIES = "CBPXTG"
 ENGINE_SERIES = "E"
@@ -126,6 +128,7 @@ def load_corpus(corpus: Path) -> list:
     if not schema_path.is_file() and corpus.resolve() != DEFAULT_CORPUS.resolve():
         schema_path = DEFAULT_CORPUS / FORMAT_SCHEMA
         support.discard(FORMAT_SCHEMA)
+        support.discard(TRACE_SCHEMA)
     schema = load_json(schema_path)
     Draft7Validator.check_schema(schema)
     validator = Draft7Validator(schema)
@@ -575,6 +578,34 @@ class Reference:
             raise CorpusError(f"{scenario['id']}: the reference implementation "
                               f"rejects the scenario: {exc}") from exc
         self.clamping = {a["Name"]: a.get("Clamping", {}) for a in self.world["attributes"]}
+        # Config entries that come before the timeline: the generated owned-tags
+        # effect, then the startup effects (see `simulator_config`).
+        self.offset = (1 if self.world["owned_tags"] else 0) + len(self.world["startup"])
+
+    def trace_document(self) -> dict:
+        """The run as a trace (`trace.schema.json`): every event in processing
+        order, each with the controller's complete state after it."""
+        def state(event) -> dict:
+            return {"current": dict(event.attributes), "base": dict(event.base_values),
+                    "tags": {t: n for t, n in sorted(event.tags.items()) if n > 0}}
+
+        initial = {"current": dict(self.trace.initial_attributes),
+                   "base": dict(self.trace.initial_base_values), "tags": {}}
+        events = []
+        for event in self.trace.events:
+            if event.effect == OWNED_TAGS_EFFECT:
+                # A generated effect has no event of its own: the controller's
+                # owned tags are part of the state it is created with.
+                initial = state(event)
+                continue
+            entry = {"at": event.time, "event": EVENT_NAMES[event.kind],
+                     "effect": event.effect}
+            if event.application is not None and event.application >= self.offset:
+                entry["timeline"] = event.application - self.offset
+            entry["state"] = state(event)
+            events.append(entry)
+        return {"scenario": self.scenario["id"], "duration": self.scenario["duration"],
+                "initial": initial, "events": events}
 
     def index(self, timeline_id: str) -> int:
         if timeline_id not in self.indices:
@@ -736,6 +767,129 @@ def compare(expectation: dict, observed, rel_tol: float = REL_TOL,
     return problems
 
 
+# --------------------------------------------------------------------- traces
+def trace_validator() -> Draft7Validator:
+    schema = load_json(DEFAULT_CORPUS / TRACE_SCHEMA)
+    Draft7Validator.check_schema(schema)
+    return Draft7Validator(schema)
+
+
+def state_problems(expected: dict, observed: dict, rel_tol: float, abs_tol: float) -> list:
+    problems = []
+    for key in ("current", "base"):
+        want, got = expected[key], observed[key]
+        if set(want) != set(got):
+            problems.append(f"{key} holds {sorted(got)}, expected {sorted(want)}")
+            continue
+        for name in sorted(want):
+            if not numbers_equal(got[name], want[name], rel_tol, abs_tol):
+                problems.append(f"{key} {name} is {got[name]!r}, expected {want[name]!r}")
+    if expected["tags"] != observed["tags"]:
+        problems.append(f"tags are {observed['tags']!r}, expected {expected['tags']!r}")
+    return problems
+
+
+def compare_traces(expected: dict, observed: dict, rel_tol: float = REL_TOL,
+                   abs_tol: float = ABS_TOL) -> list:
+    """Problems that make `observed` a different run from `expected`. Both are
+    single-controller traces that already validate against the schema."""
+    problems = []
+    if observed["scenario"] != expected["scenario"]:
+        problems.append(f"scenario is {observed['scenario']!r}")
+    if not numbers_equal(observed["duration"], expected["duration"], rel_tol, abs_tol):
+        problems.append(f"duration is {observed['duration']!r}, expected "
+                        f"{expected['duration']!r}")
+    if "initial" not in observed:
+        return problems + ["the trace names controllers, the scenario has one"]
+    problems += [f"initial: {p}" for p in
+                 state_problems(expected["initial"], observed["initial"], rel_tol, abs_tol)]
+    want, got = expected["events"], observed["events"]
+    if len(want) != len(got):
+        problems.append(f"{len(got)} event(s), expected {len(want)}")
+    for number, (e, o) in enumerate(zip(want, got)):
+        label = f"events[{number}] ({e['event']} {e['effect']} at {e['at']:g})"
+        if (o["event"], o.get("effect"), o.get("ability")) != (e["event"], e["effect"], None):
+            name = o.get("effect", o.get("ability"))
+            problems.append(f"{label}: is {o['event']} {name}")
+            # Everything after an event out of place differs too: report the first.
+            break
+        if not numbers_equal(o["at"], e["at"], rel_tol, abs_tol):
+            problems.append(f"{label}: at {o['at']!r}")
+        if o.get("timeline") != e.get("timeline"):
+            problems.append(f"{label}: timeline is {o.get('timeline')!r}, expected "
+                            f"{e.get('timeline')!r}")
+        problems += [f"{label}: {p}" for p in
+                     state_problems(e["state"], o["state"], rel_tol, abs_tol)]
+    return problems
+
+
+def reference_traces(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None) -> dict:
+    """`{scenario id: trace}` for every scenario the reference implementation runs.
+    A scenario with engine parts has no reference trace."""
+    genres = genres or corpus.parent.parent / "genres"
+    return {s["id"]: Reference(s, genres).trace_document()
+            for s in load_corpus(corpus) if not engine_parts(s)}
+
+
+def write_traces(out: Path, corpus: Path = DEFAULT_CORPUS, genres: Path | None = None) -> int:
+    out.mkdir(parents=True, exist_ok=True)
+    traces = reference_traces(corpus, genres)
+    for scenario_id, trace in traces.items():
+        (out / f"{scenario_id}.trace.json").write_text(
+            json.dumps(trace, indent=2) + "\n", encoding="utf-8")
+    return len(traces)
+
+
+def check_traces(directory: Path, corpus: Path = DEFAULT_CORPUS, genres: Path | None = None,
+                 rel_tol: float = REL_TOL, abs_tol: float = ABS_TOL) -> dict:
+    """Compare a runtime's traces with the reference's. Returns
+    `{"traces": compared, "validated": schema-only, "failures": [...]}`.
+
+    Every scenario the reference runs needs `<id>.trace.json` in `directory`. A
+    scenario with engine parts has no reference trace: its file, when present, is
+    validated against the schema and not compared."""
+    genres = genres or corpus.parent.parent / "genres"
+    validator = trace_validator()
+    scenarios = load_corpus(corpus)
+    known = {s["id"] for s in scenarios}
+    failures, compared, validated = [], 0, 0
+    for path in sorted(directory.iterdir()):
+        if not path.name.endswith(".trace.json") or path.name[:-11] not in known:
+            failures.append(f"{path.name}: not the trace of a scenario of this corpus")
+    for scenario in scenarios:
+        sid = scenario["id"]
+        path = directory / f"{sid}.trace.json"
+        engine = bool(engine_parts(scenario))
+        if not path.is_file():
+            if not engine:
+                failures.append(f"{sid}: no trace ({path.name})")
+            continue
+        try:
+            observed = load_json(path)
+        except CorpusError as exc:
+            failures.append(str(exc))
+            continue
+        errors = sorted(validator.iter_errors(observed), key=lambda e: list(e.path))
+        if errors:
+            first = errors[0]
+            location = "/".join(str(p) for p in first.path) or "(root)"
+            failures.append(f"{sid}: trace does not match trace.schema.json at "
+                            f"{location}: {first.message}")
+            continue
+        if engine:
+            validated += 1
+            continue
+        compared += 1
+        try:
+            expected = Reference(scenario, genres).trace_document()
+        except CorpusError as exc:
+            failures.append(str(exc))
+            continue
+        failures += [f"{sid}: trace: {p}" for p in
+                     compare_traces(expected, observed, rel_tol, abs_tol)]
+    return {"traces": compared, "validated": validated, "failures": failures}
+
+
 def where_of(expectation: dict) -> str:
     for key in ("at", "after", "before", "until", "id"):
         if key in expectation:
@@ -817,6 +971,13 @@ def main(argv=None) -> int:
     parser.add_argument("--results", type=Path,
                         help="observations from another runtime, instead of running "
                              "the reference implementation")
+    parser.add_argument("--trace", type=Path, metavar="DIR",
+                        help="also write the reference implementation's trace of "
+                             "every scenario it runs to DIR/<id>.trace.json")
+    parser.add_argument("--traces", type=Path, metavar="DIR",
+                        help="compare another runtime's traces (DIR/<id>.trace.json) "
+                             "with the reference implementation's, instead of "
+                             "checking expectations")
     parser.add_argument("--rel-tol", type=tolerance, default=REL_TOL, metavar="TOL",
                         help="relative tolerance for attribute values and event times "
                              f"in --results (default and minimum: {REL_TOL:g})")
@@ -825,14 +986,41 @@ def main(argv=None) -> int:
                              f"in --results (default and minimum: {ABS_TOL:g})")
     args = parser.parse_args(argv)
     loosened = (args.rel_tol, args.abs_tol) != (REL_TOL, ABS_TOL)
-    if loosened and not args.results:
-        parser.error("--rel-tol and --abs-tol apply to --results only: the reference "
-                     "implementation is held to the corpus's own tolerance")
+    if loosened and not (args.results or args.traces):
+        parser.error("--rel-tol and --abs-tol apply to --results and --traces only: "
+                     "the reference implementation is held to the corpus's own tolerance")
+    if args.traces and (args.results or args.trace):
+        parser.error("--traces is a mode of its own: it cannot be combined with "
+                     "--results or --trace")
+    if args.traces:
+        try:
+            if not args.traces.is_dir():
+                raise CorpusError(f"trace directory {args.traces} does not exist")
+            outcome = check_traces(args.traces, args.corpus, args.genres,
+                                   args.rel_tol, args.abs_tol)
+        except CorpusError as exc:
+            for line in str(exc).splitlines():
+                print(f"FAIL {line}")
+            print("core conformance: FAILED — the corpus could not be loaded")
+            return 1
+        for failure in outcome["failures"]:
+            print(f"FAIL {failure}")
+        mode = "traces"
+        if loosened:
+            mode += f", rel-tol {args.rel_tol:g}, abs-tol {args.abs_tol:g}"
+        status = "FAILED" if outcome["failures"] else "ok"
+        print(f"core conformance ({mode}): {status} — {outcome['traces']} trace(s) "
+              f"compared, {outcome['validated']} validated only, "
+              f"{len(outcome['failures'])} failure(s)")
+        return 1 if outcome["failures"] else 0
     try:
         results = load_json(args.results) if args.results else None
         if results is not None and not isinstance(results, dict):
             raise CorpusError(f"{args.results.name}: expected an object keyed by scenario id")
         outcome = run(args.corpus, args.genres, results, args.rel_tol, args.abs_tol)
+        if args.trace:
+            written = write_traces(args.trace, args.corpus, args.genres)
+            print(f"wrote {written} reference trace(s) to {args.trace}")
     except CorpusError as exc:
         for line in str(exc).splitlines():
             print(f"FAIL {line}")
