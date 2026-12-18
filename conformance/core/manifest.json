@@ -14,6 +14,8 @@
     "B12-write-to-another-attribute-leaves-base",
     "B13-instant-multiply-is-clamped",
     "B14-instant-at-the-instant-of-removal",
+    "B15-initial-base-value-is-stored-as-given",
+    "B16-first-write-re-clamps-an-initial-base-value",
     "C01-spec-worked-example",
     "C02-same-channel-adds",
     "C03-no-channel-is-singleton",
@@ -86,6 +88,8 @@
     "X16-removing-a-queued-instance",
     "X17-merge-returns-the-existing-handle",
     "X18-tag-tests-match-whole-segments",
-    "X19-application-and-removal-at-one-instant"
+    "X19-application-and-removal-at-one-instant",
+    "X20-queued-instance-executes-in-the-order-it-started",
+    "X21-queued-instance-is-last-applied-from-its-start"
   ]
 }
