@@ -415,4 +415,16 @@ The sections above say what a device input becomes. This one says which GC recei
 . *Not state.* Which GC a player controls is not GC state. It is not saved (§14), and it says nothing about affiliation (§17.2): a bot on the player's side is not controlled by the player.
 . *Networked titles.* `PlayerIndex` numbers the players of one machine. Which machine's player controls which GC is decided by the title's session logic; a placement's `PlayerIndex` is then the default for a single machine.
 
+==== 11.10 Input and Time
+
+The sections above describe input per frame. This one fixes how input meets tick time (§9.2), so that two runtimes given the same input calls at the same times reach the same state.
+
+. *An input change is an outside call.* A change of a Device Input reaches the runtime as a call, made at the current tick time. Changes are processed in the order of the calls. They are calls made from outside an ability: at one instant they come before the waits, periodic executions and expiries due at it (§9.3 rule 4, §10.7 rule 8).
+. *When an Action is on.* A binding is on when its input is nonzero, or, for a chord, when all of its inputs are. An Action is on when at least one of its bindings is on, among the mappings that apply to its Action Set: the mappings of the current platform together with the mappings that name no platform (§11.5). Several bindings of one Action are alternatives; several `Inputs` of one `Digital` binding are a chord.
+. *Edges.* `OnPressed` triggers when the Action turns on, and `OnReleased` when it turns off. Every edge triggers, in call order: a press and a release delivered between two updates are a press and a release, not nothing.
+. *`WhileHeld`.* A `WhileHeld` Action triggers when it turns on, and then once at each later update of the runtime while it is still on, after the input calls of that update. It is the one trigger whose count depends on the update rate. An ability bound to it is paced by its own cooldown or duration, and it activates again at the first update at or after the instant its requirements pass.
+. *A set that becomes active under a held input.* When an Action Set becomes active while an input bound to one of its Actions is already held, that Action stays off until the input is released: nothing is triggered, and the next press turns it on. A player who holds Fire while leaving a vehicle does not fire on foot.
+. *A set that stops being active.* When an Action Set stops being active, each of its Actions that is on turns off, unless another active set still provides it. `OnReleased` does not trigger, since the player released nothing, but the Action is no longer held: a `WaitInputRelease` on it completes (§10.8).
+. *Equal priority.* When two active sets of equal `Priority` contain the same Action, the set whose `Name` comes first in ordinal string order wins for that Action (§11.3 rule 3). Authors SHOULD give such sets different priorities.
+
 '''
