@@ -83,6 +83,22 @@
     "keyword": "additionalProperties",
     "path": "ActiveEffects/0"
   },
+  "curve_no_points.yaml": {
+    "keyword": "minItems",
+    "path": "Points"
+  },
+  "curve_point_missing_out.yaml": {
+    "keyword": "required",
+    "path": "Points/1"
+  },
+  "curve_point_pair.yaml": {
+    "keyword": "type",
+    "path": "Points/0"
+  },
+  "curve_point_x_y.yaml": {
+    "keyword": "required",
+    "path": "Points/0"
+  },
   "effect_bad_duration_policy.yaml": {
     "keyword": "enum",
     "path": "DurationPolicy"

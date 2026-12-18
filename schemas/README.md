@@ -9,12 +9,14 @@ This directory contains formal schema definitions for the Universal Gameplay Abi
 | **Gameplay Controller** | `gameplay_controller.json` | `gameplay_controller.yaml` | Interface schema for the Gameplay Controller (GC), the central hub managing abilities, effects, attributes, and tags |
 | **Attribute Set** | `attribute_set.json` | `attribute_set.yaml` | Schema for attribute collections that group related attributes. Each attribute (base value, clamping, replication settings) is written as a member of a set; there is no attribute document |
 | **Gameplay Effect** | `gameplay_effect.json` | `gameplay_effect.yaml` | Schema for effects that modify attributes, grant tags/abilities, with duration and magnitude definitions |
+| **Curve** | `curve.json` | `curve.yaml` | Schema for a named table of points that a ScalableFloat magnitude reads at the effect's level |
 | **Gameplay Ability** | `gameplay_ability.json` | `gameplay_ability.yaml` | Schema for ability definitions with tag-based activation requirements and blocking rules |
 | **Gameplay Tag** | `gameplay_tag.json` | `gameplay_tag.yaml` | Schema for the tag registry defining semantic state labels in hierarchical notation |
 | **Input Action** | `input_action.json` | `input_action.yaml` | Schema for named semantic input intents with value types and trigger behaviors |
 | **Input Action Set** | `input_action_set.json` | `input_action_set.yaml` | Schema for context-based groups of actions with tag-driven activation |
 | **Input Mapping** | `input_mapping.json` | `input_mapping.yaml` | Schema for bindings between device inputs and actions, with chording, composition, and modifiers |
 | **Input Modifier** | `input_modifier.json` | `input_modifier.yaml` | Schema for reusable input signal processing steps (dead zones, sensitivity, response curves) |
+| **Scene** | `scene.json` | `scene.yaml` | Schema for a scene: controller placements, regions and spawn points |
 
 ## Schema Format
 

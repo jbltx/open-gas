@@ -278,7 +278,6 @@ must do:
 | Attribute thresholds (death at `Health` 0, exhaustion, level-up) | none — describe the trigger and the effect to apply |
 | Execution calculations | `Executions[].CalculatorClass` (`ExecCalc_*`) |
 | Magnitude calculators | `Magnitude.CalculatorClass` (`MMC_*`) |
-| Curve tables | `Magnitude.Curve` |
 | Input-modifier calculators | `CalculatorClass` on the modifier |
 | Presentation and extension tasks | `Tasks[].Type` |
 | Gameplay events | `Params.EventTag` of a `WaitGameplayEvent` |

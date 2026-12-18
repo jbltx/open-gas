@@ -112,7 +112,7 @@ Rules that the schemas alone do not make obvious:
 Read `references/schemas.md` for the full schema definitions. Always refer to it when
 generating entity files — never guess at field names or allowed values.
 
-> The schema definitions are **bundled** in `references/schemas.md` — all 10 schemas, generated
+> The schema definitions are **bundled** in `references/schemas.md` — all 11 schemas, generated
 > verbatim from the UGAS repository's `schemas/` (never edit it by hand) — so authoring works
 > fully offline. The `$schema` URL you stamp is a canonical *identifier*, not a runtime fetch.
 > If you need spec prose beyond the schemas (mechanic semantics, section references), read `spec/`
@@ -370,6 +370,15 @@ Use these as starting points when the user describes a mechanic:
 - Choose the `ExecutionPolicy` for re-application (§9.6): `RunInMerge` to refresh one
   instance, `RunInParallel` (default) for independent instances that all contribute, with
   `MaxInstances` as the cap
+
+### Scaling with level
+- A `curve` document: a `Name` and `Points` of `{In, Out}` in strictly ascending `In` (§9.4.2)
+- The magnitude names it: `Type: ScalableFloat` with `Curve: <Name>`. With a `Value` too the
+  result is `Value × Curve(Level)`, so `Value: -1` turns a damage curve into a Health loss
+- `Level` is the level the effect is applied at: the ability's level for an effect a task
+  applies, `1` for a scene region
+- The curve is linear between two points and flat outside them; one point is a constant
+- A `Curve` that names no curve document is a broken reference, not an engine seam
 
 ### Resource cost
 - `Instant` effect with negative `Add` to the resource attribute

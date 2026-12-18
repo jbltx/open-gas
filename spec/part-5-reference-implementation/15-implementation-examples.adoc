@@ -283,10 +283,6 @@ the dependency must be visible rather than implied.
 | The body of each custom magnitude calculation (§9.4.2).
 | `Magnitude.CalculatorClass` (`MMC_*`)
 
-| Curve tables
-| The `(x, y)` keys of each named curve (§9.4.2).
-| `Magnitude.Curve`
-
 | Input-modifier calculators
 | The body of a `Custom` input modifier (§11).
 | `CalculatorClass` on the modifier
@@ -323,8 +319,8 @@ name.
 
 A distributed data set — a genre pack, a sample, a title's exported definitions — MUST list the
 engine seams it depends on, in an "Engine seams" section of its documentation. Each entry names the
-seam, the identifier the data uses for it (a calculator class, a task type, an event tag, a curve
-name) where there is one, and what a runtime must do for the data to play as intended. A data set
+seam, the identifier the data uses for it (a calculator class, a task type, an event tag) where
+there is one, and what a runtime must do for the data to play as intended. A data set
 that uses none says so. A reader must be able to tell from that list alone what has to be written in
 engine code before the data set is playable.
 

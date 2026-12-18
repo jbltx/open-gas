@@ -37,18 +37,19 @@ How to read it:
 
 ## Contents
 
-10 schemas:
+11 schemas:
 
 1. [Attribute Set](#attribute-set) — `schemas/attribute_set.yaml` — §5, §6
 2. [Gameplay Tag (tag registry)](#gameplay-tag-tag-registry) — `schemas/gameplay_tag.yaml` — §7
 3. [Gameplay Effect](#gameplay-effect) — `schemas/gameplay_effect.yaml` — §9
-4. [Gameplay Ability](#gameplay-ability) — `schemas/gameplay_ability.yaml` — §8, §10.7–10.8
-5. [Gameplay Controller](#gameplay-controller) — `schemas/gameplay_controller.yaml` — §4
-6. [Input Action](#input-action) — `schemas/input_action.yaml` — §11
-7. [Input Modifier](#input-modifier) — `schemas/input_modifier.yaml` — §11
-8. [Input Mapping](#input-mapping) — `schemas/input_mapping.yaml` — §11
-9. [Input Action Set](#input-action-set) — `schemas/input_action_set.yaml` — §11
-10. [Scene](#scene) — `schemas/scene.yaml` — §18
+4. [Curve](#curve) — `schemas/curve.yaml` — §9.4.2
+5. [Gameplay Ability](#gameplay-ability) — `schemas/gameplay_ability.yaml` — §8, §10.7–10.8
+6. [Gameplay Controller](#gameplay-controller) — `schemas/gameplay_controller.yaml` — §4
+7. [Input Action](#input-action) — `schemas/input_action.yaml` — §11
+8. [Input Modifier](#input-modifier) — `schemas/input_modifier.yaml` — §11
+9. [Input Mapping](#input-mapping) — `schemas/input_mapping.yaml` — §11
+10. [Input Action Set](#input-action-set) — `schemas/input_action_set.yaml` — §11
+11. [Scene](#scene) — `schemas/scene.yaml` — §18
 
 ---
 
@@ -739,6 +740,83 @@ Metadata:
   DisplayName: Burning
   Description: Standing in lava burns for 5 Health every second
   Icon: ui/icons/burning.png
+```
+
+---
+
+## Curve
+
+A named table of points that a ScalableFloat magnitude reads at the effect's level.
+
+Schema id: `https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/curve.json`. Spec: §9.4.2.
+
+### Schema (`schemas/curve.yaml`)
+
+```yaml
+# Curve Definition Schema
+# Based on UGAS Specification %%UGAS_VERSION%% - Section 9.4.2
+
+type: object
+required:
+  - Name
+  - Points
+additionalProperties: false
+properties:
+  $schema:
+    type: string
+    description: Schema URL this document declares; ignored by runtimes
+  Name:
+    type: string
+    minLength: 1
+    description: Unique identifier for this curve. A ScalableFloat magnitude names it in Curve (§9.4.2)
+  Points:
+    type: array
+    minItems: 1
+    description: >-
+      The points of the curve, in strictly ascending In. The curve is evaluated by linear
+      interpolation between the two neighbouring points, and is the first or last point's Out
+      outside their range. One point is a constant (§9.4.2).
+    items:
+      type: object
+      required:
+        - In
+        - Out
+      additionalProperties: false
+      properties:
+        In:
+          type: number
+          description: The input value of this point. With CurveInput Level, the level
+        Out:
+          type: number
+          description: The value of the curve at In
+  Metadata:
+    type: object
+    additionalProperties: false
+    properties:
+      DisplayName:
+        type: string
+        description: Name shown in tools
+      Description:
+        type: string
+```
+
+### Example (`schemas/examples/damage_by_level_curve.yaml`)
+
+```yaml
+# Example: Curve
+# The damage of SimpleDamageEffect at each level (§9.4.2). The effect multiplies it by -1, so the
+# curve reads as damage: 25 at level 1, 60 at level 5, 42.5 at level 3 (halfway between the two
+# points around it) and 90 from level 10 up.
+
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/curve.json
+Name: DamageByLevel
+Points:
+  - { In: 1, Out: 25 }
+  - { In: 5, Out: 60 }
+  - { In: 10, Out: 90 }
+Metadata:
+  DisplayName: Damage by level
+  Description: Damage dealt by a spell at each ability level
 ```
 
 ---
