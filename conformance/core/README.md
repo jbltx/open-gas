@@ -168,7 +168,8 @@ ability's task sequence is written out as timeline entries — `ApplyEffectToOwn
 becomes an application, `RemoveEffectFromOwner` a `remove_at`, a held input the
 interval between them — and the entry's `comment` names the ability and the tasks.
 Engine seams (a threshold reaction, a region entering) appear the same way, as an
-application at the time the seam would fire.
+application at the time the seam would fire. A scenario of series E can write a region
+itself: see [Scenes, regions and movement](#scenes-regions-and-movement).
 
 `duration` is how far the clock is advanced. Time is in the runtime's tick-time units
 (§9.2): a scenario time is the amount passed to the runtime's update, so an engine

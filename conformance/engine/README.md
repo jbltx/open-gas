@@ -71,10 +71,11 @@ steps as well as small ones. Run them, like the core corpus, at several step siz
 `E17` to `E36` use a scene. They follow the harness rules under "Scenes, regions and
 movement" in the core README: membership is evaluated at load and at each `evaluate`
 entry only, and an evaluation comes before the waits, executions and expiries of its
-instant. `E22`, `E24` to `E26`, `E33` and `E35` rest on readings of §17.4 and §18.2
-that the specification states as of the same change: a scene with an authoring error
-is not loaded at all, entries and exits are decided once per region per evaluation, an
-evaluation precedes the expiries of its instant, and a box is rotated by `q v q*`.
+instant. Some of them rest on readings of §17.4 and §18.2 that a companion change to the
+specification states: `E22` that a scene with an authoring error is not loaded at all,
+`E26` that a region's exits are decided at its turn and not computed again, `E33` that
+an evaluation precedes the expiries of its instant, and `E35` that a box's
+`Orientation` is applied as `q v q*`.
 
 `manifest.json` lists every scenario id, and the directory holds exactly those files
 plus this README and the manifest.

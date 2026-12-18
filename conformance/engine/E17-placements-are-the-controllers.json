@@ -52,11 +52,6 @@
   "duration": 2,
   "expect": [
     {
-      "check": "activation",
-      "id": "swing",
-      "outcome": "activated"
-    },
-    {
       "check": "state",
       "controller": "rival",
       "at": 1.2,

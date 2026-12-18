@@ -7,11 +7,11 @@
     "9.7",
     "18.2"
   ],
-  "comment": "Recruit: Armor 10, owned tags [Unit], startup effect Recruit (Infinite, Armor +5, ApplicationBlockedTags Rank.Elite). The placement adds StartupTags [Rank.Elite, Unit] and StartupEffects [EliteArmor] (Infinite, Armor +20, ApplicationRequiredTags Rank.Elite). 18.2 rule 3: the 4.3 sequence first (owned tags, then Recruit, which Rank.Elite does not block yet: +5), then the StartupTags effect, then EliteArmor, which now finds Rank.Elite: +20. Armor 10 + 5 + 20 = 35, base 10. Unit is held twice, once by the configuration's generated effect and once by the placement's (18.2 rule 5); Rank.Elite once. Tags before Recruit would give 30 (Recruit blocked); EliteArmor before the tags would give 15 (EliteArmor rejected).",
+  "comment": "Cadet: Armor 10, owned tags [Unit], startup effect Recruit (Infinite, Armor +5, ApplicationBlockedTags Rank.Elite). The placement adds StartupTags [Rank.Elite, Unit] and StartupEffects [EliteArmor] (Infinite, Armor +20, ApplicationRequiredTags Rank.Elite). 18.2 rule 3: the 4.3 sequence first (owned tags, then Recruit, which Rank.Elite does not block yet: +5), then the StartupTags effect, then EliteArmor, which now finds Rank.Elite: +20. Armor 10 + 5 + 20 = 35, base 10. Unit is held twice, once by the configuration's generated effect and once by the placement's (18.2 rule 5); Rank.Elite once. Tags before Recruit would give 30 (Recruit blocked); EliteArmor before the tags would give 15 (EliteArmor rejected).",
   "world": {
     "configurations": [
       {
-        "name": "Recruit",
+        "name": "Cadet",
         "attributes": [
           {
             "Name": "Armor",
@@ -60,7 +60,7 @@
       "Name": "Parade",
       "Placements": [
         {
-          "Controller": "Recruit",
+          "Controller": "Cadet",
           "InstanceId": "elite",
           "Position": [
             0,
