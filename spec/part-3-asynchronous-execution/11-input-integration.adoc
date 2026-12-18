@@ -345,7 +345,7 @@ When `UserConfigurable` is `true`, the runtime SHOULD expose the modifier's para
 
 ==== 11.7 Input Buffering
 
-Input buffering allows players to queue inputs during animations or recovery frames. Each local player (§11.9) has one buffer, ordered by arrival. An entry is governed by the `InputBuffer` field of the Action Set that contains its Action (see §11.3). An Action Set without one, or with `Enabled: false`, does not buffer:
+Input buffering allows players to queue inputs during animations or recovery frames. Each local player (§11.9) has one buffer, ordered by arrival. An entry is governed by the `InputBuffer` field of the Action Set its trigger came through: the set that provided the Action when the trigger was made (§11.3). The entry records that set when it is buffered. An Action Set without one, or with `Enabled: false`, does not buffer:
 
 [source,typescript]
 ----
@@ -361,12 +361,12 @@ struct InputBufferConfig {
 }
 ----
 
-When input buffering is enabled for the Action Set that contains an Action:
+When input buffering is enabled for the Action Set that provides an Action:
 
-1. *What enters the buffer.* A trigger of the Action that comes from an input call, attempts at least one grant (§11.9), and activates none, is buffered, stamped with the tick time of the call. A `WhileHeld` repeat is not buffered. A trigger that matches no grant is not buffered. A trigger that activated something is not buffered.
+1. *What enters the buffer.* A trigger of the Action that comes from an input call, attempts at least one grant (§11.9), and activates none, is buffered, stamped with the tick time of the call and recording the set that provided the Action. A trigger made when a hold completes (§11.10 rule _Hold thresholds_) counts as coming from an input call, the press: it is buffered under the same conditions, stamped with the instant the hold completed. A `WhileHeld` repeat is not buffered. A trigger that matches no grant is not buffered. A trigger that activated something is not buffered.
 2. *Size.* A set's `MaxBufferSize` bounds the number of entries of that set's Actions. When an entry would exceed it, the oldest entry of that set is dropped.
 3. *When it drains.* The buffer is drained at each update of the runtime, before the input calls of that update.
-4. *What is kept.* An entry is kept while `now - at < BufferWindow`, with the `BufferWindow` of the set that contains its Action, and while the Action Set that contains its Action is active. Other entries are discarded.
+4. *What is kept.* An entry is kept while `now - at < BufferWindow`, with the `BufferWindow` of its recorded set, and while that set is active. Other entries are discarded. An entry whose recorded set stops being active is discarded even if another active set also contains its Action.
 5. *Order and clearing.* Entries are tried in order, oldest first. The first that activates something clears the whole buffer, the entries of every set. Entries that fail stay until they expire.
 6. *A retry is an ordinary attempt.* Trying an entry attempts its grants like the trigger did. It goes through §8.3 like any activation, so a failed retry is a rejected activation, as a failed `WhileHeld` repeat is.
 
@@ -379,7 +379,7 @@ function DrainInputBuffer(): void {
 
   // Keep live entries only
   this.InputBuffer = this.InputBuffer.filter(entry => {
-    const set = OwningActionSet(entry.ActionName);
+    const set = entry.ActionSet; // recorded when the entry was buffered
     return set.IsActive && now - entry.At < set.InputBuffer.BufferWindow;
   });
 
@@ -394,7 +394,7 @@ function DrainInputBuffer(): void {
 }
 ----
 
-Buffered inputs MUST only be processed if the Action Set that contains their Action is still active when the buffer is drained.
+Buffered inputs MUST only be processed if the Action Set recorded in their entry is still active when the buffer is drained.
 
 ==== 11.8 Remapping Support
 
@@ -442,11 +442,12 @@ The sections above describe input per frame. This one fixes how input meets tick
 . *An input change is an outside call.* A change of a Device Input reaches the runtime as a call, made at the current tick time. Changes are processed in the order of the calls. They are calls made from outside an ability: at one instant they come before the waits, periodic executions and expiries due at it (§9.3 rule 4, §10.7 rule 8).
 . *When an Action is on.* A binding is on when its value is nonzero after its modifier pipeline (§11.6), or, for a chord, when all of its inputs are, and it is not hidden by a consuming binding (§11.2). A binding with a `HoldThreshold` is on only once its hold has completed (rule _Hold thresholds_). An Action is on when at least one of its bindings is on, among the mappings that apply to its Action Set: the mappings of the current platform together with the mappings that name no platform (§11.5). Several bindings of one Action are alternatives; several `Inputs` of one `Digital` binding are a chord.
 . *Edges.* `OnPressed` triggers when the Action turns on, and `OnReleased` when it turns off. Every edge triggers, in call order: a press and a release delivered between two updates are a press and a release, not nothing.
+. *One call, several Actions.* When one input call changes several Actions, their edges trigger, and their holds start, in this order: Action Sets in descending `Priority`, then by `Name` in ordinal string order (rule _Equal priority_), and within a set in the declaration order of the bindings in its mappings.
 . *`WhileHeld`.* A `WhileHeld` Action triggers when it turns on, and then once at each later update of the runtime while it is still on, after the input calls of that update. It and buffered retries (§11.7) are the two triggers whose count depends on the update rate. An ability bound to it is paced by its own cooldown or duration, and it activates again at the first update at or after the instant its requirements pass.
-. *A set that becomes active under a held input.* When an Action Set becomes active while an input bound to one of its Actions is already held, that Action stays off until the input is released: nothing is triggered, and the next press turns it on. A player who holds Fire while leaving a vehicle does not fire on foot.
+. *A set that becomes active under a held input.* When an Action Set becomes active while an input bound to one of its Actions is already held, that Action stays off until the input is released: nothing is triggered, and the next press turns it on. This holds for a binding with a `HoldThreshold` too: the held input starts no hold in that set, since the set never saw its press, and the next press starts one. A player who holds Fire while leaving a vehicle does not fire on foot.
 . *A set that stops being active.* When an Action Set stops being active, each of its Actions that is on turns off, unless another active set still provides it. `OnReleased` does not trigger, since the player released nothing, but the Action is no longer held: a `WaitInputRelease` on it completes (§10.8).
 . *Buffered retries.* Buffered entries are tried at updates, like `WhileHeld` repeats (§11.7). The update instants are inputs of a run in this respect: a buffered entry activates at the first update at or after the instant its requirements pass, if it has not expired by then.
-. *Hold thresholds.* A binding with a `HoldThreshold` turns on at the press time plus the threshold, if its value stays nonzero after modifiers without interruption until then. That instant is exact: it is processed like a wait due at that instant (§10.7), whatever the update step. A binding released earlier never turns on. The hold counts only while the binding is not hidden: being hidden interrupts it, and once hiding ends the input must return to zero first (rule _A hidden Action_).
+. *Hold thresholds.* A binding with a `HoldThreshold` turns on at its press time plus the threshold, if its value stays nonzero after modifiers without interruption until then. The press time is the tick time of the input call that delivered the press (rule _An input change is an outside call_): there is no earlier press instant, so a host that delivers input once per update presses at that update's tick time. The completion instant is exact: it is processed like a wait due at that instant (§10.7), whatever the update step. A hold is ordered like a wait that began waiting at its press: among waits and holds due at one instant, it completes in the order they began, two holds in the order of their presses, and holds started by one call in the order of rule _One call, several Actions_. A hold that completes is an edge: the binding turns on at that instant and `OnPressed` triggers then. A binding released earlier never turns on. The hold counts only while the binding is not hidden: being hidden interrupts it, and once hiding ends the input must return to zero first (rule _A hidden Action_).
 . *A hidden Action.* An Action that is on turns off because of hiding when its last binding that was on becomes hidden (§11.2). `OnReleased` does not trigger, since the player released nothing, but the Action is no longer held: a `WaitInputRelease` on it completes (§10.8). A binding that has been hidden stays off after it stops being hidden, until its own value after modifiers, or for a chord the value of every input, has returned to zero; the next press turns it on. So a binding whose input is pressed while it is hidden never turns on for that press. With `Shift+1` consuming: `1` then Shift turns plain `1` off without `OnReleased`; Shift+1 then releasing Shift first does not fire plain `1`.
 . *Equal priority.* When two active sets of equal `Priority` contain the same Action, the set whose `Name` comes first in ordinal string order wins for that Action (§11.3 rule 3). Authors SHOULD give such sets different priorities.
 
