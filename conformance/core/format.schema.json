@@ -242,7 +242,7 @@
         "Shape": {"enum": ["Sphere", "Box", "Capsule"]},
         "Origin": {"$ref": "#/definitions/vec3"},
         "Radius": {"type": "number", "exclusiveMinimum": 0},
-        "HalfExtents": {"$ref": "#/definitions/vec3"},
+        "HalfExtents": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": 0}},
         "Orientation": {"$ref": "#/definitions/quat"},
         "P0": {"$ref": "#/definitions/vec3"},
         "P1": {"$ref": "#/definitions/vec3"},

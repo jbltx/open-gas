@@ -991,6 +991,10 @@ expect_engine_failure("a region applies an effect or grants a tag",
 expect_engine_failure("a sphere has a radius",
                       SWAMP, lambda s: s["world"]["scene"]["Regions"][0].pop("Radius"),
                       "world/scene/Regions/0")
+expect_engine_failure("a box has no negative half extent",
+                      "E35-a-box-follows-its-orientation",
+                      lambda s: s["world"]["scene"]["Regions"][0].update({"HalfExtents": [10, -1, 1]}),
+                      "world/scene/Regions/0/HalfExtents/1")
 expect_engine_failure("a scene needs configurations",
                       SWAMP, lambda s: s["world"].pop("configurations"), "world")
 expect_engine_failure("a scene does not go with controllers",
