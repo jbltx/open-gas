@@ -32,6 +32,11 @@ NOT_PORTABLE = [
     "2001-12-14",  # a date in 1.1, string in 1.2
     "2001-12-14t21:59:43.10-05:00",
     "=",  # PyYAML cannot read it
+    # PyYAML resolves these as a number or a timestamp, then fails to convert them.
+    "0b_", "-0b_", "0x_", "+0x_",  # prefix with only underscores
+    "2001-13-45", "2001-02-30",  # impossible dates
+    "2001-01-01 25:99:99", "2001-01-01T23:60:00Z",  # impossible times
+    "1" + ":59" * 400 + ".5",  # sexagesimal float too large for a float
 ]
 PORTABLE = [
     "0", "7", "-3", "+12", "100", "0.5", "-0.25", "1.0", "1.0e+3", "2.5E-2",
