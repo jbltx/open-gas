@@ -409,9 +409,15 @@ cooldown/charge state, and resumable task state.
 and deterministic scheduler state necessary to resume the above.
 |===
 
-Reuse §14.3 effect records where their semantics match, but a prediction snapshot is a
-runtime checkpoint, not a §14 save file. It additionally preserves Current values and live
-execution state. Pending remote operations are identified by attempt ID; restoring a snapshot
+A prediction snapshot is a runtime checkpoint, not a §14 save. It is made and restored by one
+runtime, in one session, against one data set, and it has no exchange format. It holds
+everything a save holds for the GC (§14.2), in a form of the runtime's choice, including the
+order instances became active, their handles and their captured values. It also holds what a
+save leaves out: Current values, active attempts and their waiting tasks. Restoring a checkpoint
+and restoring a save of the same instant give the same Attributes, effects and tags only when no
+ability is active; with abilities active, only the checkpoint gives them back, and a save holds
+the state they would leave if cancelled (§14.2).
+Pending remote operations are identified by attempt ID; restoring a snapshot
 MUST NOT restart a remote validation or undo an authoritative cancellation/outcome.
 
 Restoration MUST NOT reapply Instant effects, re-consume costs, send RPCs, invoke gameplay
