@@ -113,7 +113,7 @@
         },
         "Predicted": {
           "type": "boolean",
-          "description": "If true, Required MUST be true. The owning client MAY predict while authority validates; inability to predict still submits the same authority request (§8.8)."
+          "description": "If true, Required MUST be true. Lets the owning client predict an activation that requires asynchronous validation; inability to predict still submits the same authority request (§8.8). An ability without asynchronous validation is predictable without this flag (§13.4)."
         }
       },
       "allOf": [

@@ -36,6 +36,12 @@ OBSERVATION_FIELDS = {
     "prediction": {"state", "overlays", "pending", "journal", "history_frames", "ready",
                    "revision", "watermark", "epoch", "trace"},
 }
+# The one observation derived from elapsed time. A runtime that keeps time in seconds
+# reports it with binary residue (5.000000000000001), so it is compared within the core
+# corpus's tolerance: 1e-9 absolutely or relatively, whichever is larger. `--results` may
+# loosen it (`--rel-tol`, `--abs-tol`); every other number is compared exactly.
+TOLERANT = {("prediction", ("state", "period", "elapsed"))}
+REL_TOL = ABS_TOL = 1e-9
 
 
 def load(path):
@@ -56,20 +62,29 @@ def load(path):
                       parse_float=finite_float, object_pairs_hook=unique_keys)
 
 
-def json_equal(actual, expected):
+def json_equal(actual, expected, tolerant=frozenset(), path=(), rel_tol=REL_TOL, abs_tol=ABS_TOL):
     """Compare JSON values without treating booleans as numbers.
 
     JSON numbers such as 1 and 1.0 are equivalent, and object key order is irrelevant.
-    Container contents keep the same type distinctions recursively.
+    Container contents keep the same type distinctions recursively. A number at one of the
+    `tolerant` paths (object keys from the observation root) is compared within the
+    tolerance; every other number is compared exactly.
     """
     if type(expected) in (int, float):
-        return type(actual) in (int, float) and actual == expected
+        if type(actual) not in (int, float):
+            return False
+        if path in tolerant:
+            return math.isclose(actual, expected, rel_tol=rel_tol, abs_tol=abs_tol)
+        return actual == expected
     if type(actual) is not type(expected):
         return False
     if isinstance(expected, list):
-        return len(actual) == len(expected) and all(json_equal(a, e) for a, e in zip(actual, expected))
+        return len(actual) == len(expected) and all(
+            json_equal(a, e, tolerant, path, rel_tol, abs_tol) for a, e in zip(actual, expected))
     if isinstance(expected, dict):
-        return actual.keys() == expected.keys() and all(json_equal(actual[key], value) for key, value in expected.items())
+        return actual.keys() == expected.keys() and all(
+            json_equal(actual[key], value, tolerant, path + (key,), rel_tol, abs_tol)
+            for key, value in expected.items())
     return actual == expected
 
 
@@ -129,7 +144,7 @@ def read_manifest(corpus):
     return names
 
 
-def run_case(case, external=REFERENCE_MODE):
+def run_case(case, external=REFERENCE_MODE, rel_tol=REL_TOL, abs_tol=ABS_TOL):
     check_assertions(case)
     if external is not REFERENCE_MODE:
         if not isinstance(external, list):
@@ -155,14 +170,15 @@ def run_case(case, external=REFERENCE_MODE):
             if not isinstance(observation, dict):
                 raise ValueError(f"step {i + 1}: expected an observation object")
         expected = {"error": step.get("error"), **step.get("expect", {})}
+        tolerant = {path for model_name, path in TOLERANT if model_name == case["model"]}
         for key, value in expected.items():
-            if key not in observation or not json_equal(observation[key], value):
+            if key not in observation or not json_equal(observation[key], value, tolerant, (key,), rel_tol, abs_tol):
                 raise ValueError(f"step {i + 1} ({step['op']}), {key}: expected {value!r}, got {observation.get(key)!r}")
         observations.append(observation)
     return observations
 
 
-def run(corpus, results=REFERENCE_MODE, failures=None):
+def run(corpus, results=REFERENCE_MODE, failures=None, rel_tol=REL_TOL, abs_tol=ABS_TOL):
     """Run or verify every scenario and return {id: observations} for those that passed.
 
     Without `failures` the first failing scenario raises. With a list, each failing scenario
@@ -198,7 +214,8 @@ def run(corpus, results=REFERENCE_MODE, failures=None):
             failed(case["id"], f"missing adapter result: {case['id']}")
             continue
         try:
-            observations[case["id"]] = run_case(case, REFERENCE_MODE if results is REFERENCE_MODE else results[case["id"]])
+            observations[case["id"]] = run_case(
+                case, REFERENCE_MODE if results is REFERENCE_MODE else results[case["id"]], rel_tol, abs_tol)
         except (ValueError, TypeError, AttributeError) as exc:
             failed(case["id"], f"{path.name}: {exc}", exc)
     if not seen:
@@ -212,15 +229,35 @@ def run(corpus, results=REFERENCE_MODE, failures=None):
     return observations
 
 
-def main():
+def tolerance(text):
+    """A finite tolerance no tighter than the corpus's own: flags only loosen."""
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {text}") from None
+    if not math.isfinite(value) or value < REL_TOL:
+        raise argparse.ArgumentTypeError(f"must be finite and at least {REL_TOL:g}: {text}")
+    return value
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus", type=Path, default=ROOT / "conformance/behavior")
     parser.add_argument("--results", type=Path, help="verify externally produced observations")
-    args = parser.parse_args()
+    parser.add_argument("--rel-tol", type=tolerance, default=REL_TOL, metavar="TOL",
+                        help="relative tolerance for state.period.elapsed in --results "
+                             f"(default and minimum: {REL_TOL:g})")
+    parser.add_argument("--abs-tol", type=tolerance, default=ABS_TOL, metavar="TOL",
+                        help="absolute tolerance for state.period.elapsed in --results "
+                             f"(default and minimum: {ABS_TOL:g})")
+    args = parser.parse_args(argv)
+    if (args.rel_tol, args.abs_tol) != (REL_TOL, ABS_TOL) and not args.results:
+        parser.error("--rel-tol and --abs-tol apply to --results only: "
+                     "the reference models are held to the corpus's own tolerance")
     failures = []
     try:
         results = load(args.results) if args.results else REFERENCE_MODE
-        observations = run(args.corpus, results, failures)
+        observations = run(args.corpus, results, failures, args.rel_tol, args.abs_tol)
     except Exception as exc:
         print(f"Behavior conformance failed: {exc}", file=sys.stderr)
         return 1
