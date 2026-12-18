@@ -127,7 +127,10 @@ interface SpatialQuery {
 . *Boundary.* The surface of a shape belongs to it. An anchor exactly on the surface of a sphere,
   a box, a capsule or a cone is returned by the query, and a distance equal to a range is within
   that range: a target at exactly `MaxRange` can be targeted (§17.3), and an anchor on the surface
-  of a region is inside it (§17.4).
+  of a region is inside it (§17.4). Like the time resolution of §9.3 rule 7, this rule is exact
+  while a runtime computes in finite precision: content whose outcome depends on an anchor lying
+  exactly on a surface is portable only where the positions and the test are exact in every
+  runtime's arithmetic.
 
 ===== Team model (normative)
 
@@ -250,8 +253,8 @@ struct Region {
   Orientation?: Quaternion;    // Box; identity if absent
   P0?: Vector3; P1?: Vector3;  // Capsule end points, as offsets from Origin
 
-  /** Which GCs the region acts on (§17.2 SpatialFilter); empty = all spatial GCs. */
-  Filter?: SpatialFilter;
+  /** Which GCs the region acts on: RequireTags and ExcludeTags only; empty = all spatial GCs. */
+  Filter?: { RequireTags?: GameplayTag[]; ExcludeTags?: GameplayTag[] };
 
   /** Effects (by name) applied to a GC when its anchor enters the region; removed on exit. */
   AppliedEffects?: string[];
@@ -273,7 +276,12 @@ changing `Origin` and nothing else. Every other shape field is relative to it.
 
 * `Sphere` — occupancy is `OverlapSphere(Origin, Radius)`.
 * `Box` — occupancy is `OverlapBox(Origin, HalfExtents, Orientation)`. An absent `Orientation` is
-  the identity.
+  the identity. A point is inside a `Box` when the vector from `Origin` to it, rotated by the inverse
+  of `Orientation`, has on each axis an absolute value of at most the matching `HalfExtents`
+  component. `Orientation` is a quaternion `[x, y, z, w]` that rotates a vector stem:[v] as
+  stem:[q v q^{*}], whatever the engine's handedness. A runtime normalises a quaternion that is not
+  of unit length; the zero quaternion is an authoring error. `HalfExtents` components are not
+  negative.
 * `Capsule` — `P0` and `P1` are offsets from `Origin`, not world positions. Occupancy is
   `OverlapCapsule(Origin + P0, Origin + P1, Radius)`: the anchors within `Radius` of the segment
   between those two points. `Origin` need not lie on the segment.
@@ -281,8 +289,10 @@ changing `Origin` and nothing else. Every other shape field is relative to it.
 ===== Membership semantics (normative)
 
 A region's occupancy is a standing §17.2 query: the anchors inside `Shape` matching `Filter`. Since a
-region is not a GC, `Filter.Affiliation` has nothing to be relative to; only `RequireTags` and
-`ExcludeTags` are meaningful on a region.
+region is not a GC, an `Affiliation` would have nothing to be relative to, and a cap on occupants
+would make membership depend on who else is inside. A region's `Filter` therefore carries only
+`RequireTags` and `ExcludeTags`: an `Affiliation` or a `MaxResults` on it is an authoring error, and
+the scene schema refuses both.
 
 . *Apply on entry, remove on exit.* When a GC's anchor enters a region, the region MUST apply each
   of its `AppliedEffects` to that GC, in listed order, then the generated effect for `GrantedTags`.
@@ -312,11 +322,25 @@ own.
   (50–100 ms is sufficient for entry/exit). An implementation MAY instead use engine trigger-volume
   callbacks, provided the observable apply/remove semantics match. Membership is occupancy at
   evaluation time: a GC that stops matching `Filter` while inside is treated as having left.
+. *An evaluation is one instant.* An evaluation takes place at one instant of the tick-time clock
+  and covers every region and every spatial GC of the world. A runtime that uses trigger callbacks
+  processes those of one update as one evaluation. Which instants are evaluation instants is the
+  runtime's choice within the budget, and they are inputs of a run, like the calls a title makes:
+  the rule of §9.3 that a result does not depend on the update step holds for given evaluation
+  instants. The applications and removals of an evaluation are calls made at its instant from outside
+  any ability (§9.3 rules 4 and 6, §10.7 rule 8): they are processed before the waits, periodic
+  executions and expiries due at that instant. An effect a region applies becomes active at the
+  evaluation instant (its stem:[t_0], §9.3). A runtime MUST let its host run an evaluation at the
+  current instant, and MUST be able to run with no evaluation other than those its host requests.
 . *Several changes at one evaluation.* When one evaluation finds several entries and exits, every
   entry is processed before any exit. This is the order §9.3 gives the events of one instant:
   applications, then explicit removals (rules 4 and 6). Entries are processed region by region, in
   the order the regions are declared (§18.3; composed scenes in load order, §18.5), and within a
-  region GC by GC, in the order the GCs were instantiated. Exits follow in the same order. A GC
+  region GC by GC, in the order the GCs were instantiated. Exits follow in the same order. Each
+  region is evaluated once per evaluation, at its turn in that order: its occupancy at that moment
+  decides who enters it, processed at once, and who leaves it, processed after the entries of every
+  region. Occupancy is not computed again for the exits. On exit, a region removes the instances it
+  applied to that GC in the order it applied them. A GC
   that steps out of one region into another that grants the same tag therefore holds the tag
   throughout, and no `OnTagChanged` event reports a loss.
 . *The filter reads the tags the GC holds.* `RequireTags` and `ExcludeTags` are tested against every
