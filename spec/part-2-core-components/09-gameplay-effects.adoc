@@ -388,10 +388,15 @@ Points:
 
 The rules for curves (normative):
 
-. `Curve` names a curve by its `Name`. Curve names are unique within a data set.
+. `Curve` names a curve by its `Name`, wherever a magnitude is written: on a Modifier, on `Duration`
+  and on `Area.Radius`. A `Period` is a plain number and reads no curve.
+. Curve names are unique within a data set. A runtime MUST refuse every curve of a repeated name:
+  it does not choose one.
 . `Points` are in strictly ascending `In`: no two points share an `In`, and none comes before a
-  smaller one. The schema cannot express this. A runtime MUST refuse a curve whose points are not,
-  and a magnitude that names it then names a curve the runtime cannot resolve.
+  smaller one. The schema cannot express this. A runtime MUST refuse a curve whose points are not.
+. A refused curve does not stop the data set from loading. The runtime reports the curve and the
+  reason when it loads the data, and a magnitude that names the curve then names a curve the runtime
+  cannot resolve.
 . `Curve(x)` is the first point's `Out` when `x` is at or below the first point's `In`, and the last
   point's `Out` when `x` is at or above the last point's `In`. Between two neighbouring points
   `(In0, Out0)` and `(In1, Out1)` it is the linear interpolation
@@ -868,8 +873,8 @@ struct EffectSpec {
   /** Reference to effect definition */
   EffectClass: GameplayEffectClass;
 
-  /** Level for magnitude calculations */
-  Level: number;
+  /** Level for magnitude calculations: an integer >= 1 (see Level below) */
+  Level: integer;
 
   /** Application context */
   Context: EffectContextHandle;
@@ -884,6 +889,21 @@ struct EffectSpec {
   PeriodOverride?: float;
 }
 ----
+
+===== Level (normative)
+
+`Level` is an integer of at least `1`. It is fixed when the application is made (§9.6 says what a
+`RunInMerge` re-application does to it) and it is what a curve reads (§9.4.2). It comes from where
+the application comes from:
+
+* An effect an ability applies is applied at the level of the grant: its `Cost` and `Cooldown`
+  (§8.3) and every effect one of its tasks applies (§10.8).
+* A startup effect of a controller configuration is applied at its entry's `Level`, and at `1` when
+  the entry gives none (§4.6).
+* A `StartupEffects` entry of a scene placement (§18.2) and an effect a region applies (§17.4) are
+  applied at `1`.
+* An application the title makes through the runtime's interface is applied at the level the call
+  gives, and at `1` when it gives none.
 
 ===== EffectContext Structure
 
