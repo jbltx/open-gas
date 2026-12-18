@@ -36,7 +36,9 @@ Also checked: entity names are unique per kind; a controller lists an attribute
 under the set that declares it; an ability's Cost is Instant and its Cooldown is
 durational and grants a Cooldown.* tag (§8.3); a curve's Points are in strictly
 ascending In (§9.4.2); no two input mappings share an ActionSet and Platform, an
-absent Platform counting as its own value (§11.5); a document's $schema names one of the entity schemas; and
+absent Platform counting as its own value (§11.5); a composite binding of an
+Axis2D action sets no Forward or Backward (§11.5); no two CurvePoints of an input
+modifier share an In (§11.6); a document's $schema names one of the entity schemas; and
 every directory argument exists.
 
 Not checked, because UGAS defines no named entity for them: CalculatorClass,
@@ -243,6 +245,13 @@ def check_entities(entities: dict, scope: str) -> list[str]:
         if any(b <= a for a, b in zip(xs, xs[1:])):
             errors.append(f"{src}: curve '{curve.get('Name')}' has Points that are not in strictly ascending In (§9.4.2)")
 
+    # §11.6: a Custom response curve is read by the In of its points, so no two share one.
+    for src, mod in entities.get("input_modifier", []):
+        xs = [mapping(point).get("In") for point in items(mapping(mod.get("Params")).get("CurvePoints"))]
+        xs = [x for x in xs if isinstance(x, (int, float)) and not isinstance(x, bool)]
+        if len(set(xs)) < len(xs):
+            errors.append(f"{src}: input modifier '{mod.get('Name')}' has CurvePoints with a repeated In (§11.6)")
+
     for src, effect in entities.get("gameplay_effect", []):
         magnitude(src, "Duration", effect.get("Duration"))
         for mod in items(effect.get("Modifiers")):
@@ -361,6 +370,7 @@ def check_entities(entities: dict, scope: str) -> list[str]:
         aset.get("Name"): set(items(aset.get("Actions")))
         for _, aset in entities.get("input_action_set", [])
     }
+    action_types = {a.get("Name"): a.get("ValueType") for _, a in entities.get("input_action", [])}
     for src, imap in entities.get("input_mapping", []):
         set_name = imap.get("ActionSet")
         expect(src, "ActionSet", set_name, "input action set")
@@ -372,6 +382,11 @@ def check_entities(entities: dict, scope: str) -> list[str]:
                 errors.append(f"{src}: Bindings.Action '{action}' is not in action set '{set_name}'")
             expect_all(src, "Bindings.Modifiers", binding.get("Modifiers"), "input modifier")
             tags(src, "Bindings.Tags.RequiredTags", mapping(binding.get("Tags")).get("RequiredTags"))
+            # §11.5: Forward and Backward compose Z, which an Axis2D action does not have.
+            if action_types.get(action) == "Axis2D":
+                for slot in ("Forward", "Backward"):
+                    if slot in mapping(binding.get("CompositeInputs")):
+                        errors.append(f"{src}: Bindings.CompositeInputs.{slot} is set for Axis2D action '{action}' (§11.5)")
 
     # §11.5: at most one mapping per pair of ActionSet and Platform, an absent Platform
     # counting as its own value; a runtime refuses every mapping of a repeated pair.

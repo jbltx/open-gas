@@ -121,6 +121,10 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
+            "required": [
+              "In",
+              "Out"
+            ],
             "properties": {
               "In": {
                 "type": "number"
@@ -130,7 +134,7 @@
               }
             }
           },
-          "description": "ResponseCurve: explicit input-to-output mapping points for Custom curves"
+          "description": "ResponseCurve: input-to-output points of a Custom curve, read in ascending In whatever their written order. The curve is linear between two points and takes the first or last Out outside them; one point makes it constant. It applies to the length of the value and keeps the direction. Two points with the same In are an authoring error (§11.6)"
         },
         "InvertX": {
           "type": "boolean",

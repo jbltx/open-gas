@@ -149,6 +149,41 @@ test('the same platform for two action sets is two pairs', () => {
   expectIssues(run(...SETS, MAP('OnFoot', 'PC'), MAP('InVehicle', 'PC')));
 });
 
+const key = (k) => ({ Device: 'Keyboard', Input: `Keyboard.${k}` });
+const MOVE = (ValueType) => [
+  e('input_action', { Name: 'Move', ValueType }),
+  e('input_action_set', { Name: 'OnFoot', Actions: ['Move'] }),
+  e('input_mapping', {
+    ActionSet: 'OnFoot',
+    Bindings: [{ Action: 'Move', CompositeInputs: { Up: key('W'), Forward: key('E'), Backward: key('Q') } }],
+  }),
+];
+
+test('Forward and Backward on an Axis2D composite are reported (§11.5)', () => {
+  expectIssues(
+    run(...MOVE('Axis2D')),
+    "e2.yaml: Bindings.CompositeInputs.Forward is set for Axis2D action 'Move' (§11.5)",
+    "e2.yaml: Bindings.CompositeInputs.Backward is set for Axis2D action 'Move' (§11.5)",
+  );
+});
+
+test('Forward and Backward on an Axis3D composite are fine', () => {
+  expectIssues(run(...MOVE('Axis3D')));
+});
+
+test("an input modifier's CurvePoints share no In (§11.6)", () => {
+  const curve = (Name, CurvePoints) =>
+    e('input_modifier', { Name, Type: 'ResponseCurve', Params: { CurveType: 'Custom', CurvePoints } });
+  expectIssues(
+    run(
+      curve('Twice', [{ In: 0.5, Out: 0.2 }, { In: 0, Out: 0 }, { In: 0.5, Out: 0.8 }]),
+      curve('Unordered', [{ In: 1, Out: 1 }, { In: 0, Out: 0 }]),
+    ),
+    "e0.yaml: input modifier 'Twice' has CurvePoints with a repeated In (§11.6)",
+  );
+  expectIssues(run(curve('Unordered', [{ In: 1, Out: 1 }, { In: 0, Out: 0 }])));
+});
+
 test('a parent of a registered tag counts as registered', () => {
   expectIssues(run(REGISTRY, e('gameplay_effect', { Name: 'GE', DurationPolicy: 'Instant', GrantedTags: ['Faction'] })));
 });
