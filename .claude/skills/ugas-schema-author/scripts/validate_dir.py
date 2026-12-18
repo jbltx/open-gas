@@ -24,7 +24,9 @@ The bundle is taken from, in order:
   1. `--bundle <file>`;
   2. `node_modules/@ugas/spec/schemas/bundle.json`, searched upward from the
      directory;
-  3. `https://ugas.jbltx.com/<version>/schemas/bundle.json`, where <version> is
+  3. the `@ugas/spec` package this script ships in, when the skill is used from
+     `node_modules/@ugas/spec/skills/<name>/` (or a link to it);
+  4. `https://ugas.jbltx.com/<version>/schemas/bundle.json`, where <version> is
      the one the entities name.
 
 Usage:
@@ -58,6 +60,17 @@ SCHEMA_URL = re.compile(
 )
 BUNDLE_ID = re.compile(r"^https://ugas\.jbltx\.com/(?P<version>[^/]+)/schemas/bundle\.json$")
 PACKAGE_BUNDLE = Path("node_modules/@ugas/spec/schemas/bundle.json")
+
+
+def own_package_bundle() -> Path | None:
+    """The bundle of the `@ugas/spec` package this script ships in, if it ships in one."""
+    try:
+        package = Path(__file__).resolve().parents[3]  # <package>/skills/<name>/scripts/
+        name = json.loads((package / "package.json").read_text(encoding="utf-8")).get("name")
+    except (IndexError, OSError, ValueError):
+        return None
+    candidate = package / "schemas" / "bundle.json"
+    return candidate if name == "@ugas/spec" and candidate.is_file() else None
 ENTITY_SUFFIXES = {".yaml", ".yml", ".json"}
 
 
@@ -141,6 +154,9 @@ def find_bundle(directory: Path, explicit: str | None, version: str | None) -> t
         candidate = parent / PACKAGE_BUNDLE
         if candidate.is_file():
             return json.loads(candidate.read_text(encoding="utf-8")), str(candidate)
+    candidate = own_package_bundle()
+    if candidate is not None:
+        return json.loads(candidate.read_text(encoding="utf-8")), str(candidate)
     if version is None:
         raise CannotRun(
             "no schema bundle: pass --bundle, install @ugas/spec, or give the entities a "

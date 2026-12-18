@@ -70,6 +70,23 @@ try {
   rmSync(work, { recursive: true, force: true });
 }
 
+// 3b. The authoring skills, as committed (their script copies and schema reference are
+// generated and checked in CI). They sit outside the manifest: index.json lists the version
+// tree the site serves, and the skills are not on the site. Only what an agent runs ships:
+// evals/ (graders' data) and tests/ (the skills' own test suites) stay in the repo.
+const SKILLS = ['gameplay-creator-assistant', 'ugas-schema-author'];
+const SKILL_PARTS = ['SKILL.md', 'references', 'scripts'];
+for (const name of SKILLS) {
+  const src = path.join(ROOT, '.claude', 'skills', name);
+  for (const part of SKILL_PARTS) {
+    if (!existsSync(path.join(src, part))) continue;
+    cpSync(path.join(src, part), path.join(OUT, 'skills', name, part), {
+      recursive: true,
+      filter: (p) => !/(^|[\\/])(__pycache__|\.DS_Store)$|\.py[co]$/.test(p),
+    });
+  }
+}
+
 // 4. Generated sources: version + schema ids, JSON imports, and entity types.
 const manifest = JSON.parse(readFileSync(path.join(OUT, 'index.json'), 'utf8'));
 if (manifest.version !== VERSION) throw new Error(`manifest version ${manifest.version} != ${VERSION}`);
@@ -100,6 +117,9 @@ export const VERSION = ${JSON.stringify(VERSION)};
 export const ENTITY_TYPES = ${JSON.stringify(entityTypes)} as const;
 
 export type EntityType = (typeof ENTITY_TYPES)[number];
+
+/** The authoring skills this package ships, each a folder with a \`SKILL.md\` (package-relative path). */
+export const SKILLS = ${JSON.stringify(SKILLS.map((name) => ({ name, path: `skills/${name}` })))} as const;
 
 /** The \`$schema\` id an entity of each type carries at this version. */
 export const SCHEMA_IDS: { readonly [T in EntityType]: string } = Object.freeze(${JSON.stringify(schemaIds, null, 2)});
@@ -219,7 +239,7 @@ writeFileSync(path.join(OUT, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n
 cpSync(path.join(PKG, 'README.md'), path.join(OUT, 'README.md'));
 cpSync(path.join(ROOT, 'LICENSE'), path.join(OUT, 'LICENSE'));
 
-for (const required of ['dist/index.js', 'dist/index.d.ts', 'schemas/bundle.json', 'sections/index.json', 'genres/index.json', 'index.json']) {
+for (const required of ['dist/index.js', 'dist/index.d.ts', 'schemas/bundle.json', 'sections/index.json', 'genres/index.json', 'index.json', ...SKILLS.map((n) => `skills/${n}/SKILL.md`)]) {
   if (!existsSync(path.join(OUT, required))) throw new Error(`build is missing ${required}`);
 }
 console.log(`Built ${pkg.name}@${VERSION} into ${path.relative(ROOT, OUT)}/ (${manifest.resources.length} manifest resources)`);

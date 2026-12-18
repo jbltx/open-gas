@@ -1,6 +1,8 @@
 // The built package (packages/spec/build): exports, version, schema ids and the file listing.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -114,4 +116,38 @@ test('the task classes are those of the schema and of §10.7', () => {
   assert.equal(ugas.taskClass('WaitDelay'), 'core');
   assert.equal(ugas.taskClass('SpawnProjectile'), 'presentation');
   assert.equal(ugas.taskClass('ApplyEffectToSelf'), 'extension');
+});
+
+test('the authoring skills ship with their scripts and no caches', () => {
+  assert.deepEqual(ugas.SKILLS.map((s) => s.name), ['gameplay-creator-assistant', 'ugas-schema-author']);
+  for (const skill of ugas.SKILLS) {
+    assert.equal(skill.path, `skills/${skill.name}`);
+    const dir = path.join(BUILD, skill.path);
+    assert.ok(existsSync(path.join(dir, 'SKILL.md')), `${skill.name}/SKILL.md`);
+    for (const script of ['validate_dir.py', 'check_references.py']) {
+      assert.ok(existsSync(path.join(dir, 'scripts', script)), `${skill.name}/scripts/${script}`);
+    }
+    for (const left of ['evals', 'tests']) assert.ok(!existsSync(path.join(dir, left)), `${skill.name}/${left} ships`);
+  }
+  assert.ok(existsSync(path.join(BUILD, 'skills/ugas-schema-author/references/schemas.md')));
+  assert.ok(!existsSync(path.join(BUILD, 'skills/ugas-harness')), 'ugas-harness ships');
+  const all = readdirSync(path.join(BUILD, 'skills'), { recursive: true });
+  assert.deepEqual(all.filter((f) => /__pycache__|\.py[co]$|\.DS_Store$/.test(f)), []);
+});
+
+test('a skill run from the package finds the bundle beside it', () => {
+  // Exit 1 (a failing fixture) still reports where the bundle came from; exit 2 would not.
+  let out;
+  try {
+    out = execFileSync(
+      'python3',
+      // -B: write no __pycache__ into the build, which is what gets packed.
+      ['-B', path.join(BUILD, 'skills/gameplay-creator-assistant/scripts/validate_dir.py'), path.join(BUILD, 'conformance/valid'), '--json'],
+      { cwd: tmpdir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+  } catch (err) {
+    assert.equal(err.status, 1, err.stderr);
+    out = err.stdout;
+  }
+  assert.equal(JSON.parse(out).bundle, path.join(realpathSync(BUILD), 'schemas', 'bundle.json'));
 });
