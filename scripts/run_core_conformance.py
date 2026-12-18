@@ -8,11 +8,17 @@ Values, tag counts, execution counts, application outcomes, cost affordability.
 The format is described in `conformance/core/README.md` and pinned by
 `conformance/core/format.schema.json`.
 
+The format also writes what only a full runtime executes: several controllers,
+an `AttributeBased` magnitude written inline, ability activation. Those are the
+scenarios of series E, kept in `conformance/engine/`. The reference
+implementation refuses each of them by name; they are checked with `--results`.
+
 Run from anywhere:
 
     python scripts/run_core_conformance.py
     python scripts/run_core_conformance.py --results observed.json
     python scripts/run_core_conformance.py --results observed.json --rel-tol 1e-5 --abs-tol 1e-5
+    python scripts/run_core_conformance.py --corpus conformance/engine --results observed.json
 
 Without `--results` the scenarios are executed by the reference implementation,
 the simulator bundled with the `ugas-schema-author` skill. With `--results` the
@@ -58,7 +64,10 @@ ABS_TOL = 1e-9
 
 # Files of the corpus directory that are not scenarios.
 SUPPORT_FILES = frozenset({"README.md", "format.schema.json", "manifest.json"})
+FORMAT_SCHEMA = "format.schema.json"
+# The series the reference implementation runs, and the one it does not.
 SERIES = "CBPXTG"
+ENGINE_SERIES = "E"
 
 # The name of the generated effect that holds a controller's `OwnedTags` (§9.7).
 OWNED_TAGS_EFFECT = "<OwnedTags>"
@@ -110,7 +119,14 @@ def load_corpus(corpus: Path) -> list:
     if not corpus.is_dir():
         raise CorpusError(f"corpus directory {corpus} does not exist")
     problems = []
-    schema = load_json(corpus / "format.schema.json")
+    # One format, one schema: a corpus that does not carry its own copy is
+    # validated against the core corpus's.
+    support = set(SUPPORT_FILES)
+    schema_path = corpus / FORMAT_SCHEMA
+    if not schema_path.is_file() and corpus.resolve() != DEFAULT_CORPUS.resolve():
+        schema_path = DEFAULT_CORPUS / FORMAT_SCHEMA
+        support.discard(FORMAT_SCHEMA)
+    schema = load_json(schema_path)
     Draft7Validator.check_schema(schema)
     validator = Draft7Validator(schema)
 
@@ -128,7 +144,7 @@ def load_corpus(corpus: Path) -> list:
     # The directory must hold exactly the manifest's scenarios and the support
     # files: a deleted scenario, an unlisted one, a `.JSON` / `.json5` / `.yaml`
     # twin and a nested directory are all errors, never silently skipped.
-    expected = {f"{i}.json" for i in ids} | SUPPORT_FILES
+    expected = {f"{i}.json" for i in ids} | support
     present = {p.name for p in corpus.iterdir()}
     for name in sorted(expected - present):
         problems.append(f"{name}: listed in manifest.json (or required) but missing")
@@ -160,10 +176,93 @@ def load_corpus(corpus: Path) -> list:
             problems.append(f"{path.name}: series {scenario['series']!r} does not "
                             f"match the id prefix")
         else:
-            scenarios.append(scenario)
+            parts = engine_parts(scenario)
+            if parts and scenario["series"] != ENGINE_SERIES:
+                problems.append(f"{path.name}: uses {', '.join(parts)}, which only "
+                                f"series {ENGINE_SERIES} may: the reference "
+                                f"implementation runs every other series")
+            elif not parts and scenario["series"] == ENGINE_SERIES:
+                problems.append(f"{path.name}: series {ENGINE_SERIES} is for scenarios "
+                                f"the reference implementation does not run, and it "
+                                f"runs this one")
+            else:
+                found = [f"{path.name}: {problem}" for problem in engine_problems(scenario)]
+                problems.extend(found)
+                if not found:
+                    scenarios.append(scenario)
     if problems:
         raise CorpusError("\n".join(problems))
     return scenarios
+
+
+# ------------------------------------------------------------------ engine parts
+def engine_parts(scenario: dict) -> list:
+    """The parts of a scenario that only a full runtime executes, by name.
+
+    Empty for a scenario the reference implementation runs. A scenario that has
+    any is of series E and is checked with `--results`.
+    """
+    world, pack = scenario.get("world", {}), scenario.get("pack", {})
+    parts = []
+    if "controllers" in world or "controllers" in pack:
+        parts.append("several controllers")
+    if any(isinstance(modifier["Magnitude"], dict)
+           for effect in world.get("effects", [])
+           for modifier in effect.get("Modifiers", [])):
+        parts.append("an AttributeBased magnitude written inline")
+    if any("activate" in step for step in scenario["timeline"]):
+        parts.append("ability activation")
+    if any(e["check"] == "active" for e in scenario["expect"]):
+        parts.append("an `active` check")
+    return parts
+
+
+def engine_problems(scenario: dict) -> list:
+    """What the schema cannot say about a scenario with engine parts: that its
+    handles exist. The reference implementation finds the same mistakes in the
+    scenarios it runs, by running them; nothing here runs these."""
+    if not engine_parts(scenario):
+        return []
+    problems = []
+    declared = scenario.get("world", scenario.get("pack")).get("controllers", [])
+    controllers = [c["id"] for c in declared]
+    for duplicate in sorted({c for c in controllers if controllers.count(c) > 1}):
+        problems.append(f"duplicate controller id {duplicate!r}")
+
+    def known(name, what):
+        if name is not None and name not in controllers:
+            problems.append(f"{what} names unknown controller {name!r}")
+
+    kinds, previous = {}, 0.0
+    for number, step in enumerate(scenario["timeline"], start=1):
+        where = f"timeline[{number}]"
+        if step["at"] < previous:
+            problems.append(f"{where}: timeline is not in time order at t={step['at']}")
+        previous = step["at"]
+        for key in ("source", "target", "controller"):
+            known(step.get(key), f"{where}: {key}")
+        for key in ("remove_at", "cancel_at"):
+            if step.get(key, step["at"]) < step["at"]:
+                problems.append(f"{where}: {key} is before the entry's own time")
+        if "id" in step:
+            if step["id"] in kinds:
+                problems.append(f"{where}: duplicate timeline id {step['id']!r}")
+            kinds[step["id"]] = "activate" if "activate" in step else "apply"
+    for number, expectation in enumerate(scenario["expect"], start=1):
+        where = f"expect[{number}]"
+        known(expectation.get("controller"), f"{where}: controller")
+        if expectation.get("at", 0) > scenario["duration"]:
+            problems.append(f"{where}: at t={expectation['at']} is past the "
+                            f"scenario's duration")
+        for key in ("after", "before"):
+            if key in expectation and expectation[key] not in kinds:
+                problems.append(f"{where}: {key} names unknown timeline id "
+                                f"{expectation[key]!r}")
+        wanted = {"application": "apply", "activation": "activate"}.get(expectation["check"])
+        if wanted and kinds.get(expectation["id"]) != wanted:
+            problems.append(f"{where}: id {expectation['id']!r} is not the id of an "
+                            f"`{wanted}` entry")
+    return problems
 
 
 # ------------------------------------------------------------- genre-pack adapter
@@ -462,6 +561,11 @@ class Reference:
     """Answers a scenario's expectations from a simulator trace."""
 
     def __init__(self, scenario: dict, genres: Path) -> None:
+        parts = engine_parts(scenario)
+        if parts:
+            raise CorpusError(f"{scenario['id']}: the reference implementation does "
+                              f"not run {', '.join(parts)}; check this scenario "
+                              f"against a runtime with --results")
         self.scenario = scenario
         self.world = neutral_world(scenario, genres)
         config, self.indices = simulator_config(scenario, self.world)
@@ -621,6 +725,14 @@ def compare(expectation: dict, observed, rel_tol: float = REL_TOL,
         if observed.get("affordable") is not expectation["affordable"]:
             problems.append(f"affordable: expected {expectation['affordable']!r}, got "
                             f"{observed.get('affordable')!r}")
+    elif check == "activation":
+        if observed.get("outcome") != expectation["outcome"]:
+            problems.append(f"outcome: expected {expectation['outcome']!r}, got "
+                            f"{observed.get('outcome')!r}")
+    elif check == "active":
+        if observed.get("active") is not expectation["active"]:
+            problems.append(f"active: expected {expectation['active']!r}, got "
+                            f"{observed.get('active')!r}")
     return problems
 
 
@@ -656,8 +768,12 @@ def run(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None, results=None,
         try:
             # The reference is always built, so a scenario the adapter cannot
             # express (an unknown effect, an unmodellable pack field) fails here
-            # whichever implementation is being checked.
-            reference = Reference(scenario, genres)
+            # whichever implementation is being checked. The one exception is a
+            # scenario with engine parts: the reference refuses it by name, and
+            # only another runtime's observations can be compared.
+            reference = None
+            if results is None or not engine_parts(scenario):
+                reference = Reference(scenario, genres)
             if results is None:
                 observations = [reference.observe(e) for e in scenario["expect"]]
             else:
@@ -727,7 +843,7 @@ def main(argv=None) -> int:
     series = {}
     for scenario_id in load_json(args.corpus / "manifest.json")["scenarios"]:
         series[scenario_id[0]] = series.get(scenario_id[0], 0) + 1
-    breakdown = " ".join(f"{s}:{series[s]}" for s in SERIES if s in series)
+    breakdown = " ".join(f"{s}:{series[s]}" for s in SERIES + ENGINE_SERIES if s in series)
     mode = "results" if args.results else "reference"
     if loosened:
         # A result obtained at a looser tolerance says so, on the line a reader quotes.

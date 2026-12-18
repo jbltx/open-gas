@@ -145,6 +145,10 @@ def classify(rel: Path, section_titles: dict[str, dict]) -> tuple[str, str, str]
             fixture = rel.suffix == ".json" and name not in {"format.schema.json", "manifest.json"}
             kind = "core-conformance" if fixture else "doc"
             return kind, f"conformance.core.{name}", f"Core conformance: {stem}"
+        if bucket == "engine":
+            # Scenarios in the core format that only a full runtime executes.
+            kind = "engine-conformance" if rel.suffix == ".json" and name != "manifest.json" else "doc"
+            return kind, f"conformance.engine.{name}", f"Engine conformance: {stem}"
         if bucket in {"valid", "invalid"}:
             return "conformance", f"conformance.{bucket}.{stem}", f"Conformance ({bucket}): {stem}"
         return "doc", f"conformance.{rel.as_posix()}", name
