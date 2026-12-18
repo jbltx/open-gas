@@ -1,0 +1,465 @@
+# Core behavioural conformance
+
+Engine-neutral scenarios for the part of UGAS every runtime implements first: what
+attributes, effects and tags do on **one Gameplay Controller** over time. Each scenario
+gives a world, a timeline of effect applications, and the numbers a conforming runtime
+must produce. Every scenario cites the sections of the specification it pins.
+
+This corpus is separate from [`../behavior/`](../behavior/), which covers ability
+activation, prediction and persistence protocols, and from `../valid/` and
+`../invalid/`, which are schema fixtures.
+
+The scenario format defined here also writes what needs a full runtime: several
+controllers, magnitudes read from another controller, ability activation. Those
+scenarios are series E. They live in [`../engine/`](../engine/), not here, because the
+reference implementation does not run them; see [Engine parts](#engine-parts).
+
+```sh
+python scripts/run_core_conformance.py        # run against the reference implementation
+python scripts/test_core_conformance.py       # prove the runner fails when it should
+```
+
+Both need Python with `PyYAML` and `jsonschema` installed, also when the runner only
+compares another runtime's observations (`--results`).
+
+## Series
+
+The first letter of a scenario id is its series. Ids are stable: a scenario is never
+renumbered, and its file is `<id>.json`.
+
+| Series | Covers | Spec |
+|---|---|---|
+| **C** | Attribute pipeline: `Add`, `Multiply` channels, `AddPost`, `Override` priority and last-applied tie-break, Instant operations on the Base Value (including `Multiply`) | §5.2, §5.3, §9.4.1 |
+| **B** | Clamping and re-clamp: static and attribute-referenced bounds, `Min` wins, the over-cap write (150 → 100 → 70), a bound that drops and returns, an Instant write at the instant a buff expires or is removed | §5.2, §5.3, §5.4, §9.3 |
+| **P** | Periodic execution: execution count, execution at expiry, 60 executions in one second, order of opposing periodics at a bound, a non-periodic modifier reverts while a periodic one does not, a removal at the instant of an execution or expiry, an execution on application that precedes a removal at the same instant | §9.2, §9.3 |
+| **X** | Execution policies and application failure: `RunInParallel`, `RunInSequence`, `RunInMerge`, `MaxInstances`, instance handles and explicit removal, an instance applied and removed at one instant, `ApplicationRequiredTags` / `ApplicationBlockedTags` | §9.1, §9.3, §9.6 |
+| **T** | Tag reference counts: several grants of one tag, removal order, parent counts (`AllTagCounts`), owned tags | §7.2, §7.3, §9.7 |
+| **G** | Genre-pack signature mechanics, built from each pack's real entity files | pack specs |
+| **E** | Scenarios that use an [engine part](#engine-parts). Kept in `../engine/`; this corpus holds none | §8, §9.4.2, §10, §17 |
+
+`manifest.json` lists every scenario id. The runner requires the directory to hold
+exactly those files plus `README.md`, `format.schema.json` and `manifest.json`, so a
+deleted, unlisted or mis-extensioned scenario is an error rather than a smaller corpus.
+
+## Scenario format
+
+A scenario is one JSON object, validated against [`format.schema.json`](format.schema.json).
+The schema is closed: an unknown field anywhere is an error. Duplicate keys and
+non-finite numbers are rejected before validation.
+
+```json
+{
+  "id": "B06-over-cap-hit-is-visible",
+  "series": "B",
+  "title": "A write re-clamps the stored Base Value first: 150 -> 100 -> 70",
+  "spec": ["5.2", "5.4"],
+  "comment": "Why the numbers are what they are.",
+  "world": {
+    "attributes": [
+      {"Name": "MaxHealth", "BaseValue": 100},
+      {"Name": "Health", "BaseValue": 100, "Clamping": {"Min": 0, "Max": "MaxHealth"}}
+    ],
+    "effects": [
+      {"Name": "Vigor", "DurationPolicy": "HasDuration", "Duration": 5,
+       "Modifiers": [{"Attribute": "MaxHealth", "Operation": "Add", "Magnitude": 50}]},
+      {"Name": "Heal", "DurationPolicy": "Instant",
+       "Modifiers": [{"Attribute": "Health", "Operation": "Add", "Magnitude": 50}]},
+      {"Name": "Hit", "DurationPolicy": "Instant",
+       "Modifiers": [{"Attribute": "Health", "Operation": "Add", "Magnitude": -30}]}
+    ]
+  },
+  "timeline": [
+    {"at": 1, "apply": "Vigor"},
+    {"at": 2, "apply": "Heal"},
+    {"at": 7, "apply": "Hit"}
+  ],
+  "duration": 8,
+  "expect": [
+    {"check": "state", "at": 6, "current": {"Health": 100}, "base": {"Health": 150}},
+    {"check": "state", "at": 7, "current": {"Health": 70}, "base": {"Health": 70}}
+  ]
+}
+```
+
+### World
+
+Exactly one of `world` and `pack`.
+
+**`world`** — written inline.
+
+- `attributes`: `Name`, `BaseValue`, optional `Clamping` with `Min` / `Max`. A bound is
+  a number or the name of another attribute of the world (§5.4). A `BaseValue`
+  outside its bounds is stored as given: building the world is not a write (§5.2;
+  `B15`, `B16`).
+- `effects`: Gameplay Effects with the field names of the entity schema — `Name`,
+  `DurationPolicy`, `Duration`, `Period` (`Period`, `ExecuteOnApplication`),
+  `Modifiers` (`Attribute`, `Operation`, `Magnitude`, `Channel`), `GrantedTags`,
+  `ApplicationRequiredTags`, `ApplicationBlockedTags`, `ExecutionPolicy`,
+  `MaxInstances`, `Priority`. Two simplifications: `Duration` and `Magnitude` are
+  plain numbers (what a `ScalableFloat` with a static `Value` resolves to), and nothing
+  else of the effect schema is present. Defaults are the specification's:
+  `ExecuteOnApplication` false, `ExecutionPolicy` `RunInParallel`, `Priority` 0, no
+  `MaxInstances`.
+- `owned_tags`: tags the controller holds for its whole life (a controller's
+  `OwnedTags`). Per §9.7 they are one grant from a generated Infinite effect, applied
+  first at `t = 0`.
+
+**`pack`** — loaded from a genre pack's entity files, `genres/<name>/entities/*.yaml`.
+A file may hold several entities, as YAML documents separated by `---`: read every
+document of every file. The attribute sets, effects and controller configurations a
+scenario needs are found by their `$schema` and `Name`, never by file name.
+
+- `name`, `controller`: the pack and the `Name` of the controller configuration the
+  world is created from. Attributes are those of the attribute sets the controller
+  registers, at the set's `DefaultBaseValue` unless the controller gives a `BaseValue`.
+  The controller's `OwnedTags` become `owned_tags`, and its `ActiveEffects` are applied
+  at `t = 0` in declared order, after the owned tags and before the timeline. Only an
+  entry's `EffectClass` is read (§4.2). A `Level` changes nothing, since a magnitude that
+  depends on a level is a curve and a curve is refused (below); any other field is
+  snapshot state, which is ignored when a controller is created from a configuration.
+- `attributes` (optional): restrict the world to these attributes. Modifiers on other
+  attributes are dropped; effects keep their tags and timing. The restriction must be
+  closed: an in-scope attribute may not be bounded by an out-of-scope one.
+- `base_values` (optional): Base Values that differ from the shipped configuration at
+  the start of the scenario ("the shield has been knocked down to 20").
+- `startup_effects` (optional, default `true`): `false` skips the controller's
+  `ActiveEffects`.
+
+A consumer converts a pack effect to the neutral shape above. `EffectTags`,
+`GameplayCues` and `Metadata` do not change the attribute or tag state of one
+controller and are ignored. The reference adapter refuses everything else it cannot
+express — `Executions`, `GrantedAbilities`, `Area`, a curve, a `SetByCaller` or
+`CustomCalculation` magnitude — so a scenario never silently drops behaviour. An
+`AttributeBased` magnitude is accepted only when it is constant for the whole
+scenario: the backing attribute is in scope, has static bounds and is modified by no
+effect of the scenario. It then equals
+`(clamped Base Value + PreMultiplyAdditive) × Coefficient + PostMultiplyAdditive`.
+
+### Timeline
+
+Applications to the controller, all self-applied, in time order. Entries that share
+an instant are applied in file order.
+
+| Field | Meaning |
+|---|---|
+| `at` | When the effect is applied. |
+| `apply` | The effect's `Name`. |
+| `id` | Optional handle that expectations refer to. |
+| `remove_at` | Optional. When the instance this application refers to is removed explicitly (`RemoveActiveGameplayEffect(handle)`): the instance it started, the existing instance if it merged, or its queue entry if it is still queued. Nothing happens if the application failed or the instance has already ended. |
+| `comment` | What the entry stands for. |
+
+A scenario models effects, not abilities. Where a mechanic belongs to an ability, the
+ability's task sequence is written out as timeline entries — `ApplyEffectToOwner`
+becomes an application, `RemoveEffectFromOwner` a `remove_at`, a held input the
+interval between them — and the entry's `comment` names the ability and the tasks.
+Engine seams (a threshold reaction, a region entering) appear the same way, as an
+application at the time the seam would fire.
+
+`duration` is how far the clock is advanced. Time is in the runtime's tick-time units
+(§9.2): a scenario time is the amount passed to the runtime's update, so an engine
+that ticks in seconds reads `at: 2` as two seconds and passes it unscaled.
+
+### Expectations
+
+Each entry of `expect` has a `check`:
+
+| `check` | Fields | Asserts |
+|---|---|---|
+| `state` | one of `at` / `after` / `before`; any of `current`, `base`, `tags`, `all_tags` | Current Values (§5.3, clamped), Base Values (§5.2), `ExplicitTagCounts` and `AllTagCounts` (§7.2) of the named attributes and tags. A tag count of `0` asserts the tag is not held. |
+| `executions` | `effect`, `count`, optional `until` | The number of periodic executions of all instances of an effect, including executions on application, due at or before `until` (default: the whole run). An execution due at the instant its effect expires is counted (§9.3 rule 2). |
+| `application` | `id`, `outcome` | What a timeline entry's application did: `applied` (an instance became active, or an Instant effect was applied), `merged`, `queued`, or `rejected` (it failed and changed nothing, §9.1). |
+| `events` | `effect`, `sequence` | Every event of one effect, in order, each `{event, at}`: `applied`, `executed`, `expired`, `removed`, `merged`, `queued`, `rejected`. A queued instance that starts running is `applied` at that moment. `executed` is a periodic execution: an execution on application follows its `applied` at the same time, and an Instant application is `applied` only. |
+| `affordable` | `at`, `cost`, `affordable` | The §8.3 cost check for an Instant cost effect at `at`: its modifiers applied to each Base Value in authored order without clamping leave it at or above the attribute's resolved `Min` (0 when it has none). |
+
+The three moments of a `state` check:
+
+- `at: t` — after every event due at or before `t`: applications, executions, expiries
+  and removals.
+- `after: id` — immediately after that timeline entry was applied, including its
+  execution on application, and before anything else due at the same instant.
+- `before: id` — immediately before that entry is applied, and after everything
+  ordered ahead of it at the same instant: at `t = 0` that includes the owned tags and
+  the startup effects.
+
+`after` and `before` exist because §9.3 rule 4 orders the events of one instant, and
+some rules can only be observed between two of them.
+
+### Order within one instant
+
+Events due at the same time are processed in this order (§9.3 rules 4 and 6):
+
+1. effect applications, in timeline order (at `t = 0`: owned tags, startup effects, then the timeline);
+2. explicit removals (`remove_at`), in timeline order;
+3. periodic executions, in the order their instances became active;
+4. expiries, in the same order.
+
+Step 2 is §9.3 rule 6: an explicit removal is processed after the applications of its
+instant and before the executions, so an effect removed at an instant performs none of
+the scheduled executions due at it, and an entry whose `remove_at` equals its `at` is
+applied and then removed. `P14` and `P15` pin the second half (a removal at the instant
+of an execution, and of an expiry); `B14` and `X19` pin the first (a write and an
+application made at the instant of a removal still see the instance). An execution on
+application is part of step 1, not step 3: `P16` applies and removes an
+`ExecuteOnApplication` effect at one instant, and it has executed once.
+
+An instance that waited in a `RunInSequence` queue became active when it started
+running, not when it was queued (§9.6). `X20` pins that for steps 3 and 4, and `X21`
+for the tie between two `Override` modifiers of equal `Priority` (§5.3).
+
+Whether two events share an instant is §9.3 rule 7: they do when their due times differ
+by no more than the runtime's time resolution. The corpus is written so that the answer
+does not depend on that resolution. Due times a scenario means as one instant are equal
+in exact arithmetic on the written values (`P13`: 3 × 0.1 against 0.3) or within `1e-15`
+of each other (`P04`, whose `Period` is the double nearest 1/60), and due times it means
+as different instants are at least `0.01` apart.
+
+## Engine parts
+
+The parts below are written in the same format and validated by the same schema, and
+the reference implementation runs none of them. A scenario that uses one is of series
+E, and a scenario of any other series uses none: the runner enforces both. Without
+`--results` the runner fails an E scenario with a message that names the parts it
+uses; with `--results` it compares a runtime's observations as for any other scenario.
+
+### Several controllers
+
+`world.controllers` replaces `world.attributes` and `world.owned_tags`, and
+`pack.controllers` replaces `pack.controller`, `attributes`, `base_values` and
+`startup_effects`. Each is a list of two or more entries, and each entry has an `id`
+that the rest of the scenario uses.
+
+```json
+"world": {
+  "controllers": [
+    {"id": "mage", "attributes": [{"Name": "SpellPower", "BaseValue": 30}]},
+    {"id": "dummy", "attributes": [{"Name": "Health", "BaseValue": 100}], "owned_tags": ["State.Alive"]}
+  ],
+  "effects": [ ... ]
+}
+```
+
+```json
+"pack": {
+  "name": "rpg",
+  "controllers": [
+    {"id": "hero", "controller": "GC_PlayerCharacter", "position": [0, 0, 0], "team": "heroes"},
+    {"id": "rival", "controller": "GC_PlayerCharacter", "position": [2, 0, 0], "team": "rivals"}
+  ]
+}
+```
+
+- An inline entry has `attributes` and optional `owned_tags`. Effects stay in
+  `world.effects`, shared by every controller.
+- A pack entry has `controller` and the optional `attributes`, `base_values` and
+  `startup_effects` of the single-controller form. Two entries may name the same
+  configuration: they are two controllers. A pack entry also has:
+  - `position`: the controller's spatial anchor (§17.1) as `[x, y, z]`. A controller
+    without one has no anchor. No controller has an orientation, so a `Cone` is not
+    exercised.
+  - `team`: the controller's `Team` (§17.2), in place of the one its configuration
+    names. Two controllers with the same `team` are `Allied`, with different teams
+    `Hostile`, and a controller without one is `Neutral` to every other. This is the
+    default team model: a consumer runs the scenarios with it.
+- Controllers are created in declared order, each one completely (its owned tags,
+  then its startup effects, applied by itself to itself) before the next, all at
+  `t = 0` and before the timeline.
+- With several controllers, every place that means a controller names it; with one,
+  none does. The schema enforces both.
+
+| Where | Field | Meaning |
+|---|---|---|
+| `apply` entry | `target` | The controller the effect is applied to. Required. |
+| `apply` entry | `source` | The instigator. Omitted: the target, so the effect is self-applied. |
+| `state`, `executions`, `events`, `affordable`, `active` | `controller` | The controller observed. Required. `executions` and `events` are those of the effect's instances on that controller. |
+
+An effect with an `Area` is applied to the controllers its query returns, with the
+anchor of the entry's `target` as the origin (§17.3). Such an entry has no `id` and no
+`remove_at`; assert what it did with `state` and `events` on each controller. A
+scenario is written so that no result depends on a tie between two equal distances.
+
+### An `AttributeBased` magnitude written inline
+
+In `world.effects`, a modifier's `Magnitude` is a number or an `AttributeBased` object
+with the field names and defaults of the entity schema (§9.4.2):
+
+```json
+{"Type": "AttributeBased", "BackingAttribute": "SpellPower", "Source": "Source",
+ "Coefficient": -1, "PreMultiplyAdditive": 0, "PostMultiplyAdditive": 0, "Snapshot": false}
+```
+
+`Type` and `BackingAttribute` are required. `Source` reads the instigator (the entry's
+`source`) and is the default; `Target` reads the controller the effect is applied to.
+Nothing restricts the backing attribute: it may change during the scenario, which is
+how a live magnitude and a `Snapshot` are told apart (`E02`).
+
+A pack scenario needs nothing new for this: the pack's effects are read as they are.
+The limits under `pack` above (an `AttributeBased` magnitude only when it is constant,
+no `Executions`, `GrantedAbilities` or `Area`) are limits of the reference adapter,
+and they do not apply to a scenario the reference does not run.
+
+### Ability activation
+
+An ability is an entity file, so only a `pack` scenario activates one. The abilities a
+controller holds are the `GrantedAbilities` of its configuration, at their `Level`.
+
+A timeline entry is an application (`apply`) or an activation (`activate`):
+
+| Field | Meaning |
+|---|---|
+| `at` | When the activation is attempted. |
+| `activate` | The ability's `Name`: `TryActivateAbility` on the controller's grant of it. A scenario does not activate an ability its controller holds two grants of. |
+| `controller` | The controller that activates. Required with several controllers. |
+| `target` | Optional. The target given to `TryActivateAbility` (§4.5): the supplied target of §10.8, and the target of the §8.3 range check. |
+| `id` | Optional handle that expectations refer to. |
+| `cancel_at` | Optional. When the attempt this entry started is cancelled (`CancelAbility`). Nothing happens if the attempt was rejected or the ability has already ended. |
+| `comment` | What the entry stands for. |
+
+Two checks:
+
+| `check` | Fields | Asserts |
+|---|---|---|
+| `activation` | `id`, `outcome` | What an `activate` entry's attempt did (§8.2): `activated` when it committed and the ability became active, even if its tasks all completed at once and it has ended since; `rejected` when a §8.3 check or the Commit failed and nothing changed. |
+| `active` | `at`, `ability`, `active`, `controller` | Whether the controller's grant of the ability has an active attempt after every event due at or before `at`. |
+
+An attempt has no reason: `TryActivateAbility` answers with a boolean, and the
+specification names no failure codes. A scenario that means "rejected because it is on
+cooldown" says so with a `state` check `before` the entry, on the cooldown tag and on
+the attribute the cost reads.
+
+For an `activate` entry, the `after` moment of a `state` check is the moment the
+attempt returns: after Commit (cost, cooldown, owned tags, §8.4) and after every task
+that completes during it (§10.7 rule 2), up to the first task that waits.
+
+The harness around the runtime is part of what a scenario means:
+
+- **Presentation tasks complete at once.** No animation, projectile or targeting
+  presentation exists, so `PlayMontage`, `PlayMontageAndWait`, `SpawnProjectile`,
+  `WaitTargetData` and `WaitConfirm` complete immediately (§10.7).
+- **Nothing holds an input or sends a gameplay event.** `WaitInputRelease` therefore
+  completes at once (§10.8). A scenario does not activate an ability whose sequence
+  waits on `WaitGameplayEvent`, nor one that requires asynchronous validation (§8.8;
+  `../behavior/` covers that protocol).
+- **A wait is due at its own time.** A `WaitDelay` completes at its activation time
+  plus `Duration`, whatever the update step (§10.7 rule 7). A scenario therefore
+  asserts the time of what follows a wait like any other time, and a consumer may
+  advance the clock in any steps. `E05` asserts such times as event times: run it in
+  one update and in many.
+
+### Order within one instant, with engine parts
+
+Events due at the same time are processed in this order (§9.3 rules 4 and 6, §10.7
+rule 8):
+
+1. timeline entries, in file order, applications and activations alike;
+2. explicit removals (`remove_at`) and cancellations (`cancel_at`), in timeline order;
+3. the waits due at that instant, in the order they began waiting, each followed at
+   once by the tasks after it, up to the next task that waits;
+4. periodic executions, in the order their instances became active;
+5. expiries, in the same order.
+
+With several controllers this is one order for all of them, not one per controller
+(§9.3 rule 4): every execution due at an instant, on any controller, comes before every
+expiry due at it. `E07` pins it with a buff that expires on one controller at the
+instant an execution on another reads it.
+
+Steps 1 and 2 are the calls made from outside an ability, and they come before a wait
+due at the same instant: in `E05` an application made at the instant a wait is due
+still sees the tag that the wait's next task removes. Step 3 comes before steps 4 and
+5: in `E06` a meal whose wait is due at the instant of a hunger decay is eaten first.
+A wait on a tag completes immediately after the event that meets its condition,
+wherever that event is in this order (§10.7 rule 9).
+
+## Tolerance
+
+Numbers — attribute values and event times — are equal when they differ by at most
+`1e-9` absolutely or `1e-9` relatively, whichever is larger. Every expected value is a
+short decimal; the tolerance only absorbs binary floating-point residue
+(`1.0 × 0.4 × 1.1` is `0.44000000000000006`). Tag counts, execution counts, outcomes,
+event names and booleans are compared exactly, and a boolean is never a number.
+
+A runtime that uses single-precision floats will not meet `1e-9` on every value; it
+compares with its own documented tolerance and says so. The runner takes that
+tolerance with `--results`:
+
+```sh
+python scripts/run_core_conformance.py --results observed.json --rel-tol 1e-5 --abs-tol 1e-5
+```
+
+`--rel-tol` and `--abs-tol` replace the two `1e-9` bounds for attribute values and
+event times; everything else is still compared exactly. Neither can go below `1e-9`,
+and neither is accepted without `--results`: the reference implementation is always
+held to the corpus's own tolerance. A run at a looser tolerance says so in its summary
+line (`core conformance (results, rel-tol 1e-05, abs-tol 1e-05): ok — …`), and a
+conformance claim quotes that line.
+
+## Consuming the corpus
+
+For each scenario:
+
+1. Build one Gameplay Controller from `world`, or from the pack's entity files as
+   described under `pack` (several, for a scenario of series E).
+2. Apply the timeline and advance the clock to `duration`. Any update step is valid:
+   §9.3 requires the same result for one update of 1.0 as for ten of 0.1.
+3. Evaluate each entry of `expect`.
+
+Compare the results yourself, or write the observations to a file and let the runner
+compare them:
+
+```sh
+python scripts/run_core_conformance.py --results observed.json
+```
+
+`observed.json` is `{scenario id: [observation, …]}` with one observation per entry of
+`expect`, in order. An observation carries the asserted keys of its expectation:
+
+| `check` | Observation |
+|---|---|
+| `state` | `{"current": {attribute: number}, "base": {…}, "tags": {tag: integer}, "all_tags": {…}}` — the keys the expectation has, each with at least the names it lists |
+| `executions` | `{"count": integer}` |
+| `application` | `{"outcome": "applied" \| "merged" \| "queued" \| "rejected"}` |
+| `events` | `{"sequence": [{"event": …, "at": number}, …]}` |
+| `affordable` | `{"affordable": boolean}` |
+| `activation` | `{"outcome": "activated" \| "rejected"}` |
+| `active` | `{"active": boolean}` |
+
+Every scenario must be present; a missing, extra or short entry fails.
+
+## Reference implementation
+
+The runner executes scenarios with the simulator bundled with the `ugas-schema-author`
+skill (`.claude/skills/ugas-schema-author/scripts/simulate.py`), imported one way: the
+runner reads the skill, the skill never imports from `scripts/`. Expectations are
+written by hand from the specification and the runner never generates them. When the
+simulator and the specification disagree, the specification wins and the simulator is
+fixed.
+
+## Out of scope
+
+The first two entries, and live magnitudes below, are out of scope for this corpus and
+for the reference implementation, not for the format: see [Engine parts](#engine-parts).
+
+- **Abilities.** Activation checks other than the cost check, Commit, cooldown tags,
+  tasks, cancellation and instancing. A scenario writes an ability's effect
+  applications out by hand; `../behavior/` covers the activation protocol.
+- **More than one controller.** Instigator and target are the same GC. Targeting,
+  affiliation, areas, regions and `Source` versus `Target` captures are not exercised.
+  Regions, cones and line of sight are not written by the format at all.
+- **Engine seams.** Execution Calculations (`ExecCalc_*`), custom magnitude
+  calculators, curve tables, threshold reactions and presentation tasks. A pack whose
+  headline number comes out of a calculator is pinned through the inputs the calculator
+  reads (see `G08`), not through its output.
+- **Live magnitudes.** `AttributeBased` magnitudes that change during a scenario,
+  `Snapshot`, `SetByCaller`, `Level` and curves. Only constant magnitudes appear.
+- **A periodic effect's `Multiply` in the Current Value.** `P10` pins that a periodic
+  execution never writes a `Multiply` to the Base Value; it does not pin how that
+  modifier shows in the Current Value while the effect is active.
+- **A shorter re-application of a merge.** An effect has one `Duration`, so a *shorter*
+  re-application of a `RunInMerge` effect cannot be written. The corpus pins the
+  end-time rule with equal durations (`X05`–`X07`). Merging an `Infinite` application
+  into a timed instance is not a missing case: one effect has one `DurationPolicy`
+  (§9.6).
+- **Events and cues.** `OnAttributeChanged`, `OnTagChanged` dispatch counts and
+  Gameplay Cues. Tag *counts* are covered; the events derived from them are not.
+- **Granted abilities, replication, prediction and persistence.**
+- **Update-step independence** is required of a runtime (step 2 above) but cannot be
+  expressed in a scenario; test it by running the corpus at several step sizes.
