@@ -372,7 +372,7 @@ export function checkReferences(
   if (tagUses.length && registered.size === 0) {
     issues.push({
       path: scope === undefined ? '' : `${scope}/`,
-      message: 'examples use tags but no tag registry was found',
+      message: 'tags are used but there is no tag registry (a gameplay_tag document) to declare them',
     });
   } else if (registered.size) {
     const prefixes = [...registered].filter((r): r is string => typeof r === 'string');

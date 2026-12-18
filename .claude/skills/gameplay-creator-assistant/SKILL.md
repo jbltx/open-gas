@@ -35,7 +35,8 @@ UGAS_DOCS = https://ugas.jbltx.com
 ```
 
 **Resolve the version at runtime — don't hard-code it.** Read `{UGAS_DOCS}/versions.json`
-and use its `latest` alias (e.g. `v1.0.0-draft.4`) as `UGAS_VERSION`, unless the user pins a
+and use its `latest` alias as `UGAS_VERSION`, exactly as written there, leading `v` included
+(the form is `v<major>.<minor>.<patch>`, with `-draft.<n>` on a draft), unless the user pins a
 specific version. This is why the skill doesn't ship a frozen version number: a hard-coded pin
 silently goes stale as UGAS releases. If you cannot read `versions.json` (no network, no
 bundle), fall back to whatever version your resource source exposes and say which you used.
@@ -84,7 +85,8 @@ version-pinned, canonical schema id so any tool can validate it:
 $schema: https://ugas.jbltx.com/<UGAS_VERSION>/schemas/<type>.json
 ```
 
-Substitute the concrete resolved version (e.g. `v1.0.0-draft.4`) — **never** emit the literal
+Substitute the concrete resolved version, exactly as `versions.json` spells it — **never** a
+version copied from an example or from memory, **never** the word `latest`, **never** the literal
 `%%UGAS_VERSION%%` placeholder (that only exists inside the UGAS repo, where the publish
 pipeline substitutes it) and **not** a `raw.githubusercontent.com` URL (the canonical host is
 `ugas.jbltx.com`; its `$id`s match this URL). The value is a stable identifier: a validator may
@@ -301,7 +303,8 @@ If the game uses none, say so. Never leave a mechanic resting on an unlisted sea
   files name the same version.
 - **No placeholder scalars.** Use real values; tokens like `string`/`float` fail validation.
 - **Closed schemas.** A field the schema does not define fails validation — never add one to
-  carry a note; use a YAML comment or the entity's `Metadata`.
+  carry a note; use a YAML comment, or `Metadata` on an entity whose schema defines it (a
+  Gameplay Effect and a tag registry have none).
 - **Validate and fix.** One path, and it works in a project that has nothing of UGAS but
   these files:
 
@@ -317,10 +320,12 @@ If the game uses none, say so. Never leave a mechanic resting on an unlisted sea
   `{UGAS_DOCS}/{UGAS_VERSION}/schemas/bundle.json`. With no network and no package, download
   or vendor `bundle.json` once and pass `--bundle`.
 
-  Cross-entity references are checked by `checkReferences` from `@ugas/spec` when Node and
-  the package are installed. Read the `references:` line of the report: `checked` means they
-  resolve; `skipped: …` means **you** must verify the cross-consistency rules above by
-  reading the files, and say in your summary that the reference check did not run.
+  The same run checks cross-entity references, with `check_references.py` beside it: every
+  name an entity uses (an effect, an attribute, an ability, an input action, a tag) must be
+  declared in the directory. It needs no Node and no package. The `references:` line of the
+  report reads `checked`. A set that uses tags must contain a tag registry (a `gameplay_tag`
+  document) that declares them, and an `InputID` must name an `input_action` document; leave
+  `InputID` out when the game defines no input actions.
 
   Done means `all_valid: true`. If the script cannot run at all (exit status 2), say so and
   say why; do not present the game as validated.
