@@ -87,6 +87,13 @@ for (const entity of rpg.entities) readFileSync(fileUrl(entity.path), 'utf8'); /
 | `genres/` | `index.json`, and per pack `spec.adoc` and `entities/*` (`.yaml`, `.yml` or `.json`) |
 | `conformance/` | `valid/` and `invalid/` entity fixtures; `behavior/` runtime contract scenarios and format schema |
 | `rag/` | Retrieval chunks and an intent index |
+| `skills/` | The authoring agent skills `gameplay-creator-assistant` and `ugas-schema-author` (`SKILLS` lists them) |
+
+The skills are folders an agent loads as is. Copy or link one into your agent's skills folder,
+for example `ln -s ../../node_modules/@ugas/spec/skills/ugas-schema-author .claude/skills/`.
+Pinning `@ugas/spec` pins the skills with the spec and schemas. Their scripts need Python with
+`pyyaml` and `jsonschema`, and find the schema bundle of the package they ship in. The skills are
+not listed in `index.json`, which describes the files the docs site serves.
 
 See [Consuming UGAS programmatically](https://github.com/jbltx/ugas/blob/main/docs/CONSUMING.md)
 for how the artifacts fit together.

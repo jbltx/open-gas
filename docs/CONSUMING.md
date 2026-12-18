@@ -129,6 +129,18 @@ python3 .claude/skills/gameplay-creator-assistant/scripts/validate_dir.py ugas/<
 The reference check reports what `checkReferences` from `@ugas/spec` reports. Both skills carry
 generated copies of the same two scripts; `scripts/sync_skill_scripts.py` writes them.
 
+The two authoring skills also ship in the `@ugas/spec` npm package, under
+`skills/gameplay-creator-assistant/` and `skills/ugas-schema-author/` (`SKILL.md`, `references/`,
+`scripts/`; their `evals/` and `tests/` stay in the repo). Pinning the package pins the skills
+with the spec. Copy or link one into your agent's skills folder:
+
+```sh
+ln -s ../../node_modules/@ugas/spec/skills/ugas-schema-author .claude/skills/ugas-schema-author
+```
+
+Used from the package, `validate_dir.py` falls back to the package's own `schemas/bundle.json`.
+`ugas-harness` does not ship in the package: it needs the engine tooling below.
+
 > `ugas-harness` needs two things that are **not** part of UGAS and do not ship in this repo for
 > its run and observe stages: the `ugas-unity` Unity runtime and the `unity-tools` editor-bridge
 > server. Without them it still authors and validates, and emits its scenarios as ready-to-run code.

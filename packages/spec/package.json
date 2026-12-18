@@ -45,6 +45,7 @@
     "./genres/*": "./genres/*",
     "./conformance/*": "./conformance/*",
     "./rag/*": "./rag/*",
+    "./skills/*": "./skills/*",
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -64,10 +65,15 @@
     "genres/",
     "conformance/",
     "rag/",
+    "skills/",
     "index.json",
     "SPEC.md",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "!**/__pycache__",
+    "!**/*.pyc",
+    "!**/*.pyo",
+    "!**/.DS_Store"
   ],
   "publishConfig": {
     "access": "public",
