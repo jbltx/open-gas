@@ -66,13 +66,18 @@ Normative:
 
 . *Instancing.* Loading a Placement MUST create a Gameplay Controller from the named config (§4), fully
   initialised (its attribute sets, granted abilities, and startup/active effects from the config
-  applied) exactly as if spawned at runtime.
+  applied) exactly as if spawned at runtime, with the two additions of rule 3.
 . *Anchor.* If a `Position` is given, it becomes the instance's spatial anchor (§17.1); the instance is
   registered with the spatial system (§17.2) so queries, areas, zones, and perception see it. A
   Placement without a `Position` is a non-spatial controller (§17.1) — valid for pure logic actors.
-. *Startup state order.* After base initialisation, apply in this order: `AttributeOverrides` (base
-  values, §5) → `StartupTags` (§7) → `StartupEffects` (§9). This mirrors the persistence restore order
-  (§14.4) so a placed instance and a restored instance reach the same state.
+. *Startup state order.* A placement adds to the initialisation sequence of §4.3 at two points.
+  `AttributeOverrides` are Base Values, not writes (§5.2): they replace the configuration's Base
+  Values as soon as the attribute sets are registered, before any effect is applied, including the
+  configuration's own `OwnedTags` effect and startup effects. An Instant startup effect therefore
+  writes over an override, and is never overwritten by one. `StartupTags` (§7), then `StartupEffects`
+  (§9) in listed order, are applied once the §4.3 sequence has finished, after the configuration's
+  own tags and effects. Base Values first and effects after is also the persistence restore order
+  (§14.4), so a placed instance and a restored instance reach the same state.
 . *Overrides name registered Attributes.* An `AttributeOverrides` key that names an Attribute the
   placement's controller does not register is an authoring error. The scene is invalid: a runtime
   MUST report it when the scene is loaded and MUST NOT create the Attribute. This is unlike a

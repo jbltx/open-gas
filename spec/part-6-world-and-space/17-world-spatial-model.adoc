@@ -120,6 +120,10 @@ interface SpatialQuery {
 . *Cost.* Queries are not free. Their tick cadence is governed by the §10.6 spatial task budgets
   (gameplay-critical hit/target detection every frame; ambient/aura acquisition every 50–100 ms).
   Implementations SHOULD answer queries from a spatial partition (§17.6) rather than scanning all GCs.
+. *Boundary.* The surface of a shape belongs to it. An anchor exactly on the surface of a sphere,
+  a box, a capsule or a cone is returned by the query, and a distance equal to a range is within
+  that range: a target at exactly `MaxRange` can be targeted (§17.3), and an anchor on the surface
+  of a region is inside it (§17.4).
 
 [NOTE]
 ====
@@ -274,6 +278,19 @@ region is not a GC, `Filter.Affiliation` has nothing to be relative to; only `Re
   (50–100 ms is sufficient for entry/exit). An implementation MAY instead use engine trigger-volume
   callbacks, provided the observable apply/remove semantics match. Membership is occupancy at
   evaluation time: a GC that stops matching `Filter` while inside is treated as having left.
+. *Several changes at one evaluation.* When one evaluation finds several entries and exits, every
+  entry is processed before any exit. This is the order §9.3 gives the events of one instant:
+  applications, then explicit removals (rules 4 and 6). Entries are processed region by region, in
+  the order the regions are declared (§18.3; composed scenes in load order, §18.5), and within a
+  region GC by GC, in the order the GCs were instantiated. Exits follow in the same order. A GC
+  that steps out of one region into another that grants the same tag therefore holds the tag
+  throughout, and no `OnTagChanged` event reports a loss.
+. *The filter reads the tags the GC holds.* `RequireTags` and `ExcludeTags` are tested against every
+  tag the GC holds when the region is evaluated, whatever granted it. That includes a tag another
+  region granted earlier in the same evaluation, and a tag granted by a region the GC is leaving
+  in it, since exits come last. When one region's `Filter` names a tag another region grants, the
+  order in which the regions are declared is therefore observable. A region SHOULD NOT name in its
+  own `Filter` a tag it grants: its occupants would stop matching once inside.
 . *Persistence.* Region-applied effects and region-granted tags are derived from occupancy and MUST
   NOT be persisted (§14); on load, occupancy is re-evaluated and the regions re-apply them.
 
