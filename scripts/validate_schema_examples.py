@@ -29,6 +29,7 @@ SCHEMA_FILES = {
     "input_mapping": "schemas/input_mapping.json",
     "input_modifier": "schemas/input_modifier.json",
     "scene": "schemas/scene.json",
+    "curve": "schemas/curve.json",
 }
 
 SCHEMA_SUFFIXES = {
@@ -42,6 +43,7 @@ SCHEMA_SUFFIXES = {
     "/schemas/input_mapping.json": "input_mapping",
     "/schemas/input_modifier.json": "input_modifier",
     "/schemas/scene.json": "scene",
+    "/schemas/curve.json": "curve",
 }
 
 

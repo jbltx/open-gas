@@ -100,6 +100,63 @@ def main() -> int:
             "'AttackPower'", "'Data.Radius'", "'State.Dead'",
         ),
         expect(
+            "a magnitude's Curve names a curve",
+            run(attr=ATTRIBUTE, curve=f"""
+                $schema: {BASE}curve.json
+                Name: DamageByLevel
+                Points: [{{In: 1, Out: 10}}, {{In: 5, Out: 50}}]
+            """, effect=f"""
+                $schema: {BASE}gameplay_effect.json
+                Name: GE_Blast
+                DurationPolicy: HasDuration
+                Duration: {{Type: ScalableFloat, Curve: MissingDurationCurve}}
+                Modifiers:
+                  - Attribute: Health
+                    Operation: Add
+                    Magnitude: {{Type: ScalableFloat, Curve: DamageByLevel}}
+                  - Attribute: Health
+                    Operation: Add
+                    Magnitude: {{Type: ScalableFloat, Value: 2, Curve: MissingCurve}}
+            """),
+            "Duration.Curve 'MissingDurationCurve' names no curve",
+            "Modifiers.Magnitude.Curve 'MissingCurve' names no curve",
+        ),
+        expect(
+            "a resolved Curve is not reported",
+            run(attr=ATTRIBUTE, curve=f"""
+                $schema: {BASE}curve.json
+                Name: DamageByLevel
+                Points: [{{In: 1, Out: 10}}]
+            """, effect=f"""
+                $schema: {BASE}gameplay_effect.json
+                Name: GE_Blast
+                DurationPolicy: Instant
+                Modifiers:
+                  - Attribute: Health
+                    Operation: Add
+                    Magnitude: {{Type: ScalableFloat, Curve: DamageByLevel}}
+            """),
+        ),
+        expect(
+            "curve points are in strictly ascending In and curve names are unique",
+            run(falling=f"""
+                $schema: {BASE}curve.json
+                Name: Falling
+                Points: [{{In: 5, Out: 1}}, {{In: 1, Out: 2}}]
+            """, repeated=f"""
+                $schema: {BASE}curve.json
+                Name: Repeated
+                Points: [{{In: 1, Out: 1}}, {{In: 1, Out: 2}}]
+                ---
+                $schema: {BASE}curve.json
+                Name: Repeated
+                Points: [{{In: 1, Out: 1}}, {{In: 2, Out: 2}}]
+            """),
+            "curve 'Falling' has Points that are not in strictly ascending In",
+            "curve 'Repeated' has Points that are not in strictly ascending In",
+            "curve 'Repeated' is already defined in",
+        ),
+        expect(
             "no registry is fine when no tag is used",
             run(attr=ATTRIBUTE, effect=f"""
                 $schema: {BASE}gameplay_effect.json

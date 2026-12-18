@@ -38,7 +38,8 @@ type Kind =
   | 'scene'
   | 'input action'
   | 'input action set'
-  | 'input modifier';
+  | 'input modifier'
+  | 'curve';
 
 const ABILITY_TAG_FIELDS = [
   'AbilityTags',
@@ -55,7 +56,7 @@ const EFFECT_TAG_FIELDS = [
   'ApplicationBlockedTags',
   'GameplayCues',
 ];
-/** Every $schema basename the checker knows how to read (the 10 entity schemas). */
+/** Every $schema basename the checker knows how to read (the 11 entity schemas). */
 const KNOWN_SCHEMAS = new Set<string | null>([
   'attribute_set',
   'gameplay_effect',
@@ -67,6 +68,7 @@ const KNOWN_SCHEMAS = new Set<string | null>([
   'input_action_set',
   'input_mapping',
   'input_modifier',
+  'curve',
 ]);
 /** Entity kinds whose Name must be unique within a set, in report order. */
 const NAMED_SCHEMAS: [string, string][] = [
@@ -78,6 +80,7 @@ const NAMED_SCHEMAS: [string, string][] = [
   ['input action', 'input_action'],
   ['input action set', 'input_action_set'],
   ['input modifier', 'input_modifier'],
+  ['curve', 'curve'],
 ];
 
 const isDict = (v: unknown): v is Dict => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -145,6 +148,7 @@ export function checkReferences(
     'input action': names('input_action'),
     'input action set': names('input_action_set'),
     'input modifier': names('input_modifier'),
+    curve: names('curve'),
   };
   const registered = new Set<unknown>();
   for (const [, reg] of of('gameplay_tag')) {
@@ -202,6 +206,7 @@ export function checkReferences(
     if (get(m, 'BackingAttribute') !== null) {
       expect(src, `${field}.BackingAttribute`, m.BackingAttribute, 'attribute');
     }
+    if (get(m, 'Curve') !== null) expect(src, `${field}.Curve`, m.Curve, 'curve');
     if (get(m, 'DataTag') !== null) tags(src, `${field}.DataTag`, [m.DataTag]);
   };
   const grants = (src: string, field: string, values: unknown) => {
@@ -224,6 +229,19 @@ export function checkReferences(
 
   for (const [src, aset] of of('attribute_set')) {
     expectAll(src, 'Dependencies', get(aset, 'Dependencies'), 'attribute set');
+  }
+
+  // §9.4.2: a curve is read by the In of its points, so they are in strictly ascending In.
+  for (const [src, curve] of of('curve')) {
+    const xs = items(get(curve, 'Points'))
+      .map((point) => get(point, 'In'))
+      .filter((x): x is number => typeof x === 'number');
+    if (xs.some((x, i) => i > 0 && x <= xs[i - 1]!)) {
+      issues.push({
+        path: src,
+        message: `curve '${pyStr(get(curve, 'Name'))}' has Points that are not in strictly ascending In (§9.4.2)`,
+      });
+    }
   }
 
   for (const [src, effect] of of('gameplay_effect')) {

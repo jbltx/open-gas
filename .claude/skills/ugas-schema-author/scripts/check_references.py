@@ -11,8 +11,9 @@ same directory:
 - attribute: Clamping Min/Max names -> attribute (§5.4)
 - attribute set: Dependencies -> attribute set (§6)
 - effect: Modifiers[].Attribute, and BackingAttribute in any magnitude
-  (modifier, Duration, Area.Radius) -> attribute (§9); GrantedAbilities[]
-  AbilityClass -> ability, InputID -> input action
+  (modifier, Duration, Area.Radius) -> attribute (§9), Curve in any magnitude
+  -> curve (§9.4.2); GrantedAbilities[] AbilityClass -> ability, InputID ->
+  input action
 - ability: Cost / Cooldown and task Params.EffectClass -> effect (§8.5), task
   Params.InputID (WaitInputRelease, WaitInputPressed) -> input action (§10.3)
 - controller: AttributeSets[] Name -> attribute set, Attributes[].Name and
@@ -33,12 +34,13 @@ same directory:
 
 Also checked: entity names are unique per kind; a controller lists an attribute
 under the set that declares it; an ability's Cost is Instant and its Cooldown is
-durational and grants a Cooldown.* tag (§8.3); a document's $schema names one of
-the entity schemas; and every directory argument exists.
+durational and grants a Cooldown.* tag (§8.3); a curve's Points are in strictly
+ascending In (§9.4.2); a document's $schema names one of the entity schemas; and
+every directory argument exists.
 
 Not checked, because UGAS defines no named entity for them: CalculatorClass,
-Curve, and instance ids such as Handle and InstigatorGC, nor task Params that
-name engine assets (MontageToPlay, ProjectileClass).
+and instance ids such as Handle and InstigatorGC, nor task Params that name
+engine assets (MontageToPlay, ProjectileClass).
 
 Schema validation cannot catch these: each file is valid on its own. Consumers
 vendor the examples as one set, so a dangling name is a broken example.
@@ -70,7 +72,7 @@ EFFECT_TAG_FIELDS = (
     "ApplicationBlockedTags",
     "GameplayCues",
 )
-# Every $schema basename the checker knows how to read (the 10 entity schemas).
+# Every $schema basename the checker knows how to read (the 11 entity schemas).
 KNOWN_SCHEMAS = (
     "attribute_set",
     "gameplay_effect",
@@ -82,6 +84,7 @@ KNOWN_SCHEMAS = (
     "input_action_set",
     "input_mapping",
     "input_modifier",
+    "curve",
 )
 # Entity kinds whose Name must be unique within a set, in report order.
 NAMED_SCHEMAS = (
@@ -93,6 +96,7 @@ NAMED_SCHEMAS = (
     ("input action", "input_action"),
     ("input action set", "input_action_set"),
     ("input modifier", "input_modifier"),
+    ("curve", "curve"),
 )
 
 
@@ -157,6 +161,7 @@ def check_entities(entities: dict, scope: str) -> list[str]:
         "input action": names("input_action"),
         "input action set": names("input_action_set"),
         "input modifier": names("input_modifier"),
+        "curve": names("curve"),
     }
     registered = {
         t.get("Tag")
@@ -210,6 +215,8 @@ def check_entities(entities: dict, scope: str) -> list[str]:
         mag = mapping(mag)
         if mag.get("BackingAttribute") is not None:
             expect(src, f"{field}.BackingAttribute", mag["BackingAttribute"], "attribute")
+        if mag.get("Curve") is not None:
+            expect(src, f"{field}.Curve", mag["Curve"], "curve")
         if mag.get("DataTag") is not None:
             tags(src, f"{field}.DataTag", [mag["DataTag"]])
 
@@ -227,6 +234,13 @@ def check_entities(entities: dict, scope: str) -> list[str]:
 
     for src, aset in entities.get("attribute_set", []):
         expect_all(src, "Dependencies", aset.get("Dependencies"), "attribute set")
+
+    # §9.4.2: a curve is read by the In of its points, so they are in strictly ascending In.
+    for src, curve in entities.get("curve", []):
+        xs = [mapping(point).get("In") for point in items(curve.get("Points"))]
+        xs = [x for x in xs if isinstance(x, (int, float)) and not isinstance(x, bool)]
+        if any(b <= a for a, b in zip(xs, xs[1:])):
+            errors.append(f"{src}: curve '{curve.get('Name')}' has Points that are not in strictly ascending In (§9.4.2)")
 
     for src, effect in entities.get("gameplay_effect", []):
         magnitude(src, "Duration", effect.get("Duration"))

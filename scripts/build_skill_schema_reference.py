@@ -24,8 +24,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 OUTPUT = Path(".claude/skills/ugas-schema-author/references/schemas.md")
 
-# Reading order: the four pillars, the controller that ties them together, input,
-# then scene composition. A schema that is not listed here is appended in name
+# Reading order: the four pillars (a curve follows the effect that reads it), the
+# controller that ties them together, input, then scene composition. A schema that is not listed here is appended in name
 # order, so a new schema appears in the reference without touching this script.
 #
 # Each entry: schema stem -> (title, the spec section that defines it, one line on
@@ -47,6 +47,11 @@ SCHEMAS: dict[str, tuple[str, str, str, str | None]] = {
         "Gameplay Effect", "§9",
         "The only way to change Attributes and Tags: modifiers, duration, period, tag and ability grants.",
         "lava_burn_effect.yaml",
+    ),
+    "curve": (
+        "Curve", "§9.4.2",
+        "A named table of points that a ScalableFloat magnitude reads at the effect's level.",
+        "damage_by_level_curve.yaml",
     ),
     "gameplay_ability": (
         "Gameplay Ability", "§8, §10.7–10.8",

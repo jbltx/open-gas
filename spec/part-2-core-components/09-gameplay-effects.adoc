@@ -372,10 +372,41 @@ Magnitude:
 
 The result is `Value` when only `Value` is present, `Curve(x)` when only `Curve` is present, and
 `Value × Curve(x)` when both are. `x` is selected by `CurveInput`; `Level` — the `EffectSpec.Level`
-of the application (§9.9) — is the default and the only input this specification defines. A curve is
-a named table of `(x, y)` keys provided by the engine or title (§15.5). It MUST be evaluated by
-linear interpolation between the two neighbouring keys, and clamped to the first or last key's `y`
-outside the table's range. A reference to a curve the runtime cannot resolve fails the application.
+of the application (§9.9) — is the default and the only input this specification defines.
+
+A curve is a named table of points, each an input `In` and the output `Out` the curve has there. It
+is data, written as a `curve` entity (§9.10):
+
+[source,yaml]
+----
+Name: DamageCurve
+Points:
+  - { In: 1,  Out: 25 }
+  - { In: 5,  Out: 60 }
+  - { In: 10, Out: 90 }
+----
+
+The rules for curves (normative):
+
+. `Curve` names a curve by its `Name`, wherever a magnitude is written: on a Modifier, on `Duration`
+  and on `Area.Radius`. A `Period` is a plain number and reads no curve.
+. Curve names are unique within a data set. A runtime MUST refuse every curve of a repeated name:
+  it does not choose one.
+. `Points` are in strictly ascending `In`: no two points share an `In`, and none comes before a
+  smaller one. The schema cannot express this. A runtime MUST refuse a curve whose points are not.
+. A refused curve does not stop the data set from loading. The runtime reports the curve and the
+  reason when it loads the data, and a magnitude that names the curve then names a curve the runtime
+  cannot resolve.
+. `Curve(x)` is the first point's `Out` when `x` is at or below the first point's `In`, and the last
+  point's `Out` when `x` is at or above the last point's `In`. Between two neighbouring points
+  `(In0, Out0)` and `(In1, Out1)` it is the linear interpolation
+  `Out0 + (Out1 - Out0) × (x - In0) / (In1 - In0)`. A curve with one point is that point's `Out` for
+  every `x`.
+. A reference to a curve the runtime cannot resolve fails the application (§9.1).
+
+With the curve above, `Curve(1)` is `25`, `Curve(3)` is `42.5`, `Curve(10)` and `Curve(40)` are `90`,
+and `Curve(0)` is `25`. A curve depends only on `x`, so a magnitude that uses one changes only when
+the `Level` of its application does (§9.6).
 
 AttributeBased::
   Derived from another attribute.
@@ -842,8 +873,8 @@ struct EffectSpec {
   /** Reference to effect definition */
   EffectClass: GameplayEffectClass;
 
-  /** Level for magnitude calculations */
-  Level: number;
+  /** Level for magnitude calculations: an integer >= 1 (see Level below) */
+  Level: integer;
 
   /** Application context */
   Context: EffectContextHandle;
@@ -858,6 +889,21 @@ struct EffectSpec {
   PeriodOverride?: float;
 }
 ----
+
+===== Level (normative)
+
+`Level` is an integer of at least `1`. It is fixed when the application is made (§9.6 says what a
+`RunInMerge` re-application does to it) and it is what a curve reads (§9.4.2). It comes from where
+the application comes from:
+
+* An effect an ability applies is applied at the level of the grant: its `Cost` and `Cooldown`
+  (§8.3) and every effect one of its tasks applies (§10.8).
+* A startup effect of a controller configuration is applied at its entry's `Level`, and at `1` when
+  the entry gives none (§4.6).
+* A `StartupEffects` entry of a scene placement (§18.2) and an effect a region applies (§17.4) are
+  applied at `1`.
+* An application the title makes through the runtime's interface is applied at the level the call
+  gives, and at `1` when it gives none.
 
 ===== EffectContext Structure
 
@@ -919,6 +965,9 @@ The normative Gameplay Effect schema is `schemas/gameplay_effect.json` (YAML twi
 `schemas/gameplay_effect.yaml`), reproduced in Appendix B (Complete Schema Reference). This chapter does not keep a
 second copy: the published schema is the single definition of the field names, types, defaults and
 conditional requirements.
+
+The normative Curve schema (§9.4.2) is `schemas/curve.json` (YAML twin `schemas/curve.yaml`), also
+reproduced in Appendix B.
 
 '''
 

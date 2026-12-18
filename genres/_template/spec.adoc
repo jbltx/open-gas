@@ -107,7 +107,7 @@ The skeleton shows one effect of each kind:
 == Engine seams
 
 // TODO: Per core spec §15.5 a pack MUST list every engine seam it depends on: attribute-threshold
-// reactions, each ExecCalc_* / MMC_* / curve / custom input modifier, each presentation or
+// reactions, each ExecCalc_* / MMC_* / custom input modifier, each presentation or
 // extension task type, each gameplay event tag, physics-owned effects, spatial queries and
 // affiliation. Name the identifier the data uses and what a runtime must do. If there are none,
 // say so. The table below lists the skeleton's own seams; replace it.
@@ -129,5 +129,5 @@ The skeleton shows one effect of each kind:
 | Apply the stun from whatever causes it; no shipped ability does.
 |===
 
-The skeleton uses no execution calculation, magnitude calculator, curve table, custom input
-modifier, presentation task, extension task, gameplay event, or physics-owned effect.
+The skeleton uses no execution calculation, magnitude calculator, custom input modifier,
+presentation task, extension task, gameplay event, or physics-owned effect.

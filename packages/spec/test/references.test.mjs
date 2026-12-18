@@ -44,6 +44,40 @@ test('effect magnitudes and area tags are checked', () => {
   );
 });
 
+test("a magnitude's Curve names a curve", () => {
+  const curve = e('curve', { Name: 'DamageByLevel', Points: [{ In: 1, Out: 10 }, { In: 5, Out: 50 }] });
+  expectIssues(
+    run(ATTRIBUTE, curve, e('gameplay_effect', {
+      Name: 'GE_Blast',
+      DurationPolicy: 'HasDuration',
+      Duration: { Type: 'ScalableFloat', Curve: 'MissingDurationCurve' },
+      Modifiers: [
+        { Attribute: 'Health', Operation: 'Add', Magnitude: { Type: 'ScalableFloat', Curve: 'DamageByLevel' } },
+        { Attribute: 'Health', Operation: 'Add', Magnitude: { Type: 'ScalableFloat', Value: 2, Curve: 'MissingCurve' } },
+      ],
+    })),
+    "Duration.Curve 'MissingDurationCurve' names no curve",
+    "Modifiers.Magnitude.Curve 'MissingCurve' names no curve",
+  );
+  expectIssues(run(ATTRIBUTE, curve, e('gameplay_effect', {
+    Name: 'GE_Blast', DurationPolicy: 'Instant',
+    Modifiers: [{ Attribute: 'Health', Operation: 'Add', Magnitude: { Type: 'ScalableFloat', Curve: 'DamageByLevel' } }],
+  })));
+});
+
+test('curve points are in strictly ascending In and curve names are unique', () => {
+  expectIssues(
+    run(
+      e('curve', { Name: 'Falling', Points: [{ In: 5, Out: 1 }, { In: 1, Out: 2 }] }),
+      e('curve', { Name: 'Repeated', Points: [{ In: 1, Out: 1 }, { In: 1, Out: 2 }] }),
+      e('curve', { Name: 'Repeated', Points: [{ In: 1, Out: 1 }, { In: 2, Out: 2 }] }),
+    ),
+    "curve 'Falling' has Points that are not in strictly ascending In",
+    "curve 'Repeated' has Points that are not in strictly ascending In",
+    "curve 'Repeated' is already defined in",
+  );
+});
+
 test('no registry is fine when no tag is used', () => {
   expectIssues(run(ATTRIBUTE, e('gameplay_effect', {
     Name: 'GE_Hit', DurationPolicy: 'Instant',

@@ -521,7 +521,7 @@ for the reference implementation, not for the format: see [Engine parts](#engine
   affiliation, areas, regions and `Source` versus `Target` captures are not exercised.
   Regions, cones and line of sight are not written by the format at all.
 - **Engine seams.** Execution Calculations (`ExecCalc_*`), custom magnitude
-  calculators, curve tables, threshold reactions and presentation tasks. A pack whose
+  calculators, threshold reactions and presentation tasks. A pack whose
   headline number comes out of a calculator is pinned through the inputs the calculator
   reads (see `G08`), not through its output.
 - **Live magnitudes.** `AttributeBased` magnitudes that change during a scenario,

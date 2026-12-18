@@ -72,6 +72,7 @@ covers how it is published.
 | [schemas/gameplay_controller.yaml](schemas/gameplay_controller.yaml) | Gameplay Controller Interface Schema Definition |
 | [schemas/attribute_set.yaml](schemas/attribute_set.yaml) | Attribute Set Schema Definition (an Attribute is a member of a set) |
 | [schemas/gameplay_effect.yaml](schemas/gameplay_effect.yaml) | Gameplay Effect Schema Definition |
+| [schemas/curve.yaml](schemas/curve.yaml) | Curve Schema Definition (a table a magnitude reads at the effect's level) |
 | [schemas/gameplay_ability.yaml](schemas/gameplay_ability.yaml) | Gameplay Ability Schema Definition |
 | [schemas/gameplay_tag.yaml](schemas/gameplay_tag.yaml) | Gameplay Tag Schema Definition |
 | [schemas/input_action.yaml](schemas/input_action.yaml) | Input Action Schema Definition |
@@ -85,6 +86,7 @@ covers how it is published.
 | [schemas/examples/vital_stats_attribute_set.yaml](schemas/examples/vital_stats_attribute_set.yaml) | Example Attribute Set: Health bounded by MaxHealth |
 | [schemas/examples/spellcasting_attribute_set.yaml](schemas/examples/spellcasting_attribute_set.yaml) | Example Attribute Set with static bounds, registered by one controller only |
 | [schemas/examples/damage_effect.yaml](schemas/examples/damage_effect.yaml) | Example Gameplay Effect Definition |
+| [schemas/examples/damage_by_level_curve.yaml](schemas/examples/damage_by_level_curve.yaml) | Example Curve: the damage of that effect by level |
 | [schemas/examples/mana_cost_effect.yaml](schemas/examples/mana_cost_effect.yaml) | Example ability Cost Effect |
 | [schemas/examples/fireball_cooldown_effect.yaml](schemas/examples/fireball_cooldown_effect.yaml) | Example ability Cooldown Effect |
 | [schemas/examples/fireball_ability.yaml](schemas/examples/fireball_ability.yaml) | Example Gameplay Ability Definition |
