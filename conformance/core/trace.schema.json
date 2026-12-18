@@ -176,7 +176,7 @@
           "$ref": "#/definitions/state"
         },
         "states": {
-          "description": "Several controllers: the state of every controller after the event.",
+          "description": "Several controllers: the state of every controller after the event. A controller that is not created yet (the event is a startup effect of a controller declared before it) has its `initial_states` entry.",
           "type": "object",
           "minProperties": 2,
           "propertyNames": {
