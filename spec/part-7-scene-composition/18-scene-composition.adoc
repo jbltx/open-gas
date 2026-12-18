@@ -51,7 +51,10 @@ struct Placement {
   /** Effects applied to the instance on spawn (§9) — starting buffs, passives, loadout. */
   StartupEffects?: string[];
 
-  /** Base-value overrides applied after the controller's defaults (§5) — e.g. an elite's Health. */
+  /**
+   * Base-value overrides applied after the controller's defaults (§5) — e.g. an elite's Health.
+   * Every key names an Attribute the controller registers; an override cannot add one.
+   */
   AttributeOverrides?: Map<string, number>;
 
   /** Whether the instance spawns active; false authors a dormant/pre-placed entity. Default true. */
@@ -70,6 +73,11 @@ Normative:
 . *Startup state order.* After base initialisation, apply in this order: `AttributeOverrides` (base
   values, §5) → `StartupTags` (§7) → `StartupEffects` (§9). This mirrors the persistence restore order
   (§14.4) so a placed instance and a restored instance reach the same state.
+. *Overrides name registered Attributes.* An `AttributeOverrides` key that names an Attribute the
+  placement's controller does not register is an authoring error. The scene is invalid: a runtime
+  MUST report it when the scene is loaded and MUST NOT create the Attribute. This is unlike a
+  Modifier on an Attribute its target lacks, which is skipped (§9.1): a placement names its
+  controller, so the mistake can always be seen in the data.
 . *Startup tags are an effect.* `StartupTags` are granted by one runtime-generated `Infinite` effect
   (§9.7), in addition to the effect generated for the controller configuration's own `OwnedTags`
   (§4.3). Neither is serialized: on restore both are re-created, from the placement and from the

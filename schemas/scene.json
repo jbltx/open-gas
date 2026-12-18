@@ -78,7 +78,7 @@
           },
           "AttributeOverrides": {
             "type": "object",
-            "description": "Base value overrides applied after the controller defaults",
+            "description": "Base value overrides applied after the controller defaults; each key names an attribute the controller registers (§18.2)",
             "additionalProperties": {
               "type": "number"
             }

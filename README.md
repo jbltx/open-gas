@@ -83,9 +83,8 @@ covers how it is published.
 
 | Example Path                                   | Description                              |
 |-----------------------------------------------|------------------------------------------|
-| [schemas/examples/health_attribute.yaml](schemas/examples/health_attribute.yaml) | Example Attribute Definition |
-| [schemas/examples/max_health_attribute.yaml](schemas/examples/max_health_attribute.yaml) | Example Attribute used as a clamping bound |
-| [schemas/examples/mana_attribute.yaml](schemas/examples/mana_attribute.yaml) | Example Attribute with static bounds |
+| [schemas/examples/vital_stats_attribute_set.yaml](schemas/examples/vital_stats_attribute_set.yaml) | Example Attribute Set: Health bounded by MaxHealth |
+| [schemas/examples/spellcasting_attribute_set.yaml](schemas/examples/spellcasting_attribute_set.yaml) | Example Attribute Set with static bounds, registered by one controller only |
 | [schemas/examples/damage_effect.yaml](schemas/examples/damage_effect.yaml) | Example Gameplay Effect Definition |
 | [schemas/examples/mana_cost_effect.yaml](schemas/examples/mana_cost_effect.yaml) | Example ability Cost Effect |
 | [schemas/examples/fireball_cooldown_effect.yaml](schemas/examples/fireball_cooldown_effect.yaml) | Example ability Cooldown Effect |

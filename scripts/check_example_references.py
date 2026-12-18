@@ -214,6 +214,14 @@ def check_entities(entities: dict, scope: str) -> list[str]:
             if grant.get("InputID") is not None:
                 expect(src, f"{field}.InputID", grant["InputID"], "input action")
 
+    # A controller registers Attribute Sets and nothing else (§6.2), so an attribute
+    # written as a document of its own reaches no controller.
+    for src, attr in entities.get("attribute", []):
+        errors.append(
+            f"{src}: attribute '{attr.get('Name')}' is declared outside any attribute set, "
+            f"so no controller can register it (§6.2)"
+        )
+
     for src, attr in attributes:
         for bound in ("Min", "Max"):
             value = mapping(attr.get("Clamping")).get(bound)
@@ -275,9 +283,13 @@ def check_entities(entities: dict, scope: str) -> list[str]:
         aset.get("Name"): {a.get("Name") for a in items(aset.get("Attributes"))}
         for _, aset in entities.get("attribute_set", [])
     }
+    # What each controller registers: every attribute of every set it names.
+    controller_attributes: dict = {}
     for src, gc in entities.get("gameplay_controller", []):
+        registered_here = controller_attributes.setdefault(gc.get("Name"), set())
         for aset in items(gc.get("AttributeSets")):
             set_name = aset.get("Name")
+            registered_here |= set_attributes.get(set_name, set())
             expect(src, "AttributeSets.Name", set_name, "attribute set")
             for attr in items(aset.get("Attributes")):
                 expect(src, "AttributeSets.Attributes.Name", attr.get("Name"), "attribute")
@@ -305,8 +317,16 @@ def check_entities(entities: dict, scope: str) -> list[str]:
             expect(src, "Placements.Controller", placement.get("Controller"), "controller")
             tags(src, "Placements.StartupTags", placement.get("StartupTags"))
             expect_all(src, "Placements.StartupEffects", placement.get("StartupEffects"), "effect")
-            expect_all(src, "Placements.AttributeOverrides",
-                       list(mapping(placement.get("AttributeOverrides"))), "attribute")
+            controller = placement.get("Controller")
+            for name in mapping(placement.get("AttributeOverrides")):
+                expect(src, "Placements.AttributeOverrides", name, "attribute")
+                # An override sets a Base Value the instance has (§18.2); it cannot add one.
+                held = controller_attributes.get(controller)
+                if held is not None and name in known["attribute"] and name not in held:
+                    errors.append(
+                        f"{src}: Placements.AttributeOverrides '{name}' is not registered by "
+                        f"controller '{controller}' (§18.2)"
+                    )
         for region in items(scene.get("Regions")):
             expect_all(src, "Regions.AppliedEffects", region.get("AppliedEffects"), "effect")
             tags(src, "Regions.GrantedTags", region.get("GrantedTags"))
