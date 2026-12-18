@@ -418,13 +418,13 @@ def main() -> int:
             "controller 'GC_Twice' is already defined in",
         ),
         expect(
-            "an attribute outside any attribute set is reported",
+            "an attribute written as a document of its own is not an entity (§6.2)",
             run(attr=f"""
                 $schema: {BASE}attribute.json
                 Name: Mana
                 DefaultBaseValue: 100
             """),
-            "attribute 'Mana' is declared outside any attribute set",
+            "$schema 'attribute' is not a UGAS entity schema",
         ),
         expect(
             "an override must name an attribute the placement's controller registers",

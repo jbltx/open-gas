@@ -3,7 +3,7 @@
 // through its package.json: `exports` under NodeNext, `types` + `typesVersions` under node10.
 import { VERSION, SCHEMA_IDS, checkReferences, files, genres, type GameplayEffect, type EntityByType, type UgasEntity, type ReferenceIssue, type GenrePack } from '@ugas/spec';
 import { checkReferences as fromSubpath } from '@ugas/spec/references';
-import type { Attribute } from '@ugas/spec/types';
+import type { AttributeSet } from '@ugas/spec/types';
 
 const effect: GameplayEffect = {
   $schema: SCHEMA_IDS.gameplay_effect,
@@ -11,8 +11,8 @@ const effect: GameplayEffect = {
   DurationPolicy: 'Instant',
   Modifiers: [{ Attribute: 'Health', Operation: 'Add', Magnitude: { Type: 'ScalableFloat', Value: -10 } }],
 };
-const health: EntityByType['attribute'] = { Name: 'Health', DefaultBaseValue: 100 } as Attribute;
-const all: UgasEntity[] = [effect, health];
+const vitals: EntityByType['attribute_set'] = { Name: 'Vitals', Attributes: [{ Name: 'Health', DefaultBaseValue: 100 }] } as AttributeSet;
+const all: UgasEntity[] = [effect, vitals];
 const issues: ReferenceIssue[] = checkReferences(all.map((entity) => ({ path: 'x', entity })));
 fromSubpath([]);
 const v: string = VERSION;

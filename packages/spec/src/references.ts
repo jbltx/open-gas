@@ -55,9 +55,8 @@ const EFFECT_TAG_FIELDS = [
   'ApplicationBlockedTags',
   'GameplayCues',
 ];
-/** Every $schema basename the checker knows how to read (the 11 entity schemas). */
+/** Every $schema basename the checker knows how to read (the 10 entity schemas). */
 const KNOWN_SCHEMAS = new Set<string | null>([
-  'attribute',
   'attribute_set',
   'gameplay_effect',
   'gameplay_ability',
@@ -130,7 +129,8 @@ export function checkReferences(
   }
   const of = (type: string) => byType.get(type) ?? [];
 
-  const attributes: [string, unknown][] = [...of('attribute')];
+  // An Attribute exists only as a member of an Attribute Set (§6.2).
+  const attributes: [string, unknown][] = [];
   for (const [src, aset] of of('attribute_set')) {
     for (const a of items(get(aset, 'Attributes'))) attributes.push([src, a]);
   }
@@ -212,15 +212,6 @@ export function checkReferences(
       }
     }
   };
-
-  // A controller registers Attribute Sets and nothing else (§6.2), so an attribute
-  // written as a document of its own reaches no controller.
-  for (const [src, attr] of of('attribute')) {
-    issues.push({
-      path: src,
-      message: `attribute '${pyStr(get(attr, 'Name'))}' is declared outside any attribute set, so no controller can register it (§6.2)`,
-    });
-  }
 
   for (const [src, attr] of attributes) {
     for (const bound of ['Min', 'Max']) {

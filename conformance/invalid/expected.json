@@ -35,18 +35,6 @@
     "keyword": "required",
     "path": "Tasks/0"
   },
-  "attribute_bad_category_enum.yaml": {
-    "keyword": "enum",
-    "path": "Category"
-  },
-  "attribute_missing_required.yaml": {
-    "keyword": "required",
-    "path": ""
-  },
-  "attribute_placeholder_scalar.yaml": {
-    "keyword": "type",
-    "path": "DefaultBaseValue"
-  },
   "attribute_set_attribute_description.yaml": {
     "keyword": "additionalProperties",
     "path": "Attributes/0"
@@ -54,6 +42,18 @@
   "attribute_set_derived_from.yaml": {
     "keyword": "additionalProperties",
     "path": "Attributes/0"
+  },
+  "attribute_set_member_bad_category_enum.yaml": {
+    "keyword": "enum",
+    "path": "Attributes/0/Category"
+  },
+  "attribute_set_member_missing_default.yaml": {
+    "keyword": "required",
+    "path": "Attributes/0"
+  },
+  "attribute_set_member_placeholder_scalar.yaml": {
+    "keyword": "type",
+    "path": "Attributes/0/DefaultBaseValue"
   },
   "attribute_set_missing_attributes.yaml": {
     "keyword": "required",

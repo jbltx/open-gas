@@ -93,10 +93,10 @@ test('without a scope, messages carry no directory', () => {
   assert.deepEqual(issue, { path: 'a.json', message: "Cost 'Nope' names no effect" });
 });
 
-test('an attribute outside any attribute set is reported', () => {
+test('an attribute written as a document of its own is not an entity (§6.2)', () => {
   expectIssues(
     run(e('attribute', { Name: 'Mana', DefaultBaseValue: 100 })),
-    "attribute 'Mana' is declared outside any attribute set",
+    "$schema 'attribute' is not a UGAS entity schema",
   );
 });
 

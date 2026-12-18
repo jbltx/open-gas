@@ -19,7 +19,6 @@ from jsonschema import Draft7Validator
 PLACEHOLDER_SCALARS = {"string", "float", "enum", "boolean", "object", "number"}
 
 SCHEMA_FILES = {
-    "attribute": "schemas/attribute.json",
     "attribute_set": "schemas/attribute_set.json",
     "gameplay_effect": "schemas/gameplay_effect.json",
     "gameplay_ability": "schemas/gameplay_ability.json",
@@ -33,7 +32,6 @@ SCHEMA_FILES = {
 }
 
 SCHEMA_SUFFIXES = {
-    "/schemas/attribute.json": "attribute",
     "/schemas/attribute_set.json": "attribute_set",
     "/schemas/gameplay_effect.json": "gameplay_effect",
     "/schemas/gameplay_ability.json": "gameplay_ability",

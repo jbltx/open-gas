@@ -70,8 +70,7 @@ covers how it is published.
 | Schema Path                                   | Description                              |
 |-----------------------------------------------|------------------------------------------|
 | [schemas/gameplay_controller.yaml](schemas/gameplay_controller.yaml) | Gameplay Controller Interface Schema Definition |
-| [schemas/attribute.yaml](schemas/attribute.yaml) | Attribute Schema Definition |
-| [schemas/attribute_set.yaml](schemas/attribute_set.yaml) | Attribute Set Schema Definition |
+| [schemas/attribute_set.yaml](schemas/attribute_set.yaml) | Attribute Set Schema Definition (an Attribute is a member of a set) |
 | [schemas/gameplay_effect.yaml](schemas/gameplay_effect.yaml) | Gameplay Effect Schema Definition |
 | [schemas/gameplay_ability.yaml](schemas/gameplay_ability.yaml) | Gameplay Ability Schema Definition |
 | [schemas/gameplay_tag.yaml](schemas/gameplay_tag.yaml) | Gameplay Tag Schema Definition |

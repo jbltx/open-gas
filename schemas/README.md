@@ -7,8 +7,7 @@ This directory contains formal schema definitions for the Universal Gameplay Abi
 | Schema | JSON | YAML | Description |
 |--------|------|------|-------------|
 | **Gameplay Controller** | `gameplay_controller.json` | `gameplay_controller.yaml` | Interface schema for the Gameplay Controller (GC), the central hub managing abilities, effects, attributes, and tags |
-| **Attribute** | `attribute.json` | `attribute.yaml` | Schema for individual attribute definitions with base values, clamping, and replication settings |
-| **Attribute Set** | `attribute_set.json` | `attribute_set.yaml` | Schema for attribute collections that group related attributes |
+| **Attribute Set** | `attribute_set.json` | `attribute_set.yaml` | Schema for attribute collections that group related attributes. Each attribute (base value, clamping, replication settings) is written as a member of a set; there is no attribute document |
 | **Gameplay Effect** | `gameplay_effect.json` | `gameplay_effect.yaml` | Schema for effects that modify attributes, grant tags/abilities, with duration and magnitude definitions |
 | **Gameplay Ability** | `gameplay_ability.json` | `gameplay_ability.yaml` | Schema for ability definitions with tag-based activation requirements and blocking rules |
 | **Gameplay Tag** | `gameplay_tag.json` | `gameplay_tag.yaml` | Schema for the tag registry defining semantic state labels in hierarchical notation |

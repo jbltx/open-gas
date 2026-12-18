@@ -67,9 +67,8 @@ EFFECT_TAG_FIELDS = (
     "ApplicationBlockedTags",
     "GameplayCues",
 )
-# Every $schema basename the checker knows how to read (the 11 entity schemas).
+# Every $schema basename the checker knows how to read (the 10 entity schemas).
 KNOWN_SCHEMAS = (
-    "attribute",
     "attribute_set",
     "gameplay_effect",
     "gameplay_ability",
@@ -135,9 +134,12 @@ def check_entities(entities: dict, scope: str) -> list[str]:
 
     `scope` names the set in the messages, as a directory name does for `check`.
     """
-    attributes = [(src, a) for src, a in entities.get("attribute", [])]
-    for src, aset in entities.get("attribute_set", []):
-        attributes += [(src, a) for a in items(aset.get("Attributes"))]
+    # An Attribute exists only as a member of an Attribute Set (§6.2).
+    attributes = [
+        (src, a)
+        for src, aset in entities.get("attribute_set", [])
+        for a in items(aset.get("Attributes"))
+    ]
 
     def names(kind: str) -> set:
         return {e.get("Name") for _, e in entities.get(kind, [])}
@@ -213,14 +215,6 @@ def check_entities(entities: dict, scope: str) -> list[str]:
             expect(src, f"{field}.AbilityClass", grant.get("AbilityClass"), "ability")
             if grant.get("InputID") is not None:
                 expect(src, f"{field}.InputID", grant["InputID"], "input action")
-
-    # A controller registers Attribute Sets and nothing else (§6.2), so an attribute
-    # written as a document of its own reaches no controller.
-    for src, attr in entities.get("attribute", []):
-        errors.append(
-            f"{src}: attribute '{attr.get('Name')}' is declared outside any attribute set, "
-            f"so no controller can register it (§6.2)"
-        )
 
     for src, attr in attributes:
         for bound in ("Min", "Max"):
