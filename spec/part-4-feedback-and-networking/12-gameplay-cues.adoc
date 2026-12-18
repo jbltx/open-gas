@@ -149,6 +149,11 @@ class GameplayCueManager {
         break;
     }
   }
+
+  /** Start the looping cues of a GC from its state: after a restore, a reconnection, a late start */
+  SyncFromState(gc: GameplayController): void {
+    for (const context of gc.GetActiveCues()) this.HandleCueNotify(context.CueTag, context, Add);
+  }
 }
 ----
 
@@ -171,6 +176,8 @@ _Queue and merge._ An instance waiting in a `RunInSequence` queue (§9.6) is not
 _Context._ Every notification carries the context of the effect instance that caused it: the application, the periodic execution, or the start of a queued instance. A `Remove` carries the context of the instance whose end took the count to `0`. The instigator is that instance's instigator (§9.9). When the instance has no instigator (a region-applied effect, §17.4), or the instigator GC no longer exists, the notification has no instigator. A `RunInMerge` re-application replaces the instance's `EffectContext` (§9.6), so a notification sent after it, an `Execute` at a later execution or the `Remove`, carries the latest application's context and instigator.
 
 _Order._ A cue notification is emitted immediately after the effect event that causes it: the application, a periodic execution, an expiry, or a removal. Notifications follow processing order.
+
+_State._ The runtime MUST let its host read the cue state of a GC without a notification. `GetActiveCues(gc)` returns one `CueContext` for each cue tag whose count on the GC is at least `1`. Each has `NotifyType: Add`, the current tick time as `Time`, and the `EffectName`, `Level` and `EffectContext` of one instance: among the running instances that carry the tag, the one that became active first. For a restored instance, that context is the one its record holds (§14.3.2). The entries are in the order those instances became active. Reading the state sends nothing and changes no count. A Cue Manager that starts to follow a GC whose applications it did not see, after a restore (§14.4), a reconnection or its own late creation, starts its looping cues from this list.
 
 _Prediction replay._ A client's rollback and replay (§13.8.5) send no notification of their own: `Execute` from replayed frames is dropped, and `Add`/`Remove` follow the net change of the count across the rollback and replay.
 
