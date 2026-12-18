@@ -323,10 +323,12 @@ expect_failure("a duplicate timeline id",
 expect_failure("an expectation past the scenario's duration",
                edit("C08-override-priority", lambda s: s["expect"][0].update({"at": 50})),
                "past the scenario's duration")
-expect_failure("a modifier on an attribute the world does not declare",
+# §9.1: a Modifier on an attribute the controller does not register is skipped, so a
+# typo'd attribute is not a corpus error; the expectations it no longer meets catch it.
+expect_failure("a modifier on an attribute the world does not declare is skipped",
                edit("C08-override-priority",
                     lambda s: s["world"]["effects"][0]["Modifiers"][0].update({"Attribute": "Speed"})),
-               "reference implementation rejects", "unknown attribute 'Speed'")
+               "current.MoveSpeed: expected 0, got 300")
 expect_failure("two effects with one name",
                edit("C08-override-priority",
                     lambda s: s["world"]["effects"][1].update({"Name": "Freeze"})),

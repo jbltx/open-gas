@@ -574,10 +574,16 @@ def simulator_config(scenario: dict, world: dict) -> tuple:
     entries that share an instant.
     """
     where = scenario["id"]
+    registered = {attribute["Name"] for attribute in world["attributes"]}
     by_name = {}
     for effect in world["effects"]:
         if effect["Name"] in by_name or effect["Name"] == OWNED_TAGS_EFFECT:
             raise CorpusError(f"{where}: duplicate effect name {effect['Name']!r}")
+        if "Modifiers" in effect:
+            # §9.1: a Modifier whose Attribute the controller does not register is
+            # skipped. Its magnitude is never evaluated, so it cannot fail test 3.
+            effect = {**effect, "Modifiers": [m for m in effect["Modifiers"]
+                                              if m["Attribute"] in registered]}
         by_name[effect["Name"]] = effect
 
     def lookup(name):
