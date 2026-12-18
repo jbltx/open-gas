@@ -12,5 +12,7 @@
 - New record field `SourceLastValues` keeps the last value of a live `Source` magnitude whose instigator is another GC.
 - Handles are decimal strings of a positive integer and are never reissued, a restore included. New snapshot field `LastEffectHandle`. `CaptureTimestamp` is optional.
 - Numbers in a snapshot read back to the same binary64 value.
+- A capture requested while an operation is open (a callback, a wait's continuation, a `RunInSequence` hand-over) is refused and changes nothing; the runtime never finishes the open work early to capture.
+- Waiting records are grouped by queue, queues in the order of their running instances, then by `QueueIndex`.
 
-**Breaking for runtimes that persist state**: a record no longer has `InstanceCount`, `CapturedAttributes` is nested by side, `ExecutionCount` no longer counts the execution on application, records follow activation order, and a region-applied record has no `InstigatorGC`.
+**Breaking for runtimes that persist state**: a record no longer has `InstanceCount`, `CapturedAttributes` is nested by side, `ExecutionCount` no longer counts the execution on application, records follow activation order, a region-applied record has no `InstigatorGC`, and a capture from inside an operation is refused.

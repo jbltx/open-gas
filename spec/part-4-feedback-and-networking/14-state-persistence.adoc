@@ -63,6 +63,8 @@ The following state is _derived_. It is recomputed on restore and is never read 
 
 A snapshot captures a _closed instant_: every application, removal, periodic execution and expiry due at or before the capture time has been processed, in the order of §9.3 rule 4. A runtime that holds the events of the current instant pending MUST process them before it captures, so capturing can execute effects. An effect due to expire at the capture time has therefore expired and is not in the snapshot, and an execution due at it has fired and is counted; this is why a record's `RemainingDuration` is greater than zero and its `PeriodElapsed` is less than its `Period` (§14.3).
 
+A capture is made between operations, never inside one. A capture requested while the runtime has an operation open MUST be refused: it returns no snapshot and changes nothing. An operation is open inside a callback the runtime makes while it processes an application, an execution, a removal or an expiry, inside a wait's continuation (§10.7), and between the removal of a `RunInSequence` running instance and the start of its successor (§9.6). The runtime MUST NOT finish the open work early in order to capture: that would run the rest of the instant out of order (§10.7 rule 8). A host captures between its calls, or from a notification the runtime delivers after the operation has committed.
+
 Numbers are written so that reading them gives back the same binary64 value. Not-a-number and the infinities never appear, and negative zero is written as zero.
 
 [source,typescript]
@@ -133,7 +135,7 @@ Each instance of a `HasDuration` or `Infinite` effect is serialized as an `Activ
 
 A record describes _one_ effect instance, and each instance has its own record.
 
-Records appear in `ActiveEffects` in this order: first the running instances, in the order they became active on the GC; then the waiting instances of `RunInSequence` queues. An instance that waited in a queue became active when it started running, not when it was applied (§9.6), and a `RunInMerge` instance keeps the place of its first application. This is the order that §9.3 rule 4 and the `Override` tie of §5.3 use. A restore that keeps it makes the restored instances execute, expire and override in the order the originals would have. The order of the waiting records of one queue is given by `QueueIndex` (§14.3.4).
+Records appear in `ActiveEffects` in this order: first the running instances, in the order they became active on the GC; then the waiting instances of `RunInSequence` queues. An instance that waited in a queue became active when it started running, not when it was applied (§9.6), and a `RunInMerge` instance keeps the place of its first application. This is the order that §9.3 rule 4 and the `Override` tie of §5.3 use. A restore that keeps it makes the restored instances execute, expire and override in the order the originals would have. The waiting records are grouped by queue: the queues in the order of their running instances in `ActiveEffects`, and inside a queue in ascending `QueueIndex` (§14.3.4). A queue with waiting instances always has a running one at a closed instant, since the next instance starts when the running one ends (§9.6).
 
 [source,typescript]
 ----
