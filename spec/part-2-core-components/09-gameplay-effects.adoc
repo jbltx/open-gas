@@ -450,7 +450,10 @@ would form a cycle, the application fails (§9.1). A live magnitude whose backin
 Attribute it modifies, on the same GC, is a cycle by itself. Only live magnitudes create
 dependencies: a `Snapshot` magnitude, an `Instant` effect and a periodic execution read the backing
 Attribute once and create none. A `RunInMerge` re-application is checked the same way, against the
-dependencies the instance would have after the merge (§9.6).
+dependencies the instance would have after the merge (§9.6). An instance that waits in a
+`RunInSequence` queue contributes no modifiers yet (§9.6), but the dependencies of its live
+magnitudes stand from the moment it is queued until it ends or is removed from the queue. The check
+made at application is therefore final: nothing can fail when the instance starts running.
 
 An effect's `Duration` and `Area.Radius` are evaluated once, at application, whatever their type.
 `Snapshot` therefore changes nothing on them. A `Duration` has to come out finite and greater than
@@ -469,7 +472,8 @@ Two rules fix the moment of evaluation where it could otherwise be read two ways
   together with the `Level`, `SetByCaller` magnitudes and context it carries (§9.9), also when the
   instance then waits in a `RunInSequence` queue (§9.6). Only its clocks wait: the duration starts to
   run down, and the period schedule starts, when it becomes the running instance. A queued instance
-  therefore never depends on a source GC that may be gone by the time it starts.
+  therefore never depends on a source GC that may be gone by the time it starts. Its live magnitudes
+  are checked for cycles when it is queued, too (see above).
 
 CustomCalculation::
   Custom Modifier Magnitude Calculator (MMC).
