@@ -25,6 +25,9 @@ import {
   fileUrl,        // fileUrl('schemas/bundle.json') -> file: URL, for Node
   genres,         // genres() -> [{ id: 'rpg', specPath: 'genres/rpg/spec.adoc', entities: [{ id, type, path }] }]
   checkReferences,
+  CORE_TASK_TYPES,          // the §10.8 vocabulary
+  PRESENTATION_TASK_TYPES,  // PlayMontage, SpawnProjectile, ...
+  taskClass,                // taskClass('ApplyEffectToSelf') -> 'extension'
 } from '@ugas/spec';
 import type { GameplayEffect, Attribute, EntityByType, UgasEntity } from '@ugas/spec';
 ```
