@@ -69,7 +69,7 @@ PascalCase segments; cooldown tags live under the reserved `Cooldown.*` prefix.
   back to core sections.
 - **Entities must validate.** Every `.yaml`/`.json` under `genres/` must be a schema
   instance carrying a root `$schema` key that ends in one of the core UGAS schemas
-  (e.g. `…/schemas/attribute.json`). Use the version placeholder:
+  (e.g. `…/schemas/attribute_set.json`). Use the version placeholder:
   `$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/<name>.json`.
   Apart from each pack's `pack.yaml` (and the generated `index.json`), only such entity files may
   live under `genres/` — `scripts/validate_schema_examples.py` validates the whole tree and fails

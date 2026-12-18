@@ -330,6 +330,9 @@ GC.UnregisterAttributeChangeObserver(
 
 ==== 5.7 Schema Definition
 
+An Attribute is written as an entry of an Attribute Set's `Attributes` (§6.2), in this shape. It is
+not a document of its own.
+
 [source,yaml]
 ----
 Attribute:

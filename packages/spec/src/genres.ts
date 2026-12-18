@@ -4,7 +4,7 @@ import { genreIndex, manifest } from './generated/data.js';
 export interface GenreEntity {
   /** The entity's `Name` (or the file stem when it has none). */
   id: string;
-  /** Short entity type from its `$schema`: `attribute`, `effect`, `ability`, `input_action`, ... */
+  /** Short entity type from its `$schema`: `attribute_set`, `effect`, `ability`, `input_action`, ... */
   type: string | null;
   /** Path inside this package, e.g. `genres/rpg/entities/attribute_set.yaml`. */
   path: string;

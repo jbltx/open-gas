@@ -19,7 +19,8 @@ test('VERSION is the repo version and the npm version', () => {
 });
 
 test('SCHEMA_IDS match each schema $id and the bundle covers every type', () => {
-  assert.ok(ugas.ENTITY_TYPES.length >= 11);
+  assert.ok(ugas.ENTITY_TYPES.length >= 10);
+  assert.ok(!ugas.ENTITY_TYPES.includes('attribute'), 'an attribute is a member of an attribute set, not an entity type');
   for (const type of ugas.ENTITY_TYPES) {
     const id = `https://ugas.jbltx.com/v${ugas.VERSION}/schemas/${type}.json`;
     assert.equal(ugas.SCHEMA_IDS[type], id);
