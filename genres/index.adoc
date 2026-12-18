@@ -1,7 +1,7 @@
 = UGAS Genre Packs
 Mickael Bonfill <jbltx>
-:revnumber: 1.0.0-draft.17
-:ugas-version: v1.0.0-draft.17
+:revnumber: 1.0.0-draft.18
+:ugas-version: v1.0.0-draft.18
 :doctype: book
 :toc: left
 :toc-title: Table of Contents
