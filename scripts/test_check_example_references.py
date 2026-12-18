@@ -475,6 +475,95 @@ def main() -> int:
             "controller 'GC_Twice' is already defined in",
         ),
         expect(
+            "a pair of action set and platform has at most one mapping (§11.5)",
+            run(sets=f"""
+                $schema: {BASE}input_action_set.json
+                Name: OnFoot
+                Actions: []
+                ---
+                $schema: {BASE}input_action_set.json
+                Name: InVehicle
+                Actions: []
+            """, pc_a=f"""
+                $schema: {BASE}input_mapping.json
+                ActionSet: OnFoot
+                Platform: PC
+                Bindings: []
+            """, pc_b=f"""
+                $schema: {BASE}input_mapping.json
+                ActionSet: OnFoot
+                Platform: PC
+                Bindings: []
+            """),
+            "pc_a.yaml: input mapping for action set 'OnFoot' and platform 'PC' is repeated (§11.5)",
+            "pc_b.yaml: input mapping for action set 'OnFoot' and platform 'PC' is repeated (§11.5)",
+        ),
+        expect(
+            "a mapping with no platform is repeated like any other (§11.5)",
+            run(sets=f"""
+                $schema: {BASE}input_action_set.json
+                Name: OnFoot
+                Actions: []
+                ---
+                $schema: {BASE}input_action_set.json
+                Name: InVehicle
+                Actions: []
+            """, any_a=f"""
+                $schema: {BASE}input_mapping.json
+                ActionSet: OnFoot
+                Bindings: []
+            """, any_b=f"""
+                $schema: {BASE}input_mapping.json
+                ActionSet: OnFoot
+                Bindings: []
+            """),
+            "any_a.yaml: input mapping for action set 'OnFoot' and no platform is repeated (§11.5)",
+            "any_b.yaml: input mapping for action set 'OnFoot' and no platform is repeated (§11.5)",
+        ),
+        expect(
+            "a platform mapping and a platformless one for the same set are distinct pairs",
+            run(sets=f"""
+                $schema: {BASE}input_action_set.json
+                Name: OnFoot
+                Actions: []
+                ---
+                $schema: {BASE}input_action_set.json
+                Name: InVehicle
+                Actions: []
+            """, pc=f"""
+                $schema: {BASE}input_mapping.json
+                ActionSet: OnFoot
+                Platform: PC
+                Bindings: []
+            """, any=f"""
+                $schema: {BASE}input_mapping.json
+                ActionSet: OnFoot
+                Bindings: []
+            """),
+        ),
+        expect(
+            "the same platform for two action sets is two pairs",
+            run(sets=f"""
+                $schema: {BASE}input_action_set.json
+                Name: OnFoot
+                Actions: []
+                ---
+                $schema: {BASE}input_action_set.json
+                Name: InVehicle
+                Actions: []
+            """, foot=f"""
+                $schema: {BASE}input_mapping.json
+                ActionSet: OnFoot
+                Platform: PC
+                Bindings: []
+            """, vehicle=f"""
+                $schema: {BASE}input_mapping.json
+                ActionSet: InVehicle
+                Platform: PC
+                Bindings: []
+            """),
+        ),
+        expect(
             "an attribute written as a document of its own is not an entity (§6.2)",
             run(attr=f"""
                 $schema: {BASE}attribute.json

@@ -404,6 +404,26 @@ export function checkReferences(
     }
   }
 
+  // §11.5: at most one mapping per pair of ActionSet and Platform, an absent Platform
+  // counting as its own value; a runtime refuses every mapping of a repeated pair.
+  const pairs = new Map<string, { setName: string; platform: string | null; sources: string[] }>();
+  for (const [src, imap] of of('input_mapping')) {
+    const setName = get(imap, 'ActionSet');
+    const platform = get(imap, 'Platform') ?? null;
+    if (typeof setName !== 'string' || (platform !== null && typeof platform !== 'string')) continue;
+    const key = JSON.stringify([setName, platform]);
+    const group = pairs.get(key) ?? { setName, platform, sources: [] };
+    group.sources.push(src);
+    pairs.set(key, group);
+  }
+  for (const { setName, platform, sources } of pairs.values()) {
+    if (sources.length < 2) continue;
+    const where = platform !== null ? `platform '${platform}'` : 'no platform';
+    for (const src of sources) {
+      issues.push({ path: src, message: `input mapping for action set '${setName}' and ${where} is repeated (§11.5)` });
+    }
+  }
+
   if (tagUses.length && registered.size === 0) {
     issues.push({
       path: scope === undefined ? '' : `${scope}/`,
