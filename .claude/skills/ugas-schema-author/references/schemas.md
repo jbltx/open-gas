@@ -1626,7 +1626,7 @@ properties:
   ConsumeInput:
     type: boolean
     default: true
-    description: Whether this action consumes the input event, preventing lower-priority actions from receiving it
+    description: Whether an on binding of this action hides each Device Input it uses from the bindings of other actions with a strictly lower binding Priority (§11.2)
   Tags:
     type: object
     additionalProperties: false
@@ -2191,11 +2191,14 @@ $defs:
         description: >-
           When multiple bindings map to the same Action within the same
           ActionSet, the highest priority binding that is satisfiable wins.
+          An on binding of an Action with ConsumeInput hides its Device Inputs
+          from the bindings of other Actions with a strictly lower Priority (§11.2).
       HoldThreshold:
         type: number
         minimum: 0
         description: >-
-          Seconds the input must be held before the binding activates.
+          Seconds of tick time the value must stay nonzero, after modifiers and
+          without interruption, before the binding turns on (§11.10).
           Useful for distinguishing tap (interact) from hold (pick up).
       bIsRebindable:
         type: boolean
@@ -2349,7 +2352,7 @@ properties:
       the same or lower priority. Useful for modal contexts like vehicles or cutscenes.
   InputBuffer:
     type: object
-    description: Per-set input buffering configuration, overrides the global InputBufferConfig
+    description: Input buffering configuration of this set (§11.7). A set without one does not buffer.
     additionalProperties: false
     properties:
       Enabled:
