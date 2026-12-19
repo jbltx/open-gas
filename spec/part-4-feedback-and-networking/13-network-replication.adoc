@@ -134,7 +134,7 @@ function TryActivateAbility_Predicted(handle: AbilitySpecHandle): void {
 An _activation request_ is the unit a client sends. There is one per independent input, identified
 by its `Base` (§13.8.1). It names the root activation as node `Sub 0` and lists every dependent
 activation the client predicted in the same frame as a further node `(Sub, ParentSub)`, each with
-the grant it activates and the client input it consumes. A client that does not predict sends the
+the grant it activates and the client input it consumes (a by-name activation names one grant, §8.8.1). A client that does not predict sends the
 root node alone. A dependent activation made while a root executes adds a node to that root's
 request; it does not allocate a Base and is not sent on its own. The request is sent once, after
 the root's same-frame execution has finished or its prediction has been unwound, so its node list
