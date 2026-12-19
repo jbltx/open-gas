@@ -573,7 +573,8 @@ check("the engine scenarios cover every engine part",
       parts_seen == {"several controllers", "an AttributeBased magnitude written inline",
                      "ability activation", "an `active` check",
                      "an AttributeBased Duration written inline", "a scene", "a `move` entry",
-                     "a region evaluation"}, f"got {sorted(parts_seen)}")
+                     "a region evaluation", "abilities written inline", "an input trigger",
+                     "an `ungrant` entry", "an `ungrant` check"}, f"got {sorted(parts_seen)}")
 check("an AttributeBased Duration written inline is an engine part, a curve Duration is not",
       R.engine_parts({"world": {"effects": [{"Duration": {"Type": "AttributeBased",
                                                           "BackingAttribute": "Focus"}}]},
@@ -598,7 +599,7 @@ check("so the engine corpus without --results exits 1, with a summary that count
 def echo(scenario):
     """The observations of a runtime that agrees with every expectation."""
     keys = ("current", "base", "tags", "all_tags", "count", "outcome", "sequence",
-            "affordable", "active", "loaded")
+            "affordable", "active", "loaded", "grants", "removed")
     return [{k: e[k] for k in keys if k in e} for e in scenario["expect"]]
 agreeing = json.loads(json.dumps({s["id"]: echo(s) for s in engine}))
 agreed = R.run(ENGINE, GENRES, agreeing)
@@ -2021,6 +2022,11 @@ check("no insertion at an instant at or after an activation",
 check("a scenario with several controllers or a scene is skipped",
       R.round_trip_plan(dict(activating, world={"controllers": []}))[2] == R.SKIP_WORLD
       and R.round_trip_plan(dict(activating, world={"scene": {}}))[2] == R.SKIP_WORLD)
+triggering = dict(activating, timeline=[{"at": 0, "apply": "A"},
+                  {"at": 2, "trigger": "Special", "controller": "c"}])
+instants, lost, reason = R.round_trip_plan(triggering)
+check("an input trigger counts as an activation: no insertion at or after it",
+      instants == [1] and lost == {R.SKIP_ABILITY: 2} and reason is None, f"got {instants} {lost}")
 
 
 def round_trip_failing(name, replacement, target=None):
@@ -2157,6 +2163,112 @@ with tempfile.TemporaryDirectory(prefix="ugas-genres-") as tmp:
     check("a runtime's snapshot that drops the empty set fails",
           len(failures) == 1 and "AttributeSets are ['ShooterCombatSet']" in failures[0],
           f"got {failures!r}")
+
+# Engine scenarios of abilities granted by an effect (E37 to E52): abilities written
+# inline, an input trigger, and RemoveAbility on a grant an instance holds.
+print("\n== 21. Engine scenarios of abilities granted by an effect (E37 to E52) ==")
+GRANT_IDS = {s["id"][:3]: s["id"] for s in engine if "E37" <= s["id"][:3] <= "E52"}
+check("the effect-grant engine scenarios are E37 to E52, all listed",
+      sorted(GRANT_IDS) == [f"E{n}" for n in range(37, 53)], f"got {sorted(GRANT_IDS)}")
+check("each of them writes its abilities inline",
+      all("abilities written inline" in R.engine_parts(by_id[i]) for i in GRANT_IDS.values()))
+ABILITY_SCHEMA = Draft7Validator(json.loads((ROOT / "schemas" / "gameplay_ability.json").read_text(encoding="utf-8")))
+inline_abilities = [(s["id"], a) for s in engine for a in s.get("world", {}).get("abilities", [])]
+problems = [f"{i}: {a['Name']}: {e.message}" for i, a in inline_abilities
+            for e in ABILITY_SCHEMA.iter_errors(a)]
+check("every inline ability of the corpus is a valid ability entity (schemas/gameplay_ability.json)",
+      len(inline_abilities) >= 14 and problems == [], f"got {len(inline_abilities)}, {problems[:3]}")
+check("and the parity test bites: a WaitDelay without a Duration is not one",
+      bool(list(ABILITY_SCHEMA.iter_errors({"Name": "A", "Tasks": [{"Type": "WaitDelay", "Params": {}}]}))))
+check("an inline world with abilities is an engine part, and the reference refuses it by name",
+      any(GRANT_IDS["E37"] in f and "abilities written inline" in f
+          for f in R.run(ENGINE, GENRES)["failures"]))
+check("a runtime that lists an engine scenario's grants in another order fails",
+      "grants: expected" in engine_results(
+          lambda r: observation(r, GRANT_IDS["E49"], "grants")["grants"].reverse()))
+LEVEL, CLEANUP = GRANT_IDS["E37"], GRANT_IDS["E38"]
+FIRE, PARALLEL, DROP = GRANT_IDS["E42"], GRANT_IDS["E44"], GRANT_IDS["E50"]
+REFUSED, FORGE = GRANT_IDS["E47"], GRANT_IDS["E48"]
+expect_engine_failure("an inline ability is closed", LEVEL,
+                      lambda s: s["world"]["abilities"][0].update({"AsyncValidation": {"Required": True}}),
+                      "world/abilities/0")
+expect_engine_failure("an inline ability has a Name", LEVEL,
+                      lambda s: s["world"]["abilities"][0].pop("Name"), "world/abilities/0")
+expect_engine_failure("a task has a Type", LEVEL,
+                      lambda s: s["world"]["abilities"][0]["Tasks"][0].pop("Type"), "world/abilities/0/Tasks/0")
+expect_engine_failure("an inline world without abilities activates nothing", LEVEL,
+                      lambda s: s["world"].pop("abilities"), "timeline/1")
+expect_engine_failure("two abilities with one name", LEVEL,
+                      lambda s: s["world"]["abilities"].append(dict(s["world"]["abilities"][0])),
+                      "duplicate ability name 'Strike'")
+expect_engine_failure("a Cost names an effect of the world", LEVEL,
+                      lambda s: s["world"]["abilities"][0].update({"Cost": "Nothing"}),
+                      "Cost names unknown effect 'Nothing'")
+expect_engine_failure("a task names an effect of the world, inside a WaitAny too", CLEANUP,
+                      lambda s: s["world"]["abilities"][0]["Tasks"][1]["Params"]["Tasks"].append(
+                          {"Type": "WaitAny", "Params": {"Tasks": [
+                              {"Type": "ApplyEffectToOwner", "Params": {"EffectClass": "Nothing"}}]}}),
+                      "task ApplyEffectToOwner names unknown effect 'Nothing'")
+expect_engine_failure("an effect grants an ability of the world", LEVEL,
+                      lambda s: s["world"]["effects"][0]["GrantedAbilities"][0].update({"AbilityClass": "Slash"}),
+                      "a grant names unknown ability 'Slash'")
+expect_engine_failure("so does the configuration", CLEANUP,
+                      lambda s: s["world"]["grants"][0].update({"AbilityClass": "Peek"}),
+                      "a grant names unknown ability 'Peek'")
+expect_engine_failure("an activation names an ability of the world", LEVEL,
+                      lambda s: s["timeline"][1].update({"activate": "Slash"}),
+                      "activate names unknown ability 'Slash'")
+expect_engine_failure("a grants check lists abilities of the world", LEVEL,
+                      lambda s: s["expect"][0]["grants"][0].update({"ability": "Slash"}),
+                      "lists unknown ability 'Slash'")
+expect_engine_failure("and its held_by names an application", LEVEL,
+                      lambda s: s["expect"][0]["grants"][0].update({"held_by": "strike"}),
+                      "held_by 'strike' is not the id of an `apply` entry")
+check("a Cost that is not Instant is the runtime's to refuse, not the corpus's",
+      R.engine_problems(by_id[REFUSED]) == [])
+expect_engine_failure("a trigger names an Input Action some grant binds", FIRE,
+                      lambda s: s["timeline"][2].update({"trigger": "Jump"}),
+                      "trigger 'Jump' is the InputID of no grant")
+expect_engine_failure("a trigger is a trigger and nothing else", PARALLEL,
+                      lambda s: s["timeline"][2].update({"activate": "Zap"}), "timeline/2")
+expect_engine_failure("a trigger has no target", PARALLEL,
+                      lambda s: s["timeline"][2].update({"target": "a"}), "timeline/2")
+expect_engine_failure("with a scene a trigger names its controller", FORGE,
+                      lambda s: s["world"]["effects"][0]["GrantedAbilities"][0].update({"InputID": "Use"})
+                      or s["timeline"].append({"at": 4.5, "trigger": "Use"}), "timeline/6")
+check("and it may name one", engine_broken(edit(FORGE, lambda s: (
+    s["world"]["effects"][0]["GrantedAbilities"][0].update({"InputID": "Use"}),
+    s["timeline"].append({"at": 4.5, "trigger": "Use", "controller": "smith"})))) == [])
+expect_engine_failure("an ungrant names its grant with a handle", DROP,
+                      lambda s: s["timeline"][2].pop("handle"), "timeline/2")
+expect_engine_failure("an ungrant names a grant an instance holds, never by position", DROP,
+                      lambda s: s["timeline"][2].update({"handle": {"position": 0}}), "timeline/2")
+expect_engine_failure("an ungrant's handle names an application", DROP,
+                      lambda s: s["timeline"][2]["handle"].update({"held_by": "strike"}),
+                      "handle held_by 'strike' is not the id of a `apply` entry")
+expect_engine_failure("an ungrant names an ability of the world", DROP,
+                      lambda s: s["timeline"][2].update({"ungrant": "Slash"}),
+                      "ungrant names unknown ability 'Slash'")
+expect_engine_failure("a scene does not ungrant (one controller only)", FORGE,
+                      lambda s: s["timeline"].append({"at": 4.5, "ungrant": "Temper", "handle": {"position": 0}}),
+                      "timeline/6")
+check("a runtime whose RemoveAbility removes a grant an instance holds fails E50",
+      "removed: expected False" in engine_results(
+          lambda r: observation(r, DROP, "ungrant").update({"removed": True})))
+expect_engine_failure("an ungrant check names an `ungrant` entry", DROP,
+                      lambda s: next(e for e in s["expect"] if e["check"] == "ungrant").update({"id": "strike"}),
+                      "id 'strike' is not the id of an `ungrant` entry")
+expect_engine_failure("an ungrant check says whether the grant was removed", DROP,
+                      lambda s: next(e for e in s["expect"] if e["check"] == "ungrant").pop("removed"),
+                      "expect/")
+expect_engine_failure("an inline world without abilities has no ungrant check", LEVEL,
+                      lambda s: (s["world"].pop("abilities"), s["timeline"].clear(),
+                                 s["expect"].clear(),
+                                 s["expect"].append({"check": "ungrant", "id": "x", "removed": False})),
+                      "expect/0")
+expect_failure("no core scenario triggers an input",
+               edit(H["H01"], lambda s: s["timeline"].append({"at": 4.5, "trigger": "Special"})),
+               "timeline/")
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

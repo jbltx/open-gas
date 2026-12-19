@@ -66,6 +66,22 @@ scenario is wrong, and the specification decides which.
 | `E34` | A surface is inside; a box and a capsule are not bounding spheres; capsule end points are offsets | §17.2, §17.4 |
 | `E35` | A box follows its `Orientation` | §17.2, §17.4 |
 | `E36` | The racing pack's `TestTrack` scene as shipped | §17.4, §18.3 |
+| `E37` | An ability an effect grants pays its cost and applies its task effects at its entry's `Level`, not the effect's level | §9.8 rule 3, §9.9 |
+| `E38` | Removing the granting effect cancels the ability in progress before the effect's tags leave: its cleanup runs while they stand, a wait on them never completes, and nothing is refunded | §8.6, §9.8 rule 4, §10.7 |
+| `E39` | A wait of a granted ability due at the instant its effect expires completes first | §9.8, §10.7 rule 8 |
+| `E40` | A removal of the granting effect at the instant a wait is due comes first and cancels | §9.3 rule 6, §9.8 rule 4, §10.7 rule 8 |
+| `E41` | An activation at the instant the granting effect expires commits, then the expiry cancels it | §8.6, §9.8 rule 4, §10.7 rule 8 |
+| `E42` | An Input Action attempts its grants in grant order: an effect's grant made before a title grant comes first | §8.1, §11.9 rule 4 |
+| `E43` | An ability whose own task removes the effect that grants it is cancelled at that task | §9.8 rule 6 |
+| `E44` | Two parallel instances are two grants on one Input Action, and a trigger activates both | §9.6, §9.8 rule 2, §11.9 rule 4 |
+| `E45` | At a `RunInSequence` hand-over the ability in progress is cancelled and the next instance grants anew | §9.6, §9.8 rule 2 |
+| `E46` | A `RunInMerge` re-application keeps the grant and the ability in progress | §9.6, §9.8 rule 2 |
+| `E47` | An entry whose ability the runtime refuses makes no grant; the effect still applies and its other entries grant | §8.3, §9.8 rule 7 |
+| `E48` | A region's effect lends an ability at its entry's `Level`; leaving cancels it and takes the grant | §9.8, §17.4 |
+| `E49` | Activation by name tries the grants of the ability in grant order and stops at the first that activates | §8.1, §8.3 |
+| `E50` | `RemoveAbility` on a grant an effect instance holds returns false and changes nothing | §4.5, §9.8 rule 5 |
+| `E51` | An Input Action attempts its grants in grant order: a title grant made before an effect's grant comes first | §8.1, §11.9 rule 4 |
+| `E52` | Activation by handle runs the grant it names, not the first in grant order, and does not fall back to another grant | §8.1, §8.3 |
 
 `E05`, `E06` and `E28` only tell a runtime apart when the clock is advanced in large
 steps as well as small ones. Run them, like the core corpus, at several step sizes.
@@ -78,6 +94,17 @@ authoring error is not loaded at all (§18.2 rule 11), `E26` that a region's exi
 decided at its turn and not computed again (§17.4 rule 6), `E33` that an evaluation
 precedes the expiries of its instant (§17.4 rule 5), and `E35` that a box's
 `Orientation` is applied as `q v q*` (§17.4, "Shape placement").
+
+`E37` to `E52` write their abilities inline (`world.abilities`), and `E42`, `E44`, `E50`
+and `E51` use the `trigger` and `ungrant` entries: see "Ability activation" in the core
+README. Beyond what earlier E scenarios need, a runtime's driver adds three things for
+them: it builds each inline ability as it would build an ability entity file, refusing
+what the runtime must refuse (`E47`); it delivers a `trigger` straight to the controller
+as the Action triggering, with no device or buffer in between; and it calls
+`RemoveAbility` for an `ungrant`, on the handle of the grant the entry names. The
+`grants` check is observed as in series H (`GetGrantedAbilities`, `held_by` mapped from
+the holding instance's handle). With two grants of one ability these scenarios observe
+which grant ran through owned tags and costs, never through an `active` check.
 
 `manifest.json` lists every scenario id, and the directory holds exactly those files
 plus this README and the manifest.

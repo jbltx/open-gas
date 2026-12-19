@@ -362,7 +362,11 @@ section defines how the array runs; §10.8 defines the task types every runtime 
 . *Waits on a condition.* `WaitTagAdded` and `WaitTagRemoved` complete immediately after the event
   that meets their condition (an application, an execution, an expiry or a removal) and before the
   next event is processed; several waits met by one event complete in the order they began
-  waiting. `WaitInputRelease` and `WaitGameplayEvent` complete within the call that delivers the
+  waiting. An event made while another event is being processed counts like any other: the waits
+  it meets complete, and the tasks after them run, immediately after it, before the event in
+  progress goes on. For example, a removal that a cleanup task makes while an effect instance is
+  being removed (§9.8 rule 4, during its first step) completes the waits it meets before that
+  instance's own modifiers and granted tags are removed. `WaitInputRelease` and `WaitGameplayEvent` complete within the call that delivers the
   release or the event.
 
 [source,typescript]

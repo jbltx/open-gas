@@ -35,6 +35,22 @@
     "E33-an-evaluation-precedes-the-expiry-of-its-instant",
     "E34-region-shapes-and-their-surfaces",
     "E35-a-box-follows-its-orientation",
-    "E36-racing-test-track"
+    "E36-racing-test-track",
+    "E37-a-granted-ability-acts-at-the-level-of-its-grant",
+    "E38-removal-cancels-the-activation-before-the-effect-tags-leave",
+    "E39-a-wait-due-at-the-expiry-completes-first",
+    "E40-a-removal-at-the-instant-of-the-wait-cancels",
+    "E41-an-activation-at-the-expiry-instant-commits-then-is-cancelled",
+    "E42-a-trigger-attempts-its-grants-in-grant-order",
+    "E43-an-ability-that-removes-its-own-effect-is-cancelled-at-that-task",
+    "E44-a-trigger-attempts-the-grant-of-every-parallel-instance",
+    "E45-the-next-instance-of-a-sequence-grants-anew",
+    "E46-a-merge-keeps-the-activation",
+    "E47-a-refused-grant-does-not-fail-the-effect",
+    "E48-a-region-lends-an-ability-at-its-entrys-level",
+    "E49-activation-by-name-takes-the-first-grant-that-activates",
+    "E50-a-grant-an-instance-holds-is-not-removed-by-handle",
+    "E51-a-title-grant-made-first-is-attempted-first",
+    "E52-activation-by-handle-runs-the-grant-it-names"
   ]
 }
