@@ -73,8 +73,8 @@ struct AbilitySpec {
   InputID?: InputID;
 
   /**
-   * The grant's handle: a positive integer, unique within the GC for the GC's whole life, a
-   * restore included (§14.4). 0 is the invalid handle. See "Grant handles and grant order" below.
+   * The grant's handle: a positive integer, never used again along the timeline the GC
+   * is on (§14.4). 0 is the invalid handle. See "Grant handles and grant order" below.
    */
   Handle: AbilitySpecHandle;
 
@@ -111,7 +111,7 @@ struct AbilitySpec {
 
 Every grant the GC makes takes a handle above every grant handle the GC issued before, whatever
 made the grant: the controller configuration (§4.3 step 4, in listed order), a call to
-`GrantAbility` (§4.5) or an effect instance (§9.8, in declaration order within one instance). Handles are never used again, not even after the grant is removed. A grant
+`GrantAbility` (§4.5) or an effect instance (§9.8, in declaration order within one instance). A handle is never used again along the timeline the GC is on, not even after the grant is removed; what a restore does to that timeline is in §14.4. A grant
 the runtime refuses (§4.3) is not made and takes no handle. The numbers themselves are the
 runtime's: only their order and which grants take one are fixed, as for effect handles (§9.9).
 
