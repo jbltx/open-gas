@@ -41,6 +41,7 @@ renumbered, and its file is `<id>.json`.
 | **G** | Genre-pack signature mechanics, built from each pack's real entity files; `G17` the grants of a pack controller's configuration, `G18` the grant a startup effect holds (`held_by` null) | pack specs, §4.3, §8.1, §9.8 |
 | **S** | Saves and restores: the snapshot a capture writes (record order, remaining duration, period phase, `ExecutionCount`, queue positions, the level of a merge, no generated effect), a capture that closes its instant, and a restore that executes nothing again, keeps the handles, never issues one twice, stores Base Values verbatim and generates the owned tags again; a load of a document written in the scenario, accepted or refused with each reason one controller can show, a refused load that changes nothing, and the snapshot of a pack world. `S45` to `S53` save grants: the grants no instance holds and the grant handles of each record, a waiting record that holds none, grant order and grant handles kept by a restore, and the load refusals about grant handles. `S54` to `S68` advance a document (§14.5): an advance by 0 and a refused one, the copies an expiry removes, starts at one instant in their predecessors' order, a starter's execution on application, a starter that also expires, executions due at an expiry and at the end of the gap, thirty days in one entry, the order of the list, the `ActivationOrder` of a starter, the clock reading, an advanced save that goes on as live play, the last handles an advance writes, and an advance that does not check the owner a load checks | §9.9, §14 |
 | **H** | Abilities granted by an effect: a grant made when an instance becomes active and removed when it ends, the entry's level, one set of grants per running instance under each execution policy, no grant from a waiting, failed or capped application, grant order across configuration, title-code and effect grants, a second grant of an ability already held, the order of one instant, and the grant of an instance that executes on application (`H15`) | §4.5, §8.1, §9.3, §9.6, §9.8 |
+| **D** | Random draws: a controller stream from `world.seed`, a derived seed taken by each application of an effect with `Executions` before the application tests (a rejected, queued or merged application included), one effect stream per instance that every execution continues, one per Instant application, a waiting instance that keeps the seed it took, a merged application whose seed is unused | §9.1, §9.5, §9.5.1, §9.6 |
 | **E** | Scenarios that use an [engine part](#engine-parts). Kept in `../engine/`; this corpus holds none | §8, §9.4.2, §10, §17, §18 |
 
 `manifest.json` lists every scenario id. The runner requires the directory to hold
@@ -126,6 +127,29 @@ Exactly one of `world` and `pack`.
 - An effect's `GrantedAbilities` has the same entries (§9.8). Each running instance
   makes one grant per entry, in declaration order, at the entry's `Level`; an
   `Instant` effect has none (the schema refuses it, as for `GrantedTags`).
+- `seed`: the Seed the controller is given when it is created (§9.5 rule 5), as
+  unsigned 64-bit decimal text. The controller stream is the stream of this Seed and
+  Sub 0 (§9.5 rule 3). Required when an effect of the world has `Executions`; allowed
+  without, and then nothing draws from it. One controller only: a world with
+  `controllers` or a `scene` has no `seed`, so it has no `Executions` either.
+- An effect's `Executions`: a list of `{"Roll": {"Attribute", "Min", "Max",
+  "Scale"}}`. `Roll` is the one calculation the format defines. On each execution it
+  draws `NextInt(Min, Max)` from `context.RNG` (the instance's effect stream; `Min`
+  inclusive, `Max` exclusive, `Min` below `Max`) and adds `Scale × roll` to the Base
+  Value of `Attribute`. An Instant effect runs it once at application, a periodic
+  effect at each execution, the execution on application included; the schema
+  allows `Executions` on these two only. An adapter supplies `Roll` as a real
+  Execution Calculation. This is the format's neutral shape, not pack data: a pack
+  effect's `Executions` (`CalculatorClass`) is still refused.
+
+  Each application of an effect with `Executions` draws a derived seed (§9.5.1: two
+  raw words of the controller stream, high then low) before the tests of §9.1 and
+  whatever their result: a rejected, queued or merged application has drawn it. The
+  instance holds the stream of that seed and Sub 0 for its life, the time it waits in
+  a queue included; a merged application's seed is unused, and an Instant
+  application's stream lives for its one execution. An effect without `Executions`
+  draws nothing. Series D writes its effects with `Executions` and no `Modifiers`:
+  the order of the two within one execution is not pinned here.
 
 A core world defines no ability: an ability is known by its name only. (An engine
 scenario may write its abilities in `world.abilities`: see [Ability activation](#ability-activation).) The abilities
@@ -165,7 +189,8 @@ a `grants` check name them. The reference grants them and never runs one: an
 A consumer converts a pack effect to the neutral shape above. `EffectTags`,
 `GameplayCues` and `Metadata` do not change the attribute or tag state of one
 controller and are ignored. The reference adapter refuses everything else it cannot
-express — `Executions`, `Area`, a `SetByCaller` or `CustomCalculation` magnitude —
+express — `Executions` (except the conformance calculation `Roll`, which is written
+inline), `Area`, a `SetByCaller` or `CustomCalculation` magnitude —
 so a scenario never silently drops behaviour. A pack effect's `GrantedAbilities` is
 kept: each running instance grants as an inline effect's does (§9.8), after the
 configuration's grants in grant order. A
@@ -963,8 +988,14 @@ validated against the schema and not compared: two runtimes compare theirs with 
 other. Reference traces are generated, never written by hand and never stored here.
 The expectations of a scenario stay the authority, and a trace adds nothing to them.
 
-Not in a trace today: when an instance will expire, Gameplay Cues and presentation
-tasks.
+A draw has no event of its own. A `Roll` runs inside an execution: a periodic one is
+its `executed` event, with the Base Value after the roll in its state, and an Instant
+application's is its `applied` event. A trace of series D therefore holds the usual
+`applied`, `queued`, `merged`, `rejected`, `executed` and `expired` events; the
+streams themselves are not in it.
+
+Not in a trace today: when an instance will expire, random streams, Gameplay Cues and
+presentation tasks.
 
 ## The round-trip pass
 
@@ -988,7 +1019,8 @@ the plain run gives. It adds no expected value.
   are. Handle numbers are never observed, so a runtime numbers them as it likes.
 - **Which scenarios.** A scenario that already saves, restores or loads is skipped
   (series S pins those cases itself), and so is one with several controllers or a
-  scene, which does not save in this format. No insertion is made at an instant at or
+  scene, which does not save in this format, and for now one whose world has
+  `Executions` (series D): the reference does not save a `Stream` yet. No insertion is made at an instant at or
   after the scenario's first `activate` or `trigger` entry (an input trigger attempts
   abilities): a save holds no ability in progress
   (§14.2, as if cancelled at capture), so the continuation rule does not cover an
@@ -1034,7 +1066,8 @@ second, live, save. It adds no expected value.
   list must hold, effect by effect, as many executions as the live run made in
   `(t1, t2]`.
 - **Which scenarios.** A scenario that already saves, restores, loads or advances is
-  skipped, and so is one with engine parts. A `t2` with a call at it is skipped (the
+  skipped, and so is one with engine parts, and for now one whose world has
+  `Executions` (series D), whose streams the reference does not save yet. A `t2` with a call at it is skipped (the
   advance makes no call), and so is `t2 = 0`. A scenario left with no `t2` is skipped.
   The runner prints how many scenarios ran, how many comparisons it made, and how many
   scenarios and instants it skipped, by reason.
@@ -1092,7 +1125,8 @@ for the reference implementation, not for the format: see [Engine parts](#engine
   affiliation, areas, scenes, regions and `Source` versus `Target` captures are not
   exercised. Cones, line of sight, continuous motion and scene composition (`Extends`)
   are not written by the format at all.
-- **Engine seams.** Execution Calculations (`ExecCalc_*`), custom magnitude
+- **Engine seams.** Execution Calculations (`ExecCalc_*`), except the conformance
+  calculation `Roll` (series D), custom magnitude
   calculators, threshold reactions and presentation tasks. A pack whose
   headline number comes out of a calculator is pinned through the inputs the calculator
   reads (see `G08`), not through its output.
@@ -1127,6 +1161,9 @@ for the reference implementation, not for the format: see [Engine parts](#engine
   into every scenario ([the round-trip pass](#the-round-trip-pass)), the offline advance
   of one controller's document (§14.5, [the advance pass](#the-advance-pass)), world
   saves (§14.6) and the world-save half of §14.5, region memberships in a snapshot,
-  random streams (§14.3.6) and abilities active at a capture.
+  random streams (§14.3.6) and abilities active at a capture. For now the reference
+  does not write or read a `Stream`: it refuses, by name, a scenario whose world has
+  `Executions` and that saves, restores, loads or advances, and the round-trip and
+  advance passes skip such a scenario with their own reason.
 - **Update-step independence** is required of a runtime (step 2 above) but cannot be
   expressed in a scenario; test it by running the corpus at several step sizes.

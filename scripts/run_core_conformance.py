@@ -94,7 +94,7 @@ SUPPORT_FILES = frozenset({"README.md", "format.schema.json", "manifest.json",
 FORMAT_SCHEMA = "format.schema.json"
 TRACE_SCHEMA = "trace.schema.json"
 # The series the reference implementation runs, and the one it does not.
-SERIES = "CBPXTMGSH"
+SERIES = "CBPXTMGSHD"
 ENGINE_SERIES = "E"
 
 # The name of the generated effect that holds a controller's `OwnedTags` (§9.7).
@@ -253,6 +253,26 @@ def load_corpus(corpus: Path, genres: Path | None = None) -> list:
     if problems:
         raise CorpusError("\n".join(problems))
     return scenarios
+
+
+# ------------------------------------------------------------- draws (§9.5)
+def has_executions(scenario: dict) -> bool:
+    """Whether an effect of the scenario's inline world has `Executions`: the
+    format's `Roll` calculation, which draws from the instance's stream."""
+    return any("Executions" in effect for effect in scenario.get("world", {}).get("effects", []))
+
+
+def roll(calculation: dict, stream) -> list:
+    """The conformance calculation `Roll` (README, "World"): `NextInt(Min, Max)`
+    from `context.RNG`, the instance's effect stream, and `Scale × roll` added to
+    the Base Value of `Attribute`. It is the one Execution Calculation the
+    reference adapter supplies to the simulator."""
+    spec = calculation["Roll"]
+    if not spec["Min"] < spec["Max"]:
+        raise CorpusError(f"Roll on {spec['Attribute']!r}: Min {spec['Min']} is not below "
+                          f"Max {spec['Max']}")
+    drawn = stream.next_int(spec["Min"], spec["Max"])
+    return [S.Modifier(spec["Attribute"], "Add", spec["Scale"] * drawn)]
 
 
 # ------------------------------------------------------------------ engine parts
@@ -1536,7 +1556,7 @@ def simulator_config(scenario: dict, world: dict) -> tuple:
         levels.append(level)
         entries.append(simulator_effect(lookup(name), 0.0, None, level, world["curves"]))
 
-    indices, positions, seen, title_grants = {}, {}, set(), []
+    indices, positions, seen, title_grants, executions = {}, {}, set(), [], {}
     previous = 0.0
     for position, step in enumerate(scenario["timeline"]):
         if step["at"] < previous:
@@ -1561,6 +1581,8 @@ def simulator_config(scenario: dict, world: dict) -> tuple:
         if "id" in step:
             indices[step["id"]] = len(entries)
         positions[len(entries)] = position
+        if "Executions" in lookup(step["apply"]):
+            executions[len(entries)] = lookup(step["apply"])["Executions"]
         levels.append(step.get("level", 1))
         entries.append(simulator_effect(lookup(step["apply"]), step["at"],
                                         step.get("remove_at"), step.get("level", 1),
@@ -1580,7 +1602,8 @@ def simulator_config(scenario: dict, world: dict) -> tuple:
     grants = [(g["ability"], g.get("level", 1), g.get("input"))
               for g in simulator_grants(world["grants"])]
     return config, indices, {"levels": levels, "generated": generated, "positions": positions,
-                             "grants": grants, "title_grants": title_grants}
+                             "grants": grants, "title_grants": title_grants,
+                             "executions": executions}
 
 
 # ------------------------------------------------------------------ observations
@@ -1604,6 +1627,15 @@ class Reference:
             raise CorpusError(f"{scenario['id']}: the reference implementation does "
                               f"not run {', '.join(parts)}; check this scenario "
                               f"against a runtime with --results")
+        if has_executions(scenario) and any(
+                k in step for step in scenario["timeline"]
+                for k in ("save", "restore", "load", "advance")):
+            raise CorpusError(f"{scenario['id']}: the reference implementation does not "
+                              f"save, restore, load or advance a world with Executions "
+                              f"yet: it does not write or read a Stream (§14.3.6)")
+        seed = scenario.get("world", {}).get("seed")
+        if seed is not None and int(seed) > S.Stream.MASK64:
+            raise CorpusError(f"{scenario['id']}: seed {seed} is above 2^64 - 1")
         self.scenario = scenario
         self.world = neutral_world(scenario, genres)
         config, self.indices, details = simulator_config(scenario, self.world)
@@ -1624,7 +1656,9 @@ class Reference:
         try:
             self.trace = S.run_trace(config, scenario["duration"], details["levels"],
                                      details["generated"], calls, details["grants"],
-                                     details["title_grants"])
+                                     details["title_grants"],
+                                     None if seed is None else int(seed),
+                                     details["executions"], roll)
         except S.ConfigError as exc:
             raise CorpusError(f"{scenario['id']}: the reference implementation "
                               f"rejects the scenario: {exc}") from exc
@@ -2334,6 +2368,7 @@ SKIP_WORLD = "several controllers or a scene: no save in the format"
 SKIP_NO_INSTANT = "no `state` or `grants` check `at` an instant before its duration"
 SKIP_HARNESS = "an insertion breaks a writing rule of saves and restores"
 SKIP_ABILITY = "an ability may be active (§14.2: a save holds no attempt in progress)"
+SKIP_DRAWS = "an effect has Executions: the reference does not save a Stream yet"
 
 
 def round_trip_plan(scenario: dict) -> tuple:
@@ -2350,6 +2385,8 @@ def round_trip_plan(scenario: dict) -> tuple:
            for k in ("save", "restore", "load", "advance")) \
             or any(e["check"] in ("saved", "load", "advance", "missed") for e in scenario["expect"]):
         return [], {}, SKIP_PERSISTENCE
+    if has_executions(scenario):
+        return [], {}, SKIP_DRAWS
     activations = [step["at"] for step in scenario["timeline"]
                    if "activate" in step or "trigger" in step]
     instants, skipped = [], {}
@@ -2613,6 +2650,8 @@ def advance_plan(scenario: dict) -> tuple:
            for k in ("save", "restore", "load", "advance")) \
             or any(e["check"] in ("saved", "load", "advance", "missed") for e in scenario["expect"]):
         return [], {}, SKIP_PERSISTENCE
+    if has_executions(scenario):
+        return [], {}, SKIP_DRAWS
     calls = [step["at"] for step in scenario["timeline"]]
     calls += [step[k] for step in scenario["timeline"] for k in ("remove_at", "ungrant_at")
               if k in step]

@@ -31,7 +31,9 @@ state as a §14 snapshot (`schemas/gc_snapshot.json`) and `Engine.restore` loads
 `Engine.call_at` runs either at the end of an instant, once every event due then is
 processed. An effect's `granted_abilities` are grants its running instances hold
 (§9.8); `Engine.grants` lists every grant in grant order, and `run_trace` records
-the list on each event.
+the list on each event. Execution Calculations are a seam: a caller gives the
+engine a controller seed, each effect's calculations and a callback that runs one
+from the instance's own stream (`Stream`, §9.5).
 """
 
 from __future__ import annotations
@@ -154,6 +156,56 @@ class ActiveEffect:
     # The abilities a running instance grants (§9.8): `(ability, level, input)` per
     # entry, in declaration order. The level is the entry's, never the instance's.
     granted_abilities: List[tuple] = field(default_factory=list)
+    # The effect's Execution Calculations (§9.5), opaque to the engine: the
+    # `execute` callback given to `Engine` runs each one. Not a key of the YAML
+    # config; a caller passes them to `Engine` by config entry.
+    executions: tuple = ()
+
+
+class Stream:
+    """One stream of the `ugas-pcg32-v1` profile (§9.5.1): the stream of `seed`
+    and `sub`, with no word drawn. `draws` counts the raw words drawn."""
+
+    MASK64 = (1 << 64) - 1
+    MASK32 = (1 << 32) - 1
+
+    def __init__(self, seed: int, sub: int = 0) -> None:
+        if not 0 <= seed <= self.MASK64 or not 0 <= sub < 65535:
+            raise ConfigError(f"stream seed {seed!r} or Sub {sub!r} out of range")
+        self.increment = (sub << 1) | 1
+        self.state = 0
+        self._step()
+        self.state = (self.state + seed) & self.MASK64
+        self._step()
+        self.draws = 0
+
+    def _step(self) -> int:
+        old = self.state
+        self.state = (old * 6364136223846793005 + self.increment) & self.MASK64
+        x = (((old >> 18) ^ old) >> 27) & self.MASK32
+        rotation = old >> 59
+        return ((x >> rotation) | (x << ((-rotation) & 31))) & self.MASK32
+
+    def raw(self) -> int:
+        self.draws += 1
+        return self._step()
+
+    def next_int(self, minimum: int, maximum: int) -> int:
+        """`NextInt(minInclusive, maxExclusive)` by rejection sampling."""
+        if not -(1 << 31) <= minimum < maximum <= (1 << 31):
+            raise ConfigError(f"NextInt({minimum}, {maximum}): invalid bounds")
+        span = maximum - minimum
+        threshold = (1 << 32) % span
+        while True:
+            word = self.raw()
+            if word >= threshold:
+                return minimum + word % span
+
+    def derive(self) -> int:
+        """A derived seed (§9.5.1): two raw words, high then low."""
+        high = self.raw()
+        low = self.raw()
+        return (high << 32) | low
 
 
 @dataclass
@@ -198,13 +250,17 @@ class EffectInstance:
     # Scheduled executions performed: `n` of §9.3 rule 1. The execution on
     # application is not one of them (§14.3.3).
     executions: int = 0
+    # The instance's effect stream (§9.5 rule 3), when its effect has executions.
+    stream: Optional[Stream] = None
 
 
 @dataclass
 class Queued:
-    """An application waiting in a RunInSequence queue, with the handle it was given."""
+    """An application waiting in a RunInSequence queue, with the handle it was
+    given and the effect stream it took when it was applied (§9.5 rule 3)."""
     definition: ActiveEffect
     handle: int
+    stream: Optional[Stream] = None
 
 
 @dataclass
@@ -1397,22 +1453,42 @@ class Engine:
     """
 
     def __init__(self, config: Any, levels: Optional[List[int]] = None,
-                 generated: Iterable[int] = (), grants: Iterable[tuple] = ()) -> None:
+                 generated: Iterable[int] = (), grants: Iterable[tuple] = (),
+                 seed: Optional[int] = None,
+                 executions: Optional[Dict[int, tuple]] = None,
+                 execute: Any = None) -> None:
         """`levels[i]` is the Level of config entry `i` (default 1); the entries
         listed in `generated` are runtime-generated effects; `grants` are the
         controller configuration's grants, `(ability, level, input)`, made at
         creation (§4.3 step 4). None is a key of the YAML config: a caller that
-        knows them passes them here."""
+        knows them passes them here.
+
+        Execution Calculations (§9.5) are a seam: `executions[i]` lists the
+        calculations of config entry `i`, opaque here, and `execute(calculation,
+        stream)` runs one, drawing from `stream` (`context.RNG`), and returns the
+        modifiers it writes to the Base Values. `seed` is the Seed of the
+        controller stream: each application of an effect with calculations draws
+        a derived seed from it before the tests of §9.1, whatever their result,
+        and the instance holds the stream of that seed (§9.5 rule 3)."""
         self.attributes, self.clamp_rules, self.effects = build_world(config)
         generated = set(generated)
+        executions = executions or {}
         self.effects = [
             dataclasses.replace(
                 effect,
                 level=levels[effect.instance_id] if levels else 1,
                 generated=effect.instance_id in generated,
+                executions=tuple(executions.get(effect.instance_id, ())),
             )
             for effect in self.effects
         ]
+        if any(effect.executions for effect in self.effects) and (seed is None or execute is None):
+            raise ConfigError("an effect with executions needs a controller seed and "
+                              "an execute callback")
+        # The controller stream (§9.5 rule 3): Seed `seed`, Sub 0. It gives
+        # derived seeds and nothing else.
+        self.stream = Stream(seed) if seed is not None else None
+        self._execute_calculation = execute
         self.attribute_names: List[str] = sorted(self.attributes)
         self.instances: List[EffectInstance] = []  # active, in application order
         # Applications waiting behind a running RunInSequence instance, per effect.
@@ -1566,7 +1642,18 @@ class Engine:
         self._out[-1].title = grant.key
 
     # ------------------------------------------------------------ transitions
+    def _calculate(self, effect: ActiveEffect, stream: Optional[Stream]) -> None:
+        """Run the effect's calculations, in declaration order, from `stream`:
+        each writes its modifiers to the Base Values (§9.5)."""
+        for calculation in effect.executions:
+            written = self._execute_calculation(calculation, stream)
+            write_base_values(list(written), self.attributes, self.clamp_rules)
+
     def _apply(self, effect: ActiveEffect, now: float) -> None:
+        # The effect stream's seed is drawn before the tests and whatever their
+        # result (§9.5 rule 3): a failed, queued or merged application has drawn
+        # it. An effect without calculations draws nothing.
+        stream = Stream(self.stream.derive()) if effect.executions else None
         # Application-time tag tests (§9.1), in the spec's order and before
         # anything else: a failed application changes nothing. They apply to
         # every policy, Instant included, and are never re-evaluated later.
@@ -1583,6 +1670,8 @@ class Engine:
         if effect.duration_policy == "Instant":
             self._handles[effect.instance_id] = self._issue_handle(effect)
             write_base_values(effect.modifiers, self.attributes, self.clamp_rules)
+            # An Instant effect's stream lives for its one execution.
+            self._calculate(effect, stream)
             self._emit(now, "apply", effect.name)
             return
 
@@ -1594,7 +1683,8 @@ class Engine:
             # One logical instance: the end time becomes the later of the current
             # end and now + the new duration. Nothing else restarts — the period
             # timer keeps its phase and there is no second on-application
-            # execution, modifier set or tag grant.
+            # execution, modifier set or tag grant. The instance keeps the stream
+            # of its first application: the seed drawn above is unused.
             inst = running[0]
             if inst.expire_at is not None:
                 if effect.duration_policy == "Infinite":
@@ -1640,13 +1730,15 @@ class Engine:
         handle = self._issue_handle(effect)
         self._handles[effect.instance_id] = handle
         if effect.execution_policy == "RunInSequence" and running:
-            queue.append(Queued(effect, handle))
+            # A waiting instance keeps the stream it took (§9.5 rule 3).
+            queue.append(Queued(effect, handle, stream))
             self._emit(now, "queued", effect.name)
             return
 
-        self._start(effect, now, handle)
+        self._start(effect, now, handle, stream)
 
-    def _start(self, effect: ActiveEffect, now: float, handle: int) -> None:
+    def _start(self, effect: ActiveEffect, now: float, handle: int,
+               stream: Optional[Stream] = None) -> None:
         inst = EffectInstance(
             uid=self._next_uid,
             definition=effect,
@@ -1656,6 +1748,7 @@ class Engine:
                 if effect.duration_policy == "HasDuration" else None
             ),
             handle=handle,
+            stream=stream,
         )
         self._next_uid += 1
         self.instances.append(inst)
@@ -1702,6 +1795,8 @@ class Engine:
             inst.definition.modifiers, self.attributes, self.clamp_rules,
             periodic=True,
         )
+        # Every execution continues the instance's own stream (§9.5 rule 3).
+        self._calculate(inst.definition, inst.stream)
         self._emit(now, "tick", inst.definition.name)
 
     def _tick(self, inst: EffectInstance, n: int, now: float) -> None:
@@ -1776,7 +1871,7 @@ class Engine:
         queue = self.queues.get(name)
         if queue:
             queued = queue.pop(0)
-            self._start(queued.definition, end_time, queued.handle)
+            self._start(queued.definition, end_time, queued.handle, queued.stream)
 
     # ------------------------------------------------------- persistence (§14)
     def record_call(self, now: float, kind: str, save: str) -> None:
@@ -1793,6 +1888,10 @@ class Engine:
         named `attributes` holding every attribute. Every application is
         self-applied, so `owner` is also every record's `InstigatorGC`.
         """
+        if any(effect.executions for effect in self.effects):
+            # A save holds the streams (§14.3.6); this engine does not write them yet.
+            raise ConfigError("a world with executions cannot be captured: streams "
+                              "are not saved yet")
         if sets is None:
             sets = [("attributes", list(self.attributes))]
         current = self.current_values()
@@ -2149,16 +2248,18 @@ def check_run_parameter(label: str, value: Any, minimum_exclusive: bool) -> floa
 def run_trace(config: Dict[str, Any], duration: float,
               levels: Optional[List[int]] = None, generated: Iterable[int] = (),
               calls: Iterable[tuple] = (), grants: Iterable[tuple] = (),
-              title_grants: Iterable[tuple] = ()) -> Trace:
+              title_grants: Iterable[tuple] = (), seed: Optional[int] = None,
+              executions: Optional[Dict[int, tuple]] = None, execute: Any = None) -> Trace:
     """Run a config to `duration` and return every event with the state after it.
 
     `levels`, `generated` and `grants` are passed to `Engine`; `calls` is a list
     of `(time, order, call)` for `Engine.call_at`, `title_grants` a list of
-    `(time, order, TitleGrant)` for `Engine.grant_at`. Independent of any sampling step.
+    `(time, order, TitleGrant)` for `Engine.grant_at`. `seed`, `executions` and
+    `execute` are passed to `Engine`. Independent of any sampling step.
     Does not mutate `config`.
     """
     duration = check_run_parameter("duration", duration, minimum_exclusive=False)
-    engine = Engine(config, levels, generated, grants)
+    engine = Engine(config, levels, generated, grants, seed, executions, execute)
     for time, order, call in calls:
         engine.call_at(time, order, call)
     for time, order, grant in title_grants:
