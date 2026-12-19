@@ -91,11 +91,13 @@ struct AbilitySpec {
   TaskCursor?: number;
 
   /**
-   * Handle to the auto-generated Infinite Effect that grants ActivationOwnedTags.
+   * Reference to the auto-generated Infinite Effect that grants ActivationOwnedTags.
+   * A generated effect has no handle (§9.9): GeneratedEffectRef is internal to the runtime,
+   * never an ActiveEffectHandle, never saved, never sent.
    * Set by CommitAbility; cleared by EndAbility/CancelAbility.
    * Undefined when the ability is not active.
    */
-  ActiveOwnedTagsHandle?: ActiveEffectHandle;
+  ActiveOwnedTagsEffect?: GeneratedEffectRef;
 }
 ----
 
@@ -284,7 +286,7 @@ function CommitAbility(spec: AbilitySpec): boolean {
   // Direct tag mutation is prohibited (§3.1); all tag state flows through Effects.
   if (!spec.AbilityClass.ActivationOwnedTags.IsEmpty()) {
     const ownedTagsSpec = MakeOwnedTagsEffect(spec.AbilityClass.ActivationOwnedTags, spec.Level);
-    // On commit publish its handle as spec.ActiveOwnedTagsHandle.
+    // On commit the runtime keeps a reference to it as spec.ActiveOwnedTagsEffect.
     if (!transaction.StageOwnedTagsEffect(ownedTagsSpec)) return transaction.Fail();
   }
 
@@ -394,9 +396,9 @@ function CancelAbility(handle: AbilitySpecHandle): void {
 
   // Remove activation tags by removing the Effect that granted them.
   // Direct tag mutation is prohibited (§3.1).
-  if (spec.ActiveOwnedTagsHandle) {
-    RemoveActiveGameplayEffect(spec.ActiveOwnedTagsHandle);
-    spec.ActiveOwnedTagsHandle = undefined;
+  if (spec.ActiveOwnedTagsEffect) {
+    RemoveGeneratedEffect(spec.ActiveOwnedTagsEffect);
+    spec.ActiveOwnedTagsEffect = undefined;
   }
 
   // Call ability's end handler
