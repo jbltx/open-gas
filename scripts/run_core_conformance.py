@@ -317,7 +317,7 @@ def engine_problems(scenario: dict, genres: Path | None = None) -> list:
             for duplicate in sorted({c for c in configurations if configurations.count(c) > 1}):
                 problems.append(f"duplicate configuration name {duplicate!r}")
             for configuration in world["configurations"]:
-                for name in configuration.get("active_effects", []):
+                for name in configuration.get("startup_effects", []):
                     if name not in effects:
                         problems.append(f"configuration {configuration['name']!r} names "
                                         f"unknown effect {name!r}")
@@ -329,7 +329,8 @@ def engine_problems(scenario: dict, genres: Path | None = None) -> list:
             if placement.get("Controller") not in configurations:
                 problems.append(f"{where} names unknown configuration "
                                 f"{placement.get('Controller')!r}")
-            for name in placement.get("StartupEffects", []):
+            for entry in placement.get("StartupEffects", []):
+                name = entry.get("EffectClass")
                 if name not in effects:
                     problems.append(f"{where} names unknown effect {name!r}")
         for region in regions:
@@ -689,7 +690,7 @@ def pack_world(scenario: dict, genres: Path) -> dict:
 
     startup, startup_levels = [], []
     if spec.get("startup_effects", True):
-        for active in controller.get("ActiveEffects", []):
+        for active in controller.get("StartupEffects", []):
             # §4.6: a configuration entry needs only its EffectClass, and may give a
             # Level (1 when it does not, §9.9). Every other field is snapshot state,
             # "ignored when a GC is created from a configuration".

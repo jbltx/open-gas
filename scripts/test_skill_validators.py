@@ -87,7 +87,7 @@ class ValidatorTests(Workspace):
             ("fireball", "ability_fireball.yaml", "Cost: GE_FireballCost", "Cost: GE_Missing",
              "Cost 'GE_Missing' names no effect"),
             ("knight-loadout", "gameplay_controller.yaml", "EffectClass: GE_PlateArmor", "EffectClass: GE_Missing",
-             "ActiveEffects.EffectClass 'GE_Missing' names no effect"),
+             "StartupEffects.EffectClass 'GE_Missing' names no effect"),
             ("poison-dot", "effect_poison.yaml", "Attribute: Health", "Attribute: Vitality",
              "Modifiers.Attribute 'Vitality' names no attribute"),
         ]

@@ -1377,7 +1377,7 @@ properties:
             for this grant.
     description: All abilities granted to this GC
 
-  ActiveEffects:
+  StartupEffects:
     type: array
     items:
       type: object
@@ -1392,7 +1392,7 @@ properties:
           type: integer
           minimum: 1
           default: 1
-    description: Startup effects, applied in order at initialisation step 6 (§4.6)
+    description: Startup effects, applied in listed order at initialisation step 6 (§4.3, §4.6); a placement's StartupEffects follow them (§18.2)
 
   OwnedTags:
     type: array
@@ -2411,9 +2411,20 @@ properties:
             pattern: "^[A-Z][a-zA-Z0-9]*(\\.[A-Z][a-zA-Z0-9]*)*$"
         StartupEffects:
           type: array
-          description: Effects applied to the instance on spawn
+          description: Effects applied to the instance on spawn, in listed order, after its configuration's startup effects and the placement's StartupTags (§18.2 rule 3); the same entries as a configuration's StartupEffects (§4.6)
           items:
-            type: string
+            type: object
+            required:
+              - EffectClass
+            additionalProperties: false
+            properties:
+              EffectClass:
+                type: string
+                description: GameplayEffect class reference
+              Level:
+                type: integer
+                minimum: 1
+                default: 1
         AttributeOverrides:
           type: object
           description: Base Values that replace the configuration's, before any effect is applied (§18.2 rule 3); each key names an attribute the controller registers

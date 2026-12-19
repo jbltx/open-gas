@@ -57,8 +57,11 @@ struct Placement {
    */
   StartupTags?: GameplayTag[];
 
-  /** Effects applied to the instance on spawn (§9) — starting buffs, passives, loadout. */
-  StartupEffects?: string[];
+  /**
+   * Effects applied to the instance on spawn (§9) — starting buffs, passives, loadout. The same
+   * entries as a configuration's `StartupEffects` (§4.6): an `EffectClass` and a `Level`, `1` when absent.
+   */
+  StartupEffects?: { EffectClass: string; Level?: number }[];
 
   /**
    * Base Values that replace the configuration's, before any effect is applied (rule 3) — e.g. an
@@ -74,7 +77,7 @@ struct Placement {
 Normative:
 
 . *Instancing.* Loading a Placement MUST create a Gameplay Controller from the named config (§4), fully
-  initialised (its attribute sets, granted abilities, and startup/active effects from the config
+  initialised (its attribute sets, granted abilities, and startup effects from the config
   applied) exactly as if spawned at runtime, with the two additions of rule 3.
 . *Anchor.* If a `Position` is given, it becomes the instance's spatial anchor (§17.1); the instance is
   registered with the spatial system (§17.2) so queries, areas, zones, and perception see it. A
@@ -84,7 +87,7 @@ Normative:
   Values as soon as the attribute sets are registered, before any effect is applied, including the
   configuration's own `OwnedTags` effect and startup effects. An Instant startup effect therefore
   writes over an override, and is never overwritten by one. `StartupTags` (§7), then `StartupEffects`
-  (§9) in listed order, are applied once the §4.3 sequence has finished, after the configuration's
+  (§9) in listed order, each at its entry's `Level`, are applied once the §4.3 sequence has finished, after the configuration's
   own tags and effects. Base Values first and effects after is also the persistence restore order
   (§14.4), so a placed instance and a restored instance reach the same state.
 . *Overrides name registered Attributes.* An `AttributeOverrides` key that names an Attribute the
@@ -105,7 +108,7 @@ Normative:
   authoring error, which a runtime MUST report when the scene is loaded.
 . *Name resolution.* `Controller` MUST equal the `Name` of a controller configuration (§4.6)
   available to the scene. A Placement naming an unknown controller is an authoring error, and so is a
-  `StartupEffects` or region `AppliedEffects` entry (§17.4) that names no effect available to the
+  `StartupEffects` entry whose `EffectClass`, or region `AppliedEffects` entry (§17.4), names no effect available to the
   scene. An instance applies its startup effects to itself: it is their instigator.
 . *Identity.* `InstanceId`, when present, MUST be unique within the loaded world and is the key under
   which §14 captures and restores this instance. Two Placements with the same `InstanceId` are an

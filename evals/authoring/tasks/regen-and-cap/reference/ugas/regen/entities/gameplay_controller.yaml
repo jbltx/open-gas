@@ -10,5 +10,5 @@ AttributeSets:
         BaseValue: 100.0
       - Name: Health
         BaseValue: 80.0
-ActiveEffects:
+StartupEffects:
   - EffectClass: GE_HealthRegen

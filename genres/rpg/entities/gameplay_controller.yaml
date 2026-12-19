@@ -34,7 +34,7 @@ GrantedAbilities:
   - AbilityClass: GA_Whirlwind
     Level: 5
     InputID: Ability1
-ActiveEffects:
+StartupEffects:
   - EffectClass: GE_MainStat_Strength
   - EffectClass: GE_Weapon_FireSword
 OwnedTags:

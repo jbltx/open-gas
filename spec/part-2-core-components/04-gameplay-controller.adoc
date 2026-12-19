@@ -237,15 +237,17 @@ TryActivateAbility(handle: AbilitySpecHandle, target?: GameplayController): bool
 
 The schema `gameplay_controller` describes a GC _configuration_: `Name`, `OwnerActor`, `AvatarActor`,
 `AttributeSets` (set names and Base Values), `GrantedAbilities` (`AbilityClass`, `Level`, `InputID`),
-`ActiveEffects` (the _startup effects_), `OwnedTags`, `Team`, `ReplicationMode` and `Metadata`. It is
+`StartupEffects` (the _startup effects_), `OwnedTags`, `Team`, `ReplicationMode` and `Metadata`. It is
 what a GC is created from: what a genre pack ships and what a scene placement (§18.2) references by
 `Name`.
 
 A controller configuration holds no saved state: the state of a running GC is saved as a
 `gc_snapshot` document, and that of a world as a `world_save` document (§14).
 
-`Name` is required and identifies the configuration. An `ActiveEffects` entry names an `EffectClass`
-and optionally a `Level`: the effect is applied at initialisation step 6.
+`Name` is required and identifies the configuration. A `StartupEffects` entry names an `EffectClass`
+and optionally a `Level` (`1` when absent): the effect is applied at initialisation step 6, in
+listed order. A scene placement's `StartupEffects` take the same entries and are applied after
+these, once the placement's `StartupTags` are granted (§18.2, rule "Startup state order").
 
 `Team` is the team every GC created from the configuration is on, unless a scene placement or the
 creating code names another (§17.2). It decides who is `Allied`, `Hostile` and `Neutral` to the GC

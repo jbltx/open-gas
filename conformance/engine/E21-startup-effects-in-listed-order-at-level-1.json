@@ -85,9 +85,15 @@
             0
           ],
           "StartupEffects": [
-            "Purse",
-            "Bonus",
-            "Stipend"
+            {
+              "EffectClass": "Purse"
+            },
+            {
+              "EffectClass": "Bonus"
+            },
+            {
+              "EffectClass": "Stipend"
+            }
           ]
         },
         {
@@ -99,9 +105,15 @@
             0
           ],
           "StartupEffects": [
-            "Bonus",
-            "Stipend",
-            "Purse"
+            {
+              "EffectClass": "Bonus"
+            },
+            {
+              "EffectClass": "Stipend"
+            },
+            {
+              "EffectClass": "Purse"
+            }
           ]
         }
       ]

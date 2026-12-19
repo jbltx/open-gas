@@ -39,7 +39,7 @@ GrantedAbilities:
   - AbilityClass: GA_Drift
     Level: 1
     InputID: Drift
-ActiveEffects:
+StartupEffects:
   - EffectClass: GE_Tuning_Sport
 OwnedTags:
   - Vehicle

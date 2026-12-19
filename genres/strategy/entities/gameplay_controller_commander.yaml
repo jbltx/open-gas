@@ -36,7 +36,7 @@ GrantedAbilities:
   - AbilityClass: GA_TrainUnit
     Level: 1
     InputID: Train
-ActiveEffects:
+StartupEffects:
   - EffectClass: GE_MineralIncome
   - EffectClass: GE_MineralIncome
 OwnedTags:

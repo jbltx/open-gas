@@ -37,7 +37,7 @@ GrantedAbilities:
     InputID: SkillMove
   - AbilityClass: GA_MomentumSurge
     Level: 1
-ActiveEffects:
+StartupEffects:
   - EffectClass: GE_StaminaRecover
   - EffectClass: GE_Fatigue
 OwnedTags:

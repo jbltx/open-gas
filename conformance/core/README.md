@@ -127,7 +127,7 @@ scenario needs are found by their `$schema` and `Name`, never by file name.
 - `name`, `controller`: the pack and the `Name` of the controller configuration the
   world is created from. Attributes are those of the attribute sets the controller
   registers, at the set's `DefaultBaseValue` unless the controller gives a `BaseValue`.
-  The controller's `OwnedTags` become `owned_tags`, and its `ActiveEffects` are applied
+  The controller's `OwnedTags` become `owned_tags`, and its `StartupEffects` are applied
   at `t = 0` in declared order, after the owned tags and before the timeline. An
   entry's `EffectClass` is read, and its `Level`, `1` when it gives none (§4.6, §9.9);
   any other field is snapshot state, which is ignored when a controller is created
@@ -138,7 +138,7 @@ scenario needs are found by their `$schema` and `Name`, never by file name.
 - `base_values` (optional): Base Values that differ from the shipped configuration at
   the start of the scenario ("the shield has been knocked down to 20").
 - `startup_effects` (optional, default `true`): `false` skips the controller's
-  `ActiveEffects`.
+  `StartupEffects`.
 
 A consumer converts a pack effect to the neutral shape above. `EffectTags`,
 `GameplayCues` and `Metadata` do not change the attribute or tag state of one
@@ -426,13 +426,13 @@ loader. Its placements are the controllers.
 "world": {
   "configurations": [
     {"name": "Soldier", "attributes": [{"Name": "Health", "BaseValue": 100}],
-     "owned_tags": ["Unit"], "active_effects": ["Wound"], "team": "red"}
+     "owned_tags": ["Unit"], "startup_effects": ["Wound"], "team": "red"}
   ],
   "effects": [ ... ],
   "scene": {
     "Name": "S",
     "Placements": [{"Controller": "Soldier", "InstanceId": "elite", "Position": [0, 0, 0],
-                    "Team": "blue", "StartupTags": ["Rank.Elite"], "StartupEffects": ["EliteArmor"],
+                    "Team": "blue", "StartupTags": ["Rank.Elite"], "StartupEffects": [{"EffectClass": "EliteArmor"}],
                     "AttributeOverrides": {"Health": 300}}],
     "Regions": [{"Name": "Swamp", "Shape": "Sphere", "Origin": [10, 0, 0], "Radius": 5,
                  "Filter": {"RequireTags": ["Unit"]}, "AppliedEffects": ["Slow"], "GrantedTags": ["Zone.Swamp"]}]
@@ -443,15 +443,16 @@ loader. Its placements are the controllers.
 - **`world.scene`** replaces `attributes`, `owned_tags` and `controllers`, and needs
   `world.configurations`: the controller configurations the placements name, in the
   format's own keys. A configuration has `name`, `attributes`, optional `owned_tags`,
-  `active_effects` (effect names, applied by the controller to itself at level 1, in
+  `startup_effects` (effect names, applied by the controller to itself at level 1, in
   listed order, §4.3 step 6) and `team`.
 - **`pack.scene`** replaces `controller` and `controllers`. It is the `Name` of a scene
   entity of the pack (`"pack": {"name": "racing", "scene": "TestTrack"}`), or a scene
-  written inline whose `Controller`, `StartupEffects` and `AppliedEffects` name the
+  written inline whose `Controller`, `StartupEffects` entries and `AppliedEffects` name the
   pack's entities.
 - **A scene** has `Name`, `Placements` (at least one) and optional `Regions`. A
   placement has `Controller` and `InstanceId`, and optional `Position`, `Team`,
-  `StartupTags`, `StartupEffects` and `AttributeOverrides`. A region has the fields of
+  `StartupTags`, `StartupEffects` (entries of `EffectClass` and optional `Level`, as in
+  the scene schema) and `AttributeOverrides`. A region has the fields of
   §17.4, and its `Filter` has only `RequireTags` and `ExcludeTags`. `Extends`,
   `SpawnPoints`, `Metadata`, `PlayerIndex`, `Rotation` and `Enabled` are not written:
   the schema refuses them inline, and the runner refuses a pack scene that extends
@@ -503,7 +504,7 @@ The harness around the runtime is part of what a scene scenario means:
 
 The runner checks what the schema cannot: that a placement's `Controller` names a
 configuration (of the world, or of the pack), that `StartupEffects`, `AppliedEffects`
-and `active_effects` name effects, that a `move` names a controller with a position,
+and `startup_effects` name effects, that a `move` names a controller with a position,
 the move-then-evaluate rule, and that a `scene` check stands alone.
 `test_core_conformance.py` also checks that every inline scene of the corpus is a valid
 `scene` entity (`schemas/scene.yaml`).

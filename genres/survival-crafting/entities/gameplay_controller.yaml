@@ -47,7 +47,7 @@ GrantedAbilities:
   - AbilityClass: GA_Sprint
     Level: 1
     InputID: Sprint
-ActiveEffects:
+StartupEffects:
   - EffectClass: GE_HungerDecay
   - EffectClass: GE_ThirstDecay
   - EffectClass: GE_StaminaRegen

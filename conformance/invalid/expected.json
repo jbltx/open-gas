@@ -71,9 +71,9 @@
     "keyword": "pattern",
     "path": "$schema"
   },
-  "controller_active_effect_duration.yaml": {
+  "controller_active_effects_key.yaml": {
     "keyword": "additionalProperties",
-    "path": "ActiveEffects/0"
+    "path": ""
   },
   "controller_current_value.yaml": {
     "keyword": "additionalProperties",
@@ -85,7 +85,11 @@
   },
   "controller_stacks.yaml": {
     "keyword": "additionalProperties",
-    "path": "ActiveEffects/0"
+    "path": "StartupEffects/0"
+  },
+  "controller_startup_effect_duration.yaml": {
+    "keyword": "additionalProperties",
+    "path": "StartupEffects/0"
   },
   "curve_no_points.yaml": {
     "keyword": "minItems",
@@ -306,6 +310,10 @@
   "scene_placement_negative_player_index.yaml": {
     "keyword": "minimum",
     "path": "Placements/0/PlayerIndex"
+  },
+  "scene_placement_startup_effect_name.yaml": {
+    "keyword": "type",
+    "path": "Placements/0/StartupEffects/0"
   },
   "scene_position_two_items.yaml": {
     "keyword": "minItems",

@@ -350,8 +350,8 @@ export function checkReferences(
       }
     }
     grants(src, 'GrantedAbilities', get(gc, 'GrantedAbilities'));
-    for (const active of items(get(gc, 'ActiveEffects'))) {
-      expect(src, 'ActiveEffects.EffectClass', get(active, 'EffectClass'), 'effect');
+    for (const startup of items(get(gc, 'StartupEffects'))) {
+      expect(src, 'StartupEffects.EffectClass', get(startup, 'EffectClass'), 'effect');
     }
     tags(src, 'OwnedTags', get(gc, 'OwnedTags'));
   }
@@ -361,7 +361,9 @@ export function checkReferences(
     for (const placement of items(get(scene, 'Placements'))) {
       expect(src, 'Placements.Controller', get(placement, 'Controller'), 'controller');
       tags(src, 'Placements.StartupTags', get(placement, 'StartupTags'));
-      expectAll(src, 'Placements.StartupEffects', get(placement, 'StartupEffects'), 'effect');
+      for (const startup of items(get(placement, 'StartupEffects'))) {
+        expect(src, 'Placements.StartupEffects.EffectClass', get(startup, 'EffectClass'), 'effect');
+      }
       const controller = get(placement, 'Controller');
       for (const name of Object.keys(mapping(get(placement, 'AttributeOverrides')))) {
         expect(src, 'Placements.AttributeOverrides', name, 'attribute');

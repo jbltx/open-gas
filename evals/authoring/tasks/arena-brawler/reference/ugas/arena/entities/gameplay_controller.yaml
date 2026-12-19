@@ -21,7 +21,7 @@ GrantedAbilities:
     Level: 1
   - AbilityClass: GA_Guard
     Level: 1
-ActiveEffects:
+StartupEffects:
   - EffectClass: GE_StaminaRegen
 OwnedTags:
   - State.Alive

@@ -23,7 +23,7 @@ WRONG_ANSWERS = [
     ("poison-dot", "effect_poison.yaml", "ExecuteOnApplication: false", "ExecuteOnApplication: true", {"behaviour"}),
     ("poison-dot", "effect_poison.yaml", "RunInParallel", "RunInMerge", {"behaviour"}),
     ("poison-dot", "attribute_set.yaml", "      Min: 0\n", "      Min: -100\n", {"behaviour"}),
-    ("regen-and-cap", "gameplay_controller.yaml", "ActiveEffects:\n  - EffectClass: GE_HealthRegen\n", "", {"behaviour"}),
+    ("regen-and-cap", "gameplay_controller.yaml", "StartupEffects:\n  - EffectClass: GE_HealthRegen\n", "", {"behaviour"}),
     ("regen-and-cap", "gameplay_controller.yaml", "BaseValue: 80.0", "BaseValue: 100.0", {"behaviour"}),
     ("regen-and-cap", "effect_health_regen.yaml", "ExecuteOnApplication: false", "ExecuteOnApplication: true", {"behaviour"}),
     ("haste-and-chill", "effect_haste.yaml", "    Channel: Haste\n", "", {"behaviour"}),
@@ -47,12 +47,12 @@ WRONG_ANSWERS = [
     ("fireball", "effect_fireball_cost.yaml", "Attribute: Mana", "Attribute: Health", {"behaviour"}),
     ("fireball", "gameplay_controller.yaml", "GrantedAbilities:\n  - AbilityClass: GA_Fireball\n    Level: 1\n", "", {"entities"}),
     ("fireball", "ability_fireball.yaml", "Cost: GE_FireballCost\n", "", {"entities"}),
-    ("knight-loadout", "gameplay_controller.yaml", "ActiveEffects:\n  - EffectClass: GE_PlateArmor\n", "", {"entities", "behaviour"}),
+    ("knight-loadout", "gameplay_controller.yaml", "StartupEffects:\n  - EffectClass: GE_PlateArmor\n", "", {"entities", "behaviour"}),
     ("knight-loadout", "gameplay_controller.yaml", "BaseValue: 10.0", "BaseValue: 30.0", {"behaviour"}),
     ("permanent-upgrade", "effect_toughness.yaml", "DurationPolicy: Instant", "DurationPolicy: Infinite", {"entities", "behaviour"}),
     ("permanent-upgrade", "effect_toughness.yaml", "Operation: Multiply", "Operation: Add", {"behaviour"}),
     ("arena-brawler", "effects_combat.yaml", "ApplicationBlockedTags:\n  - State.Guarding\n", "", {"behaviour"}),
-    ("arena-brawler", "gameplay_controller.yaml", "ActiveEffects:\n  - EffectClass: GE_StaminaRegen\n", "", {"behaviour"}),
+    ("arena-brawler", "gameplay_controller.yaml", "StartupEffects:\n  - EffectClass: GE_StaminaRegen\n", "", {"behaviour"}),
     ("arena-brawler", "effects_dash.yaml", "Value: 0.5\n", "Value: 5.0\n", {"behaviour"}),
     ("arena-brawler", "abilities.yaml", "Cooldown: GE_GuardCooldown", "Cooldown: GE_DashCooldown", {"entities"}),
     ("gear-and-blessing", "effect_blessing.yaml", "Operation: AddPost", "Operation: Add", {"behaviour"}),
@@ -80,7 +80,7 @@ WRONG_ANSWERS = [
     ("mage-duel", "effects_resources.yaml", "Operation: AddPost", "Operation: Add", {"behaviour"}),
     ("mage-duel", "effects_debuffs.yaml", "RunInMerge", "RunInParallel", {"behaviour"}),
     ("mage-duel", "effects_barrier.yaml", "  - State.Debuff\n", "  - State.Debuff.Burning\n", {"entities", "behaviour"}),
-    ("mage-duel", "gameplay_controller.yaml", "ActiveEffects:\n  - EffectClass: GE_ManaRegen\n", "", {"behaviour"}),
+    ("mage-duel", "gameplay_controller.yaml", "StartupEffects:\n  - EffectClass: GE_ManaRegen\n", "", {"behaviour"}),
     ("mage-duel", "gameplay_controller.yaml", "OwnedTags:\n  - Class.Mage\n", "", {"behaviour"}),
     ("mage-duel", "abilities.yaml", "Cooldown: GE_MendCooldown", "Cooldown: GE_FireballCooldown", {"entities"}),
 ]
@@ -190,7 +190,7 @@ class AuthoringEvalTests(unittest.TestCase):
         owned = "OwnedTags:\n  - State.Alive\n"
         original = path.read_text()
         self.assertEqual(original.count(owned), 1)
-        path.write_text(original.replace(owned, "ActiveEffects:\n  - EffectClass: GE_Alive\n"))
+        path.write_text(original.replace(owned, "StartupEffects:\n  - EffectClass: GE_Alive\n"))
         result = run(outputs=outputs, only=["stun-immunity"])["tasks"][0]
         self.assertEqual(failed_stages(result), {"references", "behaviour"})
         schema = original.splitlines()[0].replace("gameplay_controller", "gameplay_effect")

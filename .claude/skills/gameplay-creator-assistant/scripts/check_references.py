@@ -17,9 +17,9 @@ same directory:
 - ability: Cost / Cooldown and task Params.EffectClass -> effect (§8.5), task
   Params.InputID (WaitInputRelease, WaitInputPressed) -> input action (§10.3)
 - controller: AttributeSets[] Name -> attribute set, Attributes[].Name ->
-  attribute, GrantedAbilities[].AbilityClass -> ability, ActiveEffects[].EffectClass
+  attribute, GrantedAbilities[].AbilityClass -> ability, StartupEffects[].EffectClass
   -> effect, InputID -> input action (§4)
-- scene: Extends -> scene, StartupEffects -> effect, AttributeOverrides keys
+- scene: Extends -> scene, StartupEffects[].EffectClass -> effect, AttributeOverrides keys
   -> attribute (§18)
 - input: action set Actions and mapping Bindings[].Action -> input action,
   mapping ActionSet -> input action set, each mapping Bindings[].Action -> a member
@@ -327,8 +327,8 @@ def check_entities(entities: dict, scope: str) -> list[str]:
                         f"{src}: AttributeSets.Attributes.Name '{attr.get('Name')}' is not in attribute set '{set_name}'"
                     )
         grants(src, "GrantedAbilities", gc.get("GrantedAbilities"))
-        for active in items(gc.get("ActiveEffects")):
-            expect(src, "ActiveEffects.EffectClass", active.get("EffectClass"), "effect")
+        for startup in items(gc.get("StartupEffects")):
+            expect(src, "StartupEffects.EffectClass", startup.get("EffectClass"), "effect")
         tags(src, "OwnedTags", gc.get("OwnedTags"))
 
     for src, scene in entities.get("scene", []):
@@ -336,7 +336,8 @@ def check_entities(entities: dict, scope: str) -> list[str]:
         for placement in items(scene.get("Placements")):
             expect(src, "Placements.Controller", placement.get("Controller"), "controller")
             tags(src, "Placements.StartupTags", placement.get("StartupTags"))
-            expect_all(src, "Placements.StartupEffects", placement.get("StartupEffects"), "effect")
+            for startup in items(placement.get("StartupEffects")):
+                expect(src, "Placements.StartupEffects.EffectClass", startup.get("EffectClass"), "effect")
             controller = placement.get("Controller")
             for name in mapping(placement.get("AttributeOverrides")):
                 expect(src, "Placements.AttributeOverrides", name, "attribute")

@@ -81,9 +81,24 @@
           },
           "StartupEffects": {
             "type": "array",
-            "description": "Effects applied to the instance on spawn",
+            "description": "Effects applied to the instance on spawn, in listed order, after its configuration's startup effects and the placement's StartupTags (§18.2 rule 3); the same entries as a configuration's StartupEffects (§4.6)",
             "items": {
-              "type": "string"
+              "type": "object",
+              "required": [
+                "EffectClass"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "EffectClass": {
+                  "type": "string",
+                  "description": "GameplayEffect class reference"
+                },
+                "Level": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 1
+                }
+              }
             }
           },
           "AttributeOverrides": {

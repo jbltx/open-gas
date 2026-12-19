@@ -50,7 +50,7 @@ GrantedAbilities:
   - AbilityClass: GA_AreaStrike
     Level: 1
     InputID: CastAbility
-ActiveEffects:
+StartupEffects:
   - EffectClass: GE_WeaponUpgrade
   - EffectClass: GE_WeaponUpgrade
   - EffectClass: GE_ArmorUpgrade
