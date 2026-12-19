@@ -1,5 +1,153 @@
 # ugas
 
+## 1.0.0-draft.20
+
+### Patch Changes
+
+- 44bbd69: [Added] Only the authority makes grants (§13.7, §13.8). A predicted application of an effect with `GrantedAbilities` applies its modifiers and tags and makes no grant; the grants arrive with State under the authority's handles. Until then the ability is not granted on the client, and a runtime must not predict the grant to hide it. A predicted removal removes the instance's grants inside the speculation, and an installed State that no longer holds the instance drops its grants and their attempts with no cancellation or cue. The checkpoint and State carry each grant's handle and the handles each instance holds.
+- 73292a1: [Added] The behaviour corpus pins derived seeds (§9.5.1) and per-holder streams (§9.5 rule 3, §13.8.6): model `rng` gains the op `derive` and the observation `derived`; model `prediction` gains `tick_draws`, `tick_seed` and `state.period.stream`, the periodic instance's effect stream. New fixtures `R7-*` and `R8-*` show the seed arithmetic, an update re-basing an instance stream, holders that do not share a cursor, a withheld stream that is not drawn, and a State that carries no controller stream. No existing fixture changes its expected values.
+- 34259de: [Added] The behaviour corpus pins §13.4 on invalid seeds: a `submit` whose `seed` is not unsigned decimal text or is above 2^64−1 is not predicted, whatever its nodes draw (`R4-invalid-seed-text`, `R4-invalid-seed-range`). The schema no longer rejects such a seed as a malformed fixture.
+- bf04c31: [Changed] A controller definition is configuration only (§4.6). The `gameplay_controller` schema no longer doubles as a save, so there is one way to write saved state: a `gc_snapshot` or `world_save` document (§14).
+
+  - **Breaking.** `gameplay_controller` drops `CurrentValue` on attributes, `Handle` and `bIsActive` on granted abilities, the top-level `bIsActive` and `ActiveActionSets`, and every `ActiveEffects` field but `EffectClass` and `Level` (`Handle`, `DurationPolicy`, `RemainingDuration`, `InstanceCount`, `ExecutionPolicyState`, `InstigatorGC`, `SourceAbility`, `PeriodicState`, `CapturedAttributes`, `SetByCallerMagnitudes`); saved state now goes in a `gc_snapshot` (one controller) or a `world_save` (a world).
+  - **Packs and fixtures.** The `action` and `rpg` packs list Base Values only; their comments still give the Current Values the hero starts with. `conformance/valid/controller_snapshot.yaml` is removed (`gc_snapshot_full.json` covers it), and `conformance/invalid/controller_current_value.yaml` pins the refusal.
+  - **Reference checker.** It no longer reads the removed controller fields.
+
+- 0ff9cc8: [Added] The core conformance format saves and restores one controller (§14), and series S pins it with twelve scenarios.
+
+  - **Two timeline entries.** `save` captures the controller once every event due at its instant is processed. `restore` replaces the controller's state with a named save, at the save's time or later.
+  - **One check.** `saved` compares the snapshot a save wrote: its Base Values, and its records in order, field by field. The document must validate against `schemas/gc_snapshot.json`.
+  - **Two trace events.** `saved` and `restored` carry the snapshot's name and the state after them. A restore emits nothing else.
+  - **The reference implementation captures and restores.** Records are in activation order, with remaining durations, period phase, scheduled execution counts, queue positions and levels. Handles are never issued twice. The owned-tags effect takes no handle and is generated again.
+
+- 981bcf8: [Added] A `Custom` response curve reads its `CurvePoints` in ascending `In`, linear between two points and flat outside them; one point makes it constant (§11.6). `In` and `Out` are required on each point. The reference checker reports `Forward` or `Backward` set on a composite binding of an `Axis2D` action (§11.5), and `CurvePoints` of an input modifier that repeat an `In` (§11.6).
+- b64964a: [Changed] An ability granted by a Gameplay Effect lasts as long as the effect instance that holds it (§9.8). A `GrantedAbilities` entry's `Level` is at least 1 and defaults to 1. **Breaking for data:** `RemoveOnEffectRemoval` is gone (every effect grant behaves as `true` did; an `Infinite` effect is the permanent grant), and `GrantedAbilities` is refused on an Instant effect.
+- b2e6037: [Added] Abilities granted by an effect (§9.8): an effect instance makes one grant per `GrantedAbilities` entry when it becomes active, holds it while it runs, and removes it when it ends, after cancelling its attempts and before its modifiers and tags leave. Each instance holds its own grants under `RunInParallel`, a merge changes none, and a `RunInSequence` successor grants anew. The grant's level is its entry's. §4.5, §8.1, §8.6, §9.6 and §17.4 gain the matching sentences, and `AbilitySpec` gains `SourceEffect`. **For runtimes**: hold effect grants on the instance, refuse `RemoveAbility` on them, and follow the removal order of §9.8 rule 4.
+- d273b22: [Added] A grant's handle, grant order, removing a grant and activation by ability name are stated (§4.3, §4.5, §8.1, §8.3, §8.6, §11.9). Every grant takes a handle above every grant handle the GC issued before, and grant order is ascending handle order. `TryActivateAbilityByName` tries the GC's grants of the ability in grant order and stops at the first that activates; an Input Action trigger attempts every bound grant in grant order. **For runtimes:** add `TryActivateAbilityByName`, `RemoveAbility` and `GetGrantedAbilities`, keep grants in grant order, and destroy a GC by cancelling every attempt first, then removing its effects, then revoking the grants that remain.
+- 9068ba7: [Changed] Tap timing, modifier math on vectors, composites and one value per Action are stated (§11).
+
+  **Breaking for runtimes**: `DeadZone` now rescales the band between `InnerThreshold` and `OuterThreshold` to a continuous 0 to 1 output instead of clamping, `ResponseCurve` applies to a vector's length and keeps its direction, `TriggerThreshold` and `Clamp` apply per component, an Action with several bindings on takes the value of the highest-priority one instead of any sum, and a vector Device Input changes all its components in one call.
+
+  - **Taps.** `OnTap` triggers at the release when it comes at most `TapThreshold` after the press; `OnDoubleTap` pairs taps within `DoubleTapWindow` and starts over after it triggers.
+  - **Vector values.** One formula per modifier covers one, two and three components; `Sensitivity` gains `MultiplierZ`, and `SwizzleOrder` is limited to the orders of `XYZ`, `XY` and `YX`.
+  - **Composites.** X is `Right - Left`, Y `Up - Down`, Z `Forward - Backward`, scaled to length 1; `Forward` and `Backward` are for `Axis3D` only.
+
+- 8a8fc04: [Fixed] Taps compare `release time <= press time + TapThreshold` and `second press time <= first release time + DoubleTapWindow`, and a long press clears a pending first tap at its release (§11.2). A composite slot is `1` while its input is nonzero (§11.5). A binding that is off gives no value, so an Action's value is that of a binding that is on, or zero (§11.10). A `Digital` or `Axis1D` binding takes no vector Device Input, and the reference checker reports one (§11.5). A remap that would put one input in two slots of a binding is refused with `"DuplicateInput"`; a `Swap` lists the swapped slots in `Conflicts` and `Changed` and releases them like any changed binding; a saved remap names its slot by content and `LoadMappings` drops the ones that no longer apply; `ResetToDefaults` covers every platform (§11.8).
+- bc2ddb5: [Changed] Remapping (§11.8) and local players (§11.9) settle what a runtime found open.
+
+  - **A remap** replaces the old input in every rebindable binding of the Action that uses it, in any slot, in every Action Set or in one, and may change the device. It must keep the number of components. It returns a `RemapResult` with the changed slots and the conflicts, and a `Swap` mode gives the old input to conflicting bindings.
+  - **A remapped binding** is released, then new, like a set that stops and starts being active.
+  - **Remaps belong to a local player**: each player has its own mapper, saves and loads.
+  - **A player that changes GC** releases its Actions without `OnReleased`, drops its holds and clears its buffer.
+  - **Several players** keep one call order; per-update steps run in ascending `PlayerIndex`.
+
+  **Breaking for runtimes**: a conforming runtime keeps remaps per local player and returns a `RemapResult` from `RemapBinding` instead of nothing.
+
+- 1bc1b9c: [Changed] Six remapping and routing points a runtime found open are stated (§11.4, §11.8, §11.9): the order of `RemapResult.Reason`, fixed bindings and unknown Actions give `NoMatch`, a same-Action binding is not a conflict, the component count of `Touch` and `Custom` inputs is the host's declaration (one by default), saved remaps for other platforms are kept and refused ones dropped at load, and giving a player its own GC changes nothing.
+- 7b3d43d: [Changed] Spec §14.2 and §13.8.3 — a save holds no ability in progress, and a prediction checkpoint is not a save.
+
+  - A snapshot holds the state the GC would have if every active attempt had been cancelled at the capture (§8.6). The capture does not change the captured GC.
+  - The snapshot leaves out each active attempt's `ActivationOwnedTags` effect and every instance of an effect named by a remaining `RemoveEffectFromOwner` task. Cost, cooldown and other task-applied effects stay.
+  - New §14.2 row: input is not captured; after a load every input is released.
+  - §13.8.3: a checkpoint holds everything a save holds, plus Current values and active attempts. It has no exchange format.
+
+  **Breaking for runtimes that persist state**: a snapshot taken while an ability waits no longer holds the effects that ability's cleanup tasks would remove.
+
+- a97deed: [Fixed] Cues after a load are stated (§12.4, §14.4). A restore sends no cue notification, during or after it. The runtime gains a required read, `GetActiveCues(gc)`, which returns one `CueContext` per active cue tag, with the context of the running instance carrying the tag that became active first. A Cue Manager starts its looping cues from it with `SyncFromState` after a restore, a reconnection or a late start.
+
+  **Breaking for runtimes:** a runtime that sends `Add` at the end of a restore must stop and expose `GetActiveCues` instead.
+
+- df36cc5: [Changed] Six more points of state persistence (§14). A world save `Instances` entry without `Controller` names a placement of the scene, and the load is refused `unknown-reference` when the scene has none. World save `Time` is never negative (`minimum: 0`). A region listed twice in one snapshot is `malformed`. §14.6 says which startup state a created instance gets, and that a GC kept outside the world is untouched by a world load. Handles issued between a capture and its restore are dropped with the replaced state. The valid world save fixtures name the scene `SchemaFixture` and serve the schema only. The checkpoint table of §13.8.3 no longer speaks of handles for generated effects, and §9.9 says every successful application takes a handle, an Instant one included, so `LastEffectHandle` counts it.
+- 4739cef: [Changed] Spec §14 — handles, world capture and load checks a runtime found open in the persistence text.
+
+  - **Handles.** A runtime-generated effect takes no handle and is not addressable by handle (§9.9): an ability spec keeps its owned-tags effect as `ActiveOwnedTagsEffect`, a runtime-internal reference (was `ActiveOwnedTagsHandle`), and a load does not move `LastEffectHandle`. Grant handles are saved too: `GCSnapshot.LastGrantHandle` and `ActiveEffectRecord.GrantHandles`, both optional, written like effect handles.
+  - **Capture.** Closing the instant and refusing a capture inside an open operation are told apart. A capture is refused when an instigator exists but has no stable identity. `CurrentValue` and `SourceLastValues` copies are of the saved state; a world capture computes it for the whole world at once.
+  - **Load.** A lone restore checks cycles on the world as it would be after the restore, transitively. `malformed` gains a running record after a waiting one, `ActivationOrder` on some but not all running records, a grant handle used twice, and a `LastGrantHandle` below a grant handle.
+  - **World save.** `Controller` and `Team` are not written on a placement and ignored there.
+  - **Schemas.** Decimal strings are canonical (no leading zero): stream `State` and `Increment`, and every grant handle.
+
+  **Breaking for runtimes that persist state**: generated effects no longer take handles, four more cases refuse a load as `malformed`, and a decimal string with a leading zero no longer validates.
+
+- 715caa5: [Added] The core conformance format loads a document written in a scenario (§14.4, §14.4.1). A `load` timeline entry gives a `GCSnapshot` inline; a `load` check asserts the outcome (`loaded`, or `refused` with its reason), and the trace has one `loaded` or `refused` event. The reference makes the checks of §14.4 step 0, and a refused load changes nothing. Series S gains S13 (a hand-written snapshot loads onto a later clock), S20 to S43 (one scenario per refusal rule one controller can show, each document with exactly one fault) and S44 (a pack world saves the attributes it keeps). The README says that a restore and a load are made in place, and the `saved` check compares the attributes of each set. `schemas/README.md` shows a current controller configuration in place of a snapshot-shaped example.
+- 8e1000b: [Changed] Spec §14.4 — a load is all or nothing and says why it refused.
+
+  - New step 0: a load checks the whole document before it changes anything. A refused load leaves the GC exactly as it was.
+  - New §14.4.1 names six reasons: `unsupported-version`, `malformed`, `unknown-reference`, `content-mismatch`, `dependency-cycle`, `value-mismatch`. The table order is the order a runtime SHOULD check in; any reason that applies is a correct report.
+  - Step 6 is now a MUST: a `CurrentValue` copy that does not come back within the runtime's tolerance refuses the load. The copies are optional, so a title that patches balance leaves them out or strips them.
+  - The restored state is checked once for a dependency cycle (§9.4.2).
+  - A restore replaces the state of the GC: activations in progress end with no event.
+
+  **Breaking for runtimes that persist state**: a load that used to warn, skip an unknown attribute or effect, or discard a record now refuses the whole document and changes nothing.
+
+- 0ffbfba: [Changed] Spec §14 — a save is faithful, and an effect record says exactly what it holds.
+
+  - §14.1 states the continuation rule: capture, restore and continue gives the same later events as capture and continue. Active abilities, host state and the random draws of periodic executions after a load are outside it.
+  - §14.3 records are in activation order: running instances in the order they became active, then waiting ones. Each instance has its own record; `InstanceCount` is gone.
+  - §14.3.2 is now Provenance. `InstigatorGC` is present exactly when an instigator exists at capture, and absent never means self. `SourceAbility` is written whenever there is one. No record must carry provenance and a load never discards one. `Gameplay.Effect.Persistent` is only a mark for a title's own filter.
+  - `ExecutionCount` counts scheduled executions only, not the execution on application.
+  - `CapturedAttributes` is keyed by side, then name: `{Source: {...}, Target: {...}}`.
+  - New record field `SourceLastValues` keeps the last value of a live `Source` magnitude whose instigator is another GC.
+  - Handles are decimal strings of a positive integer and are never reissued, a restore included. New snapshot field `LastEffectHandle`. `CaptureTimestamp` is optional.
+  - Numbers in a snapshot read back to the same binary64 value.
+  - A capture requested while an operation is open (a callback, a wait's continuation, a `RunInSequence` hand-over) is refused and changes nothing; the runtime never finishes the open work early to capture.
+  - Waiting records are grouped by queue, queues in the order of their running instances, then by `QueueIndex`.
+
+  **Breaking for runtimes that persist state**: a record no longer has `InstanceCount`, `CapturedAttributes` is nested by side, `ExecutionCount` no longer counts the execution on application, records follow activation order, a region-applied record has no `InstigatorGC`, and a capture from inside an operation is refused.
+
+- e822e7e: [Changed] Spec §14, §17.4, §18 — region membership is saved and restored, and a load evaluates no region.
+
+  - A snapshot has a fourth component, `Regions`: the regions the GC is a member of, each with the handles of the instances it applied (`RegionMembership`).
+  - Effects a region applied through `AppliedEffects` are ordinary records. Only the `GrantedTags` effect is generated, again for each saved membership.
+  - §14.4 step 4 restores memberships and evaluates nothing, so an expired region effect stays expired, a failed application is not retried, and nothing executes on application again.
+  - §14.4.1: a `Regions` handle that no record has is `malformed`; an unknown region is `unknown-reference`.
+  - §17.4 _Persistence_, §18.2, §18.3, §18.5 and §18.6 follow.
+
+  **Breaking for runtimes that persist state**: a runtime that left region effects out of a save and re-evaluated regions at load now saves them and restores membership from the snapshot instead.
+
+- 3f8f76d: [Added] Spec §14, §18 — a world save, and the activation order across controllers.
+
+  - §14.3.5: a running record may carry `ActivationOrder`, its rank among the running instances of the world. A world save requires it; a lone snapshot restored into a running world ranks its instances after every active one, in record order.
+  - §14.6 _World Save_: the clock, every instance in creation order with its anchor and snapshot. A world load sets the clock to `Time`, restores each snapshot, evaluates no region and emits nothing.
+  - §14.4.1: new `malformed` and `unknown-reference` cases for `ActivationOrder`, `InstanceId`, scenes, controller configurations and placements. A world load is refused as a whole when any part of it is.
+  - §17.2, §18.3 and §18.6 cite §14.6.
+  - §14.5: offline advancement of a world save advances every snapshot by the same time and adds it to `Time`. A record that starts in the gap gets an `ActivationOrder` above every other when its snapshot's running records carry one; a record that expires in the gap leaves the `AppliedEffects` of its regions.
+
+- fcbae51: [Fixed] Client prediction: a replay re-ends a cancelled attempt right after re-activating it, ending again is the full local end of §8.6, a pending async request under a cancelled attempt is locally Cancelled, a replay emits no cues of its own (looping cues follow the net count), and State lists active and pending attempts with their `(Base, Sub)`.
+- ef40267: [Fixed] §9.5 rule 3 now says which stream position a replay restores: the position at the point the replay resumes from. An activation run again from its start draws from the start of its stream, as the behaviour corpus pins; an activation that is not run again keeps the raw-draw count recorded for the checkpoint frame. §13.4 now treats a seed that is not an unsigned 64-bit integer as a missing seed: the client does not predict that request.
+- 614c77e: [Changed] A random stream has exactly one holder and is part of its state (§9.5 rule 3). There are three kinds: the controller stream of a GC, the activation stream of an attempt that commits, and the effect stream of one application of an effect that has `Executions`. `context.RNG` is always the effect stream. A stream starts another by a derived seed, two raw words of the parent, high then low (§9.5.1). The applier draws an effect's seed before the §9.1 tests, whatever their result. An attempt with no `PredictionKey` takes its seed from its GC's controller stream at the start of Commit, and the host or the authority gives each GC its Seed at creation (§9.5 rule 5, §18.6). "Effects retain the stream", the release rule and handle order for simultaneous ticks are gone.
+
+  **Breaking for runtimes** that run Execution Calculations: hold one stream per effect instance, seeded by a derived seed from the activation or controller stream; do not share a stream between an activation and its effects; do not create a fresh stream per execution.
+
+- feccdf8: [Changed] A save holds the random streams (§14.3.6). `GCSnapshot.Stream` is the controller stream and `ActiveEffectRecord.Stream` the effect stream, each a `StreamState` on its holder. A record has `Stream` exactly when its effect has `Executions`; a waiting record has `Draws` 0; a save holds no activation stream. A restore installs the streams and draws no seed. Three new causes of an invalid saved state fall under `malformed`, `unknown-reference` and `content-mismatch`. Offline advancement draws for the missed executions it runs. The exception of §14.1 for random draws after a load is gone.
+
+  **Breaking for runtimes that persist state** and run Execution Calculations: write the controller stream and each effect stream in the snapshot, and install them on restore.
+
+- be60f45: [Changed] An authoritative update's State carries the activation stream of each active attempt and the effect stream of each instance it lists, each on its holder, and not the controller stream (§13.8.6). Installing State replaces the client's stream positions for those holders. The authority may leave a stream out; the client then does not run that holder's Execution Calculations and takes their results from a later update. A checkpoint's "Random streams" row holds every stream the runtime has for the GC (§13.8.3).
+
+  **Breaking for runtimes** that predict and run Execution Calculations: install the stream positions State carries, and do not run a calculation whose stream State left out.
+
+- 5ad3e0d: [Changed] A save writes the handle of every grant, so a load keeps grant order (§14).
+
+  - `SerializedAbilityGrant.Handle` is required, and a snapshot's `GrantedAbilities` is in grant order (§8.1).
+  - A record has `GrantHandles` exactly when its instance is running and holds at least one grant: one handle per grant, in declaration order, skipping refused abilities. `GrantHandles` has `minItems: 1`, and the schemas refuse it on a waiting record.
+  - Two more load refusals: a waiting record with `GrantHandles` is `malformed`; a running record whose `GrantHandles` are not as many as the grants its effect makes is `content-mismatch`.
+  - `AdvanceOfflineTime` drops the grants of a record that expires in the gap and gives new grant handles to a record that starts in it.
+  - A restore puts the GC back on the timeline of its save: handle numbers issued after a capture may be issued again after a restore of it (§8.1, §9.9, §14.4).
+  - A GC kept outside the world by a world load sees every replaced instance as a GC that no longer exists (§14.6).
+
+  **Breaking for runtimes that persist state:** a grant's `Handle` is required, which reverses "optional" from the earlier follow-up; `GrantHandles` is present exactly when the running instance holds grants; a load has two more refusals; and handle numbers issued after a capture are issued again after a restore of it.
+
+- 19afc4d: [Added] A save is a document with a schema (§14). `schemas/gc_snapshot.json` describes the saved state of one Gameplay Controller and `schemas/world_save.json` the saved state of a world, each with its YAML twin, in Appendix B and in the schema bundle. They are state documents: a runtime writes them, no author does.
+
+  - **What the schemas check.** Every field of §14.2, §14.3 and §14.6 with its type, closed objects, handles as decimal strings, `RemainingDuration` above zero, `RemainingDuration` present exactly on a `HasDuration` record, random stream `State` and `Increment` as decimal strings with an odd `Increment`, and a waiting record with no progress, no `ActivationOrder` and `Draws` 0. In a world save, every running record carries an `ActivationOrder`. Checks that need game data or compare records stay with the runtime (§14.4.1).
+  - **One body, checked equal.** `world_save` repeats the `gc_snapshot` body, and `scripts/compare_schema_definitions.py` fails when the copy differs.
+  - **Corpus.** 5 valid and 27 invalid save fixtures in `conformance/`, each invalid one with exactly one fault.
+  - **§14.2** says which components a snapshot must contain (region memberships only when the GC is a member of a region) and names the two schemas.
+  - The reference checker, its TypeScript twin and `@ugas/spec` know the two new document kinds; no reference rule reads them yet.
+
+- 61a3b1c: [Changed] A controller configuration's startup effects are `StartupEffects`, and a scene placement's `StartupEffects` take the same entries (§4.6, §18.2). **Breaking**: `gameplay_controller.ActiveEffects` is now `StartupEffects` and the old key is refused; a placement's `StartupEffects` is a list of `{EffectClass, Level?}` (`Level` 1 when absent) instead of a list of effect names; in the core conformance format, a world configuration's `active_effects` is now `startup_effects`, and an inline scene placement's `StartupEffects` takes the new entries. The order of application is unchanged, and §4.6 now states it with a pointer to §18.2. `GCSnapshot.ActiveEffects` (§14) keeps its name: it lists a save's running instances.
+- 4c7e3cf: [Changed] A supplied target that no longer exists is not selected (§10): nothing is applied, the sequence continues and the attempt is not cancelled. §14.6 "Load" points to §9.9 and §10 for a GC that no longer exists. §14.4 step 3 and §14.4.1 use the current wording of the grants no effect instance holds and of the `GrantHandles` count.
+
 ## 1.0.0-draft.19
 
 ### Patch Changes
