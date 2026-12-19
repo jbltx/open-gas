@@ -91,10 +91,12 @@ When Avatar possession changes:
 
 ===== Destruction Cleanup
 
-1. All active Effects are removed
-2. All granted Abilities are revoked
-3. Event subscriptions are cleared
-4. Network replication is terminated
+1. Every active attempt is cancelled, in the order the attempts were activated, and every pending
+   attempt is retired (§8.6 case 4, §8.8.1)
+2. All active Effects are removed
+3. The granted Abilities that remain are revoked
+4. Event subscriptions are cleared
+5. Network replication is terminated
 
 ==== 4.4 Interface Specification
 
@@ -231,6 +233,28 @@ GrantAbility(
  * @returns True if activation succeeded
  */
 TryActivateAbility(handle: AbilitySpecHandle, target?: GameplayController): boolean;
+
+/**
+ * Attempts to activate one grant of the named ability: its grants in grant order
+ * (§8.1), stopping at the first that activates (§8.3).
+ * @param abilityName - The ability's Name
+ * @param target - As for TryActivateAbility
+ * @returns True if one grant activated
+ */
+TryActivateAbilityByName(abilityName: string, target?: GameplayController): boolean;
+
+/**
+ * Removes a grant. Its active attempts are cancelled and its pending attempts
+ * retired first (§8.6 case 5, §8.8.1).
+ * @param handle - Handle to the ability spec
+ * @returns True if the grant was removed; false for a handle the GC does not hold
+ */
+RemoveAbility(handle: AbilitySpecHandle): boolean;
+
+/**
+ * The grants of this GC, in grant order (§8.1). Reading them changes nothing.
+ */
+GetGrantedAbilities(): AbilitySpec[];
 ----
 
 ==== 4.6 Configuration

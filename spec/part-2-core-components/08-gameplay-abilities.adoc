@@ -72,7 +72,10 @@ struct AbilitySpec {
   /** Input action binding (if any) */
   InputID?: InputID;
 
-  /** Handle for identification */
+  /**
+   * The grant's handle: a positive integer, unique within the GC for the GC's whole life, a
+   * restore included (§14.4). 0 is the invalid handle. See "Grant handles and grant order" below.
+   */
   Handle: AbilitySpecHandle;
 
   /** Runtime parameters */
@@ -100,6 +103,18 @@ struct AbilitySpec {
   ActiveOwnedTagsEffect?: GeneratedEffectRef;
 }
 ----
+
+===== Grant handles and grant order
+
+Every grant the GC makes takes a handle above every grant handle the GC issued before, whatever
+made the grant: the controller configuration (§4.3 step 4, in listed order) or a call to
+`GrantAbility` (§4.5). Handles are never used again, not even after the grant is removed. A grant
+the runtime refuses (§4.3) is not made and takes no handle. The numbers themselves are the
+runtime's: only their order and which grants take one are fixed, as for effect handles (§9.9).
+
+_Grant order_ is the order in which the GC's grants were made, which is the ascending order of their
+handles. It is the order in which `GetGrantedAbilities` lists them (§4.5), a trigger of an Input
+Action attempts them (§11.9) and an activation by ability name tries them (§8.3).
 
 ==== 8.2 Lifecycle State Machine
 
@@ -152,6 +167,14 @@ tags: an ability tagged `Ability.Type.Spell.Fire` is matched by a listed `Abilit
 or cancels its own attempts, even when its own `AbilityTags` match: whether a grant may run several
 attempts at once is decided by `Instancing` alone (check 2). Two grants of the same ability on one
 GC are two grants, and do block or cancel each other.
+
+An activation names one grant, by its handle (`TryActivateAbility`, §4.5), or an ability, by its
+name (`TryActivateAbilityByName`). An activation by name attempts the GC's grants of that ability
+in grant order (§8.1) and stops at the first one that activates; it succeeds when one did. Each
+attempt that fails reports its own failure, as any attempt does. When the GC holds no grant of the
+ability, the activation fails the Granted check (check 1) once. It differs from a trigger of an
+Input Action (§11.9), which attempts every grant bound to the Action, because a call by name asks
+for one activation.
 
 The four tag fields that gate or interrupt abilities are distinct and MUST NOT be conflated:
 
@@ -377,6 +400,10 @@ Cancelling an active ability MUST, in this order:
 
 `CancelAbility` names a grant. With `Instancing: Multiple` it cancels every active attempt of that
 grant, in the order the attempts were activated.
+
+Removing a grant (case 5) cancels its active attempts the same way and retires its pending
+attempts (§8.8.1), then removes the grant. When several grants are removed together, their attempts are cancelled in
+the order they were activated, across those grants.
 
 Cancellation after Commit refunds nothing. The cost stays spent and the cooldown keeps running,
 because both are ordinary Effects that were applied at Commit and are not owned by the activation.

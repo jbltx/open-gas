@@ -378,9 +378,9 @@ A timeline entry is an application (`apply`) or an activation (`activate`):
 | Field | Meaning |
 |---|---|
 | `at` | When the activation is attempted. |
-| `activate` | The ability's `Name`: `TryActivateAbility` on the controller's grant of it. A scenario does not activate an ability its controller holds two grants of. |
+| `activate` | The ability's `Name`: `TryActivateAbilityByName` (§4.5, §8.3) on the controller. A scenario does not activate an ability its controller holds two grants of. |
 | `controller` | The controller that activates. Required with several controllers. |
-| `target` | Optional. The target given to `TryActivateAbility` (§4.5): the supplied target of §10.8, and the target of the §8.3 range check. |
+| `target` | Optional. The target given to `TryActivateAbilityByName` (§4.5): the supplied target of §10.8, and the target of the §8.3 range check. |
 | `id` | Optional handle that expectations refer to. |
 | `cancel_at` | Optional. When the attempt this entry started is cancelled (`CancelAbility`). Nothing happens if the attempt was rejected or the ability has already ended. |
 | `comment` | What the entry stands for. |
