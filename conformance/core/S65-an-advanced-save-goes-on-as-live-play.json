@@ -116,6 +116,10 @@
     {
       "check": "saved",
       "save": "late",
+      "last_handles": {
+        "effect": 4,
+        "grant": 3
+      },
       "base": {
         "Health": 90
       },

@@ -2443,6 +2443,7 @@ S63 = "S63-a-starter-ranks-when-its-predecessor-did"
 S64 = "S64-the-advance-writes-the-clock-reading-it-is-given"
 S65 = "S65-an-advanced-save-goes-on-as-live-play"
 S66 = "S66-an-advance-writes-the-last-handles"
+S67 = "S67-an-advance-writes-no-last-grant-handle-of-0"
 
 
 def by_first_time(original):
@@ -2595,6 +2596,29 @@ failures = with_results(lambda r: observed(r, S64, "saved", 1)["document"].updat
     {"CaptureTimestamp": 1000}))
 check("an advance that leaves the old clock reading fails S64",
       len(failures) == 1 and "capture_timestamp: expected None" in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: observed(r, S66, "saved", 0)["document"].update(
+    {"LastGrantHandle": "1"}))
+check("a LastGrantHandle below the value the source defaults to fails S66",
+      len(failures) == 1 and "expected LastGrantHandle 2" in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: observed(r, S67, "saved", 0)["document"].update(
+    {"LastGrantHandle": "1"}))
+check("a LastGrantHandle written where the value is 0 fails S67",
+      len(failures) == 1 and "expected no LastGrantHandle" in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: observed(r, S67, "saved", 0)["document"].pop("LastEffectHandle"))
+check("an advance that leaves LastEffectHandle out fails S67",
+      len(failures) == 1 and "expected LastEffectHandle 2, got None" in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: observed(r, S67, "saved", 1)["document"].update(
+    {"LastEffectHandle": "2"}))
+check("an advance by 0 that writes LastEffectHandle fails S67",
+      len(failures) == 1 and "expected no LastEffectHandle" in failures[0], f"got {failures!r}")
+def effect_only(scenario):
+    next(e for e in scenario["expect"] if e["check"] == "saved")["last_handles"] = {"effect": 2}
+check("a last_handles with one key asserts that key only",
+      broken(edit(S66, effect_only)) == [])
+def wrong_effect(scenario):
+    next(e for e in scenario["expect"] if e["check"] == "saved")["last_handles"] = {"effect": 1}
+expect_failure("a wrong expected LastEffectHandle fails", edit(S66, wrong_effect),
+               "expected LastEffectHandle 1, got '2'")
 failures = with_results(lambda r: observed(r, S63, "saved", 0)["document"]["ActiveEffects"][1].pop(
     "ActivationOrder"))
 check("a starter without the ActivationOrder its predecessor had fails S63",

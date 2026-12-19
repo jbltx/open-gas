@@ -2096,13 +2096,16 @@ def saved_problems(expectation: dict, document, rel_tol: float, abs_tol: float,
             problems.append(f"activation_order: expected {expectation['activation_order']!r}, "
                             f"got {given!r}")
     if "last_handles" in expectation:
-        # Whether the document writes both LastEffectHandle and LastGrantHandle (14.5).
-        written = "LastEffectHandle" in document and "LastGrantHandle" in document
-        if not expectation["last_handles"]:
-            written = "LastEffectHandle" in document or "LastGrantHandle" in document
-        if written is not expectation["last_handles"]:
-            problems.append(f"last_handles: expected {expectation['last_handles']!r}, "
-                            f"got {written!r}")
+        # The LastEffectHandle and LastGrantHandle the document writes; null: absent (14.5).
+        for key, member in (("effect", "LastEffectHandle"), ("grant", "LastGrantHandle")):
+            if key not in expectation["last_handles"]:
+                continue
+            want, have = expectation["last_handles"][key], document.get(member)
+            if want is None:
+                if have is not None:
+                    problems.append(f"last_handles: expected no {member}, got {have!r}")
+            elif have is None or int(have) != want:
+                problems.append(f"last_handles: expected {member} {want!r}, got {have!r}")
     if "capture_timestamp" in expectation:
         want, have = expectation["capture_timestamp"], document.get("CaptureTimestamp")
         if (want is None) != (have is None) or (want is not None and

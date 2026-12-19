@@ -62,7 +62,9 @@
             "DurationPolicy": "Infinite",
             "Level": 1,
             "InstigatorGC": "controller",
-            "GrantHandles": ["1"]
+            "GrantHandles": [
+              "1"
+            ]
           },
           {
             "Handle": "2",
@@ -71,7 +73,9 @@
             "Level": 1,
             "InstigatorGC": "controller",
             "RemainingDuration": 1,
-            "GrantHandles": ["2"]
+            "GrantHandles": [
+              "2"
+            ]
           }
         ],
         "GrantedAbilities": []
@@ -91,7 +95,10 @@
     {
       "check": "saved",
       "save": "late",
-      "last_handles": true,
+      "last_handles": {
+        "effect": 2,
+        "grant": 2
+      },
       "grants": [],
       "effects": [
         {

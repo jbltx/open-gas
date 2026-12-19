@@ -86,6 +86,10 @@
     {
       "check": "saved",
       "save": "late",
+      "last_handles": {
+        "effect": 2,
+        "grant": 2
+      },
       "grants": [],
       "effects": []
     }

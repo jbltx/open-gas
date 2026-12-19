@@ -1118,7 +1118,7 @@
             "copies": {"description": "Whether the document holds CurrentValue copies (14.2, 14.5).", "type": "boolean"},
             "activation_order": {"description": "true: every running record carries an ActivationOrder; false: none does (14.3.5).", "type": "boolean"},
             "capture_timestamp": {"description": "The document's CaptureTimestamp; null: it has none (14.5).", "type": ["number", "null"]},
-            "last_handles": {"description": "true: the document writes both LastEffectHandle and LastGrantHandle; false: neither (14.5).", "type": "boolean"},
+            "last_handles": {"description": "The document's LastEffectHandle (effect) and LastGrantHandle (grant) (14.5): an integer, the value written, or null, the member is absent. A key left out asserts nothing.", "type": "object", "additionalProperties": false, "minProperties": 1, "properties": {"effect": {"type": ["integer", "null"], "minimum": 1}, "grant": {"type": ["integer", "null"], "minimum": 1}}},
             "save": {"$ref": "#/definitions/id"},
             "base": {"description": "BaseValue of the named attributes.", "$ref": "#/definitions/values"},
             "grants": {
