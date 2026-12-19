@@ -128,8 +128,9 @@ is refused, an activation fails, and no task selects it (§10.8). The cleanup is
 1. Every active attempt is cancelled and every pending attempt is retired, in attempt order
    (§8.6, §8.8.1). Cleanup tasks and end handlers run (§8.6).
 2. Every reference another GC holds to it ends. An effect instance it instigated on another GC,
-   running or waiting, has no instigator from now on (§9.9), and each live `Source` magnitude of
-   such an instance keeps the value it has now (§9.4.2). A supplied target that is this GC no
+   running or waiting, has no instigator from now on (§9.9), and every late `Source` read of
+   such an instance keeps, for each Attribute of this GC it reads, the Current Value it has now
+   (§9.4.2). A supplied target that is this GC no
    longer exists (§10.8). This reaches every GC that holds such a reference, in the world or
    outside it (§14.6).
 3. Every effect instance on it is removed, generated ones included (§9.7), as instances removed
