@@ -2759,7 +2759,7 @@ def check_traces(directory: Path, corpus: Path = DEFAULT_CORPUS, genres: Path | 
 ROUND_TRIP_SAVE = "round-trip-{}"
 # Why a scenario, or one instant of it, takes no insertion.
 SKIP_PERSISTENCE = "it saves, restores, loads or advances already (series S)"
-SKIP_WORLD = "several controllers or a scene: no save in the format"
+SKIP_WORLD = "several controllers and no scene: no world save"
 SKIP_NO_INSTANT = "no `state` or `grants` check `at` an instant before its duration"
 SKIP_HARNESS = "an insertion breaks a writing rule of saves and restores"
 SKIP_ABILITY = "an ability may be active (§14.2: a save holds no attempt in progress)"
@@ -2771,9 +2771,14 @@ def round_trip_plan(scenario: dict) -> tuple:
     The instants are every distinct `at` of a `state` or `grants` check (the two
     checks of the controller's state at a moment) below the scenario's duration. An instant at or after the scenario's first `activate` or `trigger` entry takes no
     insertion: an attempt may be in progress there, and a save holds none (§14.2,
-    as if cancelled), so the continuation rule does not cover it."""
+    as if cancelled), so the continuation rule does not cover it.
+
+    A scenario with a scene takes part: its inserted save names no `controller`, so
+    it is a world save and its restore a world load (§14.6). One with several
+    controllers and no scene is skipped: it has no world save, and saving its
+    controllers one at a time is no round trip of the world (`E100`)."""
     world, pack = scenario.get("world", {}), scenario.get("pack", {})
-    if any(k in world or k in pack for k in ("controllers", "scene")):
+    if ("controllers" in world or "controllers" in pack) and not has_scene(scenario):
         return [], {}, SKIP_WORLD
     if any(k in step for step in scenario["timeline"]
            for k in ("save", "restore", "load", "advance")) \

@@ -2221,14 +2221,67 @@ activating = {"id": "E99-x", "world": {}, "timeline": [{"at": 0, "apply": "A"},
 instants, lost, reason = R.round_trip_plan(activating)
 check("no insertion at an instant at or after an activation",
       instants == [1] and lost == {R.SKIP_ABILITY: 2} and reason is None, f"got {instants} {lost}")
-check("a scenario with several controllers or a scene is skipped",
+check("a scenario with several controllers and no scene is skipped: no world save",
       R.round_trip_plan(dict(activating, world={"controllers": []}))[2] == R.SKIP_WORLD
-      and R.round_trip_plan(dict(activating, world={"scene": {}}))[2] == R.SKIP_WORLD)
+      and R.round_trip_plan(dict(activating, pack={"controllers": []}))[2] == R.SKIP_WORLD
+      and R.SKIP_WORLD == "several controllers and no scene: no world save")
+check("a scenario with a scene takes part, with the rule on abilities",
+      R.round_trip_plan(dict(activating, world={"scene": {}, "controllers": []}))
+      == ([1], {R.SKIP_ABILITY: 2}, None)
+      and R.round_trip_plan(dict(activating, pack={"scene": "s"}))
+      == ([1], {R.SKIP_ABILITY: 2}, None))
 triggering = dict(activating, timeline=[{"at": 0, "apply": "A"},
                   {"at": 2, "trigger": "Special", "controller": "c"}])
 instants, lost, reason = R.round_trip_plan(triggering)
 check("an input trigger counts as an activation: no insertion at or after it",
       instants == [1] and lost == {R.SKIP_ABILITY: 2} and reason is None, f"got {instants} {lost}")
+
+
+# Scene scenarios (engine): the inserted save is a world save, its restore a world load.
+ENGINE_RT = R.round_trip_corpus(engine)
+ENGINE_RAN = {o["id"]: (rw, ins) for o, rw, _, ins in ENGINE_RT["runs"]}
+scene_ids = {s["id"] for s in engine if R.has_scene(s)}
+check("every scene scenario with a state check before its first activation and no save "
+      "of its own takes part",
+      {i for i in ENGINE_RAN if i in scene_ids}
+      == {s["id"] for s in engine if R.has_scene(s) and R.round_trip_plan(s)[2] is None}
+      and len(ENGINE_RAN.keys() & scene_ids) == 18, f"got {sorted(ENGINE_RAN)!r}")
+check("in a scene scenario the inserted save names no controller and closes its instant",
+      all("controller" not in rw["timeline"][i] for i_d, (rw, ins) in ENGINE_RAN.items()
+          if i_d in scene_ids for i in ins)
+      and all(R.persistence_problems(rw) == [] for rw, _ in ENGINE_RAN.values()))
+several = [s for s in engine if R.engine_parts(s) and not R.has_scene(s)
+           and ("controllers" in s.get("world", {}) or "controllers" in s.get("pack", {}))]
+check("every engine scenario with several controllers and no scene is skipped, and no "
+      "scene scenario is",
+      ENGINE_RT["skipped"].get(R.SKIP_WORLD) == len(several) > 0
+      and not any(R.round_trip_plan(s)[2] == R.SKIP_WORLD for s in engine if R.has_scene(s)),
+      f"got {ENGINE_RT['skipped']!r}")
+check("a scene scenario that saves, restores, loads or advances already is skipped",
+      all(R.round_trip_plan(s)[2] == R.SKIP_PERSISTENCE for s in engine
+          if R.has_scene(s) and any(k in step for step in s["timeline"]
+                                    for k in ("save", "restore", "load", "advance"))))
+check("the round-trip pass over the engine corpus: counts",
+      (len(ENGINE_RT["runs"]), sum(len(i) for _, _, i, _ in ENGINE_RT["runs"]),
+       ENGINE_RT["skipped"], ENGINE_RT["skipped_instants"])
+      == (23, 74, {R.SKIP_WORLD: 16, R.SKIP_NO_INSTANT: 27, R.SKIP_PERSISTENCE: 35},
+          {R.SKIP_ABILITY: 47}),
+      f"got {len(ENGINE_RT['runs'])} {ENGINE_RT['skipped']!r} {ENGINE_RT['skipped_instants']!r}")
+with tempfile.TemporaryDirectory(prefix="ugas-core-") as tmp:
+    derived = Path(tmp)
+    written = R.write_round_trip(derived, ENGINE, GENRES)
+    names = sorted(p.stem for p in derived.glob("*.json"))
+    shutil.copy(ENGINE / "README.md", derived / "README.md")
+    (derived / "manifest.json").write_text(json.dumps({"scenarios": names}), encoding="utf-8")
+    try:
+        loaded = R.load_corpus(derived, GENRES)
+        problem = None
+    except R.CorpusError as exc:
+        loaded, problem = [], str(exc)
+    check("the derived scenarios of the engine corpus load: schema and static checks",
+          written == len(ENGINE_RT["runs"]) == len(loaded)
+          and sum(R.has_scene(s) for s in loaded) == len(ENGINE_RAN.keys() & scene_ids),
+          f"got {written} {len(loaded)} {problem!r}")
 
 
 def round_trip_failing(name, replacement, target=None):
