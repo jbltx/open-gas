@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "R2-shared-cursor-replay",
-  "description": "Calculation A and periodic calculation B share a cursor; restoring reproduces B.",
+  "description": "Draws A then B from one stream; restoring the stream reproduces B.",
   "model": "rng",
   "steps": [
     {

@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from jsonschema import ValidationError
+import behavior_model
 from behavior_model import AsyncActivation, Prediction, RNG
 from run_behavior_conformance import MANIFEST, ROOT, json_equal, load, main, run, run_case
 
@@ -541,11 +542,14 @@ class BehaviorConformanceTests(unittest.TestCase):
 
         stream_scenarios = ["R4-replay-restores-stream", "R4-streams-per-seed-and-sub"]
         self.assertEqual(failing(), [])
-        self.assertEqual(failing(_apply=continuing_apply), stream_scenarios)
+        self.assertEqual(failing(_apply=continuing_apply),
+                         stream_scenarios + ["R8-holders-do-not-share-a-cursor",
+                                             "R8-state-names-no-controller-stream"])
         # One stream per Base: the Sub is ignored.
         self.assertEqual(failing(stream=lambda seed, sub: RNG(seed, 0)), ["R4-streams-per-seed-and-sub"])
-        # One stream per Sub: the Seed is ignored.
-        self.assertEqual(failing(stream=lambda seed, sub: RNG("42", sub)), ["R4-streams-per-seed-and-sub"])
+        # One stream per Sub: the Seed is ignored (the instance's tick_seed included).
+        self.assertEqual(failing(stream=lambda seed, sub: RNG("42", sub)),
+                         ["R4-streams-per-seed-and-sub", "R8-state-names-no-controller-stream"])
         # A declined or unwound prediction still leaves its draws (§9.5 rule 4).
         predict = Prediction._predict
         def leaky_predict(model, request):
@@ -566,6 +570,106 @@ class BehaviorConformanceTests(unittest.TestCase):
         # A model that predicts with any seed and fails only when the stream is first read.
         with patch("behavior_model.valid_seed", lambda seed: True):
             self.assertEqual(failing(), ["R4-invalid-seed-range", "R4-invalid-seed-text"])
+
+    def test_corpus_pins_the_stream_holder_rules(self):
+        """§9.5 rule 3, §9.5.1 and §13.8.6: each rule undone in the model must fail exactly the
+        scenarios listed."""
+        def failing(patches=()):
+            failures = []
+            with contextlib.ExitStack() as stack:
+                for (owner, method), replacement in dict(patches).items():
+                    stack.enter_context(patch.object(owner, method, replacement))
+                run(CORPUS, failures=failures)
+            return [id for id, _ in failures]
+
+        def shown(stream):
+            return {"state": str(stream.state), "increment": str(stream.increment), "draws": stream.draws}
+
+        # §9.5.1: the low word first.
+        def low_then_high(rng):
+            high, low = rng.raw(), rng.raw()
+            rng.derived.append(str((low << 32) | high))
+        # §9.5.1: the two words of a derived seed do not count as draws of the parent.
+        def uncounted(rng):
+            high, low = rng.raw(), rng.raw()
+            rng.draws -= 2
+            rng.derived.append(str((high << 32) | low))
+        seed_scenarios = ["R7-derived-seed", "R7-seeds-in-draw-order"]
+        self.assertEqual(failing(), [])
+        self.assertEqual(failing({(RNG, "derive"): low_then_high}), seed_scenarios)
+        self.assertEqual(failing({(RNG, "derive"): uncounted}), seed_scenarios)
+
+        tick = Prediction._tick
+        # §13.8.6: the client keeps its own count. Every execution draws from the stream it
+        # started, at the executions it has counted, whatever position State installed.
+        def own_count(model, milliseconds):
+            tick(model, milliseconds)
+            period = model.state.get("period", {})
+            if model.tick_draws and "stream" in period:
+                stream = RNG(model.tick_seed, 0)
+                for _ in range(period["count"] * model.tick_draws):
+                    stream.raw()
+                period["stream"] = shown(stream)
+        self.assertEqual(failing({(Prediction, "_tick"): own_count}),
+                         ["R8-state-names-no-controller-stream", "R8-update-rebases-a-stream"])
+
+        # §9.5 rule 3: the activation and the instance share one cursor, so a node's draws move
+        # the instance's stream.
+        apply = Prediction._apply
+        def shared_cursor(model, request, replay=False, subs=None):
+            applied = apply(model, request, replay=replay, subs=subs)
+            period = model.state.get("period", {})
+            if "stream" in period:
+                stream = behavior_model.resume(**period["stream"])
+                for node in request["nodes"]:
+                    if node["sub"] in applied:
+                        for _ in range(node.get("draws", 0)):
+                            stream.raw()
+                period["stream"] = shown(stream)
+            return applied
+        self.assertEqual(failing({(Prediction, "_apply"): shared_cursor}),
+                         ["R8-holders-do-not-share-a-cursor", "R8-state-names-no-controller-stream"])
+
+        # §13.8.6: a stream State leaves out is started again from its seed instead of not drawn.
+        def restarted(model, milliseconds):
+            period = model.state.get("period", {})
+            if model.tick_draws and "stream" not in period:
+                period["stream"] = shown(RNG(model.tick_seed, 0))
+            tick(model, milliseconds)
+        self.assertEqual(failing({(Prediction, "_tick"): restarted}),
+                         ["R8-a-withheld-stream-is-not-drawn"])
+
+        # §13.8.6 (State carries no controller stream): a model that takes the stream in State
+        # as the GC's own and lets the activations it replays draw from it, instead of from the
+        # stream of their (Seed, Sub).
+        update = Prediction.update
+        def installs_controller(model, revision, state, outcomes, **kwargs):
+            if "stream" in state.get("period", {}):
+                model.controller = behavior_model.resume(**state["period"]["stream"])
+            update(model, revision, state, outcomes, **kwargs)
+        def draws_from_controller(model, request, replay=False, subs=None):
+            applied = apply(model, request, replay=replay, subs=subs)
+            controller = getattr(model, "controller", None)
+            if replay and controller is not None:
+                for node in request["nodes"]:
+                    if node["sub"] in applied and node.get("draws"):
+                        model.rolls[f'{request["base"]}:{node["sub"]}'] = [
+                            controller.raw() for _ in range(node["draws"])]
+            return applied
+        self.assertEqual(failing({(Prediction, "update"): installs_controller,
+                                    (Prediction, "_apply"): draws_from_controller}),
+                         ["R8-state-names-no-controller-stream"])
+
+    def test_state_carries_no_controller_stream(self):
+        """§13.8.6: State has no place for a stream of the GC itself, only for the instance's."""
+        original = load(CORPUS / "R8-update-rebases-a-stream.json")
+        case = deepcopy(original)
+        case["steps"][1]["args"]["state"]["stream"] = deepcopy(
+            original["steps"][1]["args"]["state"]["period"]["stream"])
+        with tempfile.TemporaryDirectory() as directory:
+            root = write_corpus(directory, {"R8-update-rebases-a-stream.json": case})
+            with self.assertRaises(ValidationError):
+                run(root)
 
     def test_bad_fixture_cannot_silently_pass(self):
         original = load(CORPUS / "A1-success-duplicate.json")
