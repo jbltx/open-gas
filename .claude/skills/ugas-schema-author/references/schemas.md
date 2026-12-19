@@ -2788,13 +2788,19 @@ properties:
   ActiveEffects:
     type: array
     description: 'Every serialized effect instance: running instances in the order they became active,
-      then waiting ones grouped by queue (§14.3)'
+      then waiting ones grouped by queue (§14.3); a running record after a waiting one is malformed (§14.4.1;
+      not checked by the schema)'
     items:
       $ref: '#/$defs/ActiveEffectRecord'
   LastEffectHandle:
     type: string
     pattern: ^[1-9][0-9]*$
     description: 'The greatest effect handle the GC has issued. Absent: the greatest Handle in ActiveEffects'
+  LastGrantHandle:
+    type: string
+    pattern: ^[1-9][0-9]*$
+    description: 'The greatest grant handle the GC has issued. Absent: the greatest grant handle in the
+      snapshot. Not below any grant handle of the snapshot (§14.4.1; not checked by the schema)'
   GrantedAbilities:
     type: array
     description: Granted abilities not sourced from an active effect
@@ -2817,7 +2823,10 @@ properties:
           description: Input Action bound to the grant (§11.2), when it has one
         Handle:
           type: string
-          description: Grant handle, preserved across save and load, when the runtime exposes one
+          description: 'Grant handle, written like an effect handle: the decimal digits of a positive
+            integer. Preserved across save and load, when the runtime exposes grant handles. Unique within
+            the snapshot (§14.4.1; not checked by the schema)'
+          pattern: ^[1-9][0-9]*$
   Regions:
     type: array
     description: 'The regions the GC is a member of, in the order the regions are declared (§18.3). Absent:
@@ -2919,7 +2928,8 @@ $defs:
       ActivationOrder:
         type: integer
         description: Rank among the running instances of the world, in the order they became active; only
-          comparisons matter (§14.3.5). Never on a waiting record
+          comparisons matter (§14.3.5). Never on a waiting record. In a snapshot, on every running record
+          or on none (§14.4.1; not checked by the schema)
       CapturedAttributes:
         type: object
         description: 'Attribute values captured at application (Snapshot: true magnitudes, §9.4.2; OnApplication
@@ -2944,6 +2954,14 @@ $defs:
         type: object
         additionalProperties: *id001
         description: SetByCaller magnitudes supplied at application time, keyed by data tag
+      GrantHandles:
+        type: array
+        description: Handles of the grants this instance made through its effect's GrantedAbilities, in
+          declaration order, when the runtime exposes grant handles. Each unique within the snapshot (§14.4.1;
+          not checked by the schema)
+        items:
+          type: string
+          pattern: ^[1-9][0-9]*$
       Stream:
         $ref: '#/$defs/StreamState'
         description: The instance's effect stream (§14.3.6). Present if and only if the effect has Executions
@@ -2997,14 +3015,16 @@ $defs:
         description: 'RNG profile name (§9.5.1): ugas-pcg32-v1 for the reference profile'
       State:
         type: string
-        pattern: ^[0-9]+$
-        description: 'Generator state: unsigned 64-bit, as a decimal string, never a JSON number. A value
-          above 2^64-1 is malformed (§14.4.1); the schema does not check the bound'
+        pattern: ^(0|[1-9][0-9]*)$
+        description: 'Generator state: unsigned 64-bit, as a canonical decimal string (no leading zero),
+          never a JSON number. A value above 2^64-1 is malformed (§14.4.1); the schema does not check
+          the bound'
       Increment:
         type: string
-        pattern: ^[0-9]*[13579]$
-        description: 'Stream increment: unsigned 64-bit and odd, as a decimal string, never a JSON number.
-          A value above 2^64-1 is malformed (§14.4.1); the schema does not check the bound'
+        pattern: ^([1-9][0-9]*)?[13579]$
+        description: 'Stream increment: unsigned 64-bit and odd, as a canonical decimal string (no leading
+          zero), never a JSON number. A value above 2^64-1 is malformed (§14.4.1); the schema does not
+          check the bound'
       Draws:
         type: integer
         minimum: 0
@@ -3172,13 +3192,19 @@ $defs:
       ActiveEffects:
         type: array
         description: 'Every serialized effect instance: running instances in the order they became active,
-          then waiting ones grouped by queue (§14.3)'
+          then waiting ones grouped by queue (§14.3); a running record after a waiting one is malformed
+          (§14.4.1; not checked by the schema)'
         items:
           $ref: '#/$defs/ActiveEffectRecord'
       LastEffectHandle:
         type: string
         pattern: ^[1-9][0-9]*$
         description: 'The greatest effect handle the GC has issued. Absent: the greatest Handle in ActiveEffects'
+      LastGrantHandle:
+        type: string
+        pattern: ^[1-9][0-9]*$
+        description: 'The greatest grant handle the GC has issued. Absent: the greatest grant handle in
+          the snapshot. Not below any grant handle of the snapshot (§14.4.1; not checked by the schema)'
       GrantedAbilities:
         type: array
         description: Granted abilities not sourced from an active effect
@@ -3201,7 +3227,10 @@ $defs:
               description: Input Action bound to the grant (§11.2), when it has one
             Handle:
               type: string
-              description: Grant handle, preserved across save and load, when the runtime exposes one
+              description: 'Grant handle, written like an effect handle: the decimal digits of a positive
+                integer. Preserved across save and load, when the runtime exposes grant handles. Unique
+                within the snapshot (§14.4.1; not checked by the schema)'
+              pattern: ^[1-9][0-9]*$
       Regions:
         type: array
         description: 'The regions the GC is a member of, in the order the regions are declared (§18.3).
@@ -3302,7 +3331,8 @@ $defs:
       ActivationOrder:
         type: integer
         description: Rank among the running instances of the world, in the order they became active; only
-          comparisons matter (§14.3.5). Never on a waiting record
+          comparisons matter (§14.3.5). Never on a waiting record. In a snapshot, on every running record
+          or on none (§14.4.1; not checked by the schema)
       CapturedAttributes:
         type: object
         description: 'Attribute values captured at application (Snapshot: true magnitudes, §9.4.2; OnApplication
@@ -3327,6 +3357,14 @@ $defs:
         type: object
         additionalProperties: *id001
         description: SetByCaller magnitudes supplied at application time, keyed by data tag
+      GrantHandles:
+        type: array
+        description: Handles of the grants this instance made through its effect's GrantedAbilities, in
+          declaration order, when the runtime exposes grant handles. Each unique within the snapshot (§14.4.1;
+          not checked by the schema)
+        items:
+          type: string
+          pattern: ^[1-9][0-9]*$
       Stream:
         $ref: '#/$defs/StreamState'
         description: The instance's effect stream (§14.3.6). Present if and only if the effect has Executions
@@ -3380,14 +3418,16 @@ $defs:
         description: 'RNG profile name (§9.5.1): ugas-pcg32-v1 for the reference profile'
       State:
         type: string
-        pattern: ^[0-9]+$
-        description: 'Generator state: unsigned 64-bit, as a decimal string, never a JSON number. A value
-          above 2^64-1 is malformed (§14.4.1); the schema does not check the bound'
+        pattern: ^(0|[1-9][0-9]*)$
+        description: 'Generator state: unsigned 64-bit, as a canonical decimal string (no leading zero),
+          never a JSON number. A value above 2^64-1 is malformed (§14.4.1); the schema does not check
+          the bound'
       Increment:
         type: string
-        pattern: ^[0-9]*[13579]$
-        description: 'Stream increment: unsigned 64-bit and odd, as a decimal string, never a JSON number.
-          A value above 2^64-1 is malformed (§14.4.1); the schema does not check the bound'
+        pattern: ^([1-9][0-9]*)?[13579]$
+        description: 'Stream increment: unsigned 64-bit and odd, as a canonical decimal string (no leading
+          zero), never a JSON number. A value above 2^64-1 is malformed (§14.4.1); the schema does not
+          check the bound'
       Draws:
         type: integer
         minimum: 0

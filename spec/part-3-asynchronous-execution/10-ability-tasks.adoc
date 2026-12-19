@@ -216,9 +216,9 @@ function EndAbility(wasCancelled: boolean): void {
   // Remove activation-owned tags by removing the Effect that granted them.
   // This is the normal (non-cancelled) end path; CancelAbility handles the cancel path.
   const spec = GC.GetAbilitySpec(this.Handle);
-  if (spec?.ActiveOwnedTagsHandle) {
-    GC.RemoveActiveGameplayEffect(spec.ActiveOwnedTagsHandle);
-    spec.ActiveOwnedTagsHandle = undefined;
+  if (spec?.ActiveOwnedTagsEffect) {
+    GC.RemoveGeneratedEffect(spec.ActiveOwnedTagsEffect);
+    spec.ActiveOwnedTagsEffect = undefined;
   }
 
   // Continue with ability end logic...

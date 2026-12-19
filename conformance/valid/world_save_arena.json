@@ -62,7 +62,10 @@
             },
             "SetByCallerMagnitudes": {
               "Buff.Bonus": 20
-            }
+            },
+            "GrantHandles": [
+              "2"
+            ]
           },
           {
             "Handle": "3",
@@ -113,6 +116,7 @@
           }
         ],
         "LastEffectHandle": "8",
+        "LastGrantHandle": "3",
         "GrantedAbilities": [
           {
             "AbilityClass": "GA_Fireball",

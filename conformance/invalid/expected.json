@@ -175,6 +175,14 @@
     "keyword": "additionalProperties",
     "path": ""
   },
+  "gc_snapshot_grant_handle_not_decimal.json": {
+    "keyword": "pattern",
+    "path": "GrantedAbilities/0/Handle"
+  },
+  "gc_snapshot_grant_handles_not_decimal.json": {
+    "keyword": "pattern",
+    "path": "ActiveEffects/0/GrantHandles/0"
+  },
   "gc_snapshot_handle_not_decimal.json": {
     "keyword": "pattern",
     "path": "ActiveEffects/0/Handle"
@@ -190,6 +198,10 @@
   "gc_snapshot_instance_count.json": {
     "keyword": "additionalProperties",
     "path": "ActiveEffects/0"
+  },
+  "gc_snapshot_last_grant_handle_not_decimal.json": {
+    "keyword": "pattern",
+    "path": "LastGrantHandle"
   },
   "gc_snapshot_missing_version.json": {
     "keyword": "required",
@@ -215,8 +227,16 @@
     "keyword": "pattern",
     "path": "ActiveEffects/0/Stream/Increment"
   },
+  "gc_snapshot_stream_increment_leading_zero.json": {
+    "keyword": "pattern",
+    "path": "Stream/Increment"
+  },
   "gc_snapshot_stream_state_as_number.json": {
     "keyword": "type",
+    "path": "Stream/State"
+  },
+  "gc_snapshot_stream_state_leading_zero.json": {
+    "keyword": "pattern",
     "path": "Stream/State"
   },
   "gc_snapshot_stream_state_not_decimal.json": {
