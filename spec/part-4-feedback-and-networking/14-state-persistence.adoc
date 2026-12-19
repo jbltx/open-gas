@@ -475,7 +475,7 @@ Executions write Base Values and nothing else (§9.3 rule 5, §9.5), and nothing
 * `ExecutionCount` counts no listed execution, and every `Stream` of a record is as saved.
 * An advance emits no event. No handler of the title runs for an expiry, a start or a tag change of the gap.
 
-Serialized durations are in tick-time units (§14.3.1), so the title first converts the gap between `CaptureTimestamp` and the current clock reading into that unit. A turn-based title, whose tick time does not follow the wall clock, normally advances by zero.
+Serialized durations are in tick-time units (§14.3.1), so the title first converts the gap between `CaptureTimestamp` and the current clock reading into that unit. That clock is one that goes on between sessions, such as a wall clock: the title gives its reading at the capture and reads it again at the advance. A clock that restarts with the process cannot measure the gap. A turn-based title, whose tick time does not follow the wall clock, normally advances by zero.
 
 An advance reads the game data: `Period`, `ExecuteOnApplication` and `GrantedAbilities`. It is made by the runtime that loads the document, against the data the document is loaded with.
 
