@@ -516,7 +516,9 @@ the `Team` of each GC (§17.2).
 . *Supplied target.* If the activation carries target data — from `TryActivateAbility` (§4.5), from
   the activation request (§13.7) or from a preceding `WaitTargetData` task — that target is the only
   candidate. It is selected when it passes the filter and is within range; otherwise no target is
-  selected, and rule 2 does not apply.
+  selected, and rule 2 does not apply. A supplied target that no longer exists, destroyed (§4.3) or replaced by a world load
+  (§14.6), is not selected: nothing is applied and the sequence continues, as for a target that fails
+  the filter; the attempt is not cancelled.
 . *Nearest candidate.* When the activation carries no target data, the target is the first result
   of `Nearest(ownerAnchor, 1, filter)` (§17.2) that lies within range.
 
