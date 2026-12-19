@@ -405,7 +405,11 @@ periodic phase/count, execution-policy state, and grant provenance (§14.3).
 | Abilities | Grants, active/pending phases, attempt IDs, activation-owned effect handles,
 cooldown/charge state, and resumable task state.
 | Tags | Owned-tag counts and the effect/ability handles responsible for those counts.
-| Replay context | Simulation frame, simulation time, RNG state/raw-draw cursors,
+| Random streams | Every stream the GC and its attempts and instances hold on this runtime:
+the activation stream of each active attempt, the effect stream of each instance that has one,
+and the controller stream when the runtime has one (§9.5 rule 3). Each is state, increment and
+raw-draw count, kept with its holder.
+| Replay context | Simulation frame, simulation time,
 and deterministic scheduler state necessary to resume the above.
 |===
 
@@ -413,7 +417,8 @@ A prediction snapshot is a runtime checkpoint, not a §14 save. It is made and r
 runtime, in one session, against one data set, and it has no exchange format. It holds
 everything a save holds for the GC (§14.2), in a form of the runtime's choice, including the
 order instances became active, their handles and their captured values. It also holds what a
-save leaves out: Current values, active attempts and their waiting tasks. Restoring a checkpoint
+save leaves out: Current values, active attempts, their waiting tasks and their activation
+streams (§9.5 rule 3). Restoring a checkpoint
 and restoring a save of the same instant give the same Attributes, effects and tags only when no
 ability is active; with abilities active, only the checkpoint gives them back, and a save holds
 the state they would leave if cancelled (§14.2).
@@ -448,6 +453,9 @@ Confirm replaces the overlay with replicated presentation; reject, local cancell
 expiry removes it. Repeated results cannot remove or emit presentation twice. Corrections to
 the target GC arrive by ordinary replication, never the owner's rollback. Effects marked
 `Gameplay.Effect.AuthoritativeOnly` are excluded even from speculative application (§13.7).
+
+A predicted application to a GC the client does not own still draws its derived seed from the
+activation stream (§9.5 rule 3). The overlay runs no calculation and holds no stream.
 
 [[prediction-history]]
 ===== 13.8.5 Input History, Rollback Retention, and Replay Bounds
@@ -541,6 +549,20 @@ nothing is not listed, and the client keeps replaying it.
 
 The State of an update sent to the owning client lists every attempt that is active or pending on
 the GC; an attempt that was client-requested is listed with its `(Base, Sub)` identity (§13.4).
+
+State also carries random streams, each as a stream state (§9.5.1) on its holder: the activation
+stream of each active attempt it lists and the effect stream of each instance it lists, and
+nothing else. A pending attempt has drawn nothing and carries none. State does not carry the
+controller stream: a client never draws from it under prediction, and it would reveal the seeds
+of effects the server starts later. A stream is named by its holder (the attempt, the instance's
+handle), never by a name of its own. Installing State installs the positions it carries: they
+replace the client's own for the attempts and instances State lists. A draw the client then
+makes, in a replayed step or later, continues from the authority's position. An effect that a
+replayed Base applies is not in State; the replay draws its seed again from the activation
+stream (§9.5 rule 3).
+
+The authority MAY leave a stream out of State (§9.5 rule 4). The client then does not run the
+Execution Calculations of that stream's holder; it takes their results from a later update.
 
 Outcomes/identities omitted because they precede the
 acknowledged resolved watermark need not be repeated. A fresh checkpoint plus watermark
