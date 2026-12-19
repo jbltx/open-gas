@@ -233,37 +233,23 @@ GrantAbility(
 TryActivateAbility(handle: AbilitySpecHandle, target?: GameplayController): boolean;
 ----
 
-==== 4.6 Configuration and Snapshot
+==== 4.6 Configuration
 
-One schema, `gameplay_controller`, describes a GC in two roles, and each field belongs to one of them:
+The schema `gameplay_controller` describes a GC _configuration_: `Name`, `OwnerActor`, `AvatarActor`,
+`AttributeSets` (set names and Base Values), `GrantedAbilities` (`AbilityClass`, `Level`, `InputID`),
+`ActiveEffects` (the _startup effects_), `OwnedTags`, `Team`, `ReplicationMode` and `Metadata`. It is
+what a GC is created from: what a genre pack ships and what a scene placement (§18.2) references by
+`Name`.
 
-[cols="2,3,4",options="header"]
-|===
-| Role | Fields | Meaning
+A controller configuration holds no saved state: the state of a running GC is saved as a
+`gc_snapshot` document, and that of a world as a `world_save` document (§14).
 
-| Configuration
-| `Name`, `OwnerActor`, `AvatarActor`, `AttributeSets` (set names and Base Values),
-  `GrantedAbilities` (`AbilityClass`, `Level`, `InputID`), `OwnedTags`, `Team`, `ReplicationMode`,
-  `Metadata`; and `ActiveEffects` read as _startup effects_
-| What a GC is created from. This is what a genre pack ships and what a scene placement (§18.2)
-  references by `Name`.
-
-| Snapshot
-| `CurrentValue` on attributes, `Handle` and `bIsActive` on granted abilities, the per-instance
-  state of `ActiveEffects` (`Handle`, `RemainingDuration`, `PeriodicState`, …), `ActiveActionSets`,
-  `bIsActive`
-| The state of a running GC, as captured by §14. Ignored when a GC is created from a configuration.
-|===
-
-`Name` is required and identifies the configuration. In a configuration, an `ActiveEffects` entry
-needs only `EffectClass` (and optionally `Level`): the effect is applied at initialisation step 6.
-An authored configuration SHOULD omit snapshot fields; where it includes `CurrentValue`, the value
-is informative and MUST equal what the pipeline (§5.3) produces from the Base Values and the startup
-effects.
+`Name` is required and identifies the configuration. An `ActiveEffects` entry names an `EffectClass`
+and optionally a `Level`: the effect is applied at initialisation step 6.
 
 `Team` is the team every GC created from the configuration is on, unless a scene placement or the
 creating code names another (§17.2). It decides who is `Allied`, `Hostile` and `Neutral` to the GC
-in spatial queries, and it is never part of a snapshot.
+in spatial queries, and it is never part of a save (§14).
 
 `ReplicationMode: None` declares a GC that is never replicated — a server-only or single-player GC.
 The replication modes of §13.2 apply only to GCs that replicate; `None` is the absence of one.

@@ -100,7 +100,7 @@ Rules that the schemas alone do not make obvious:
 - **There are no "stacks".** How repeated applications of the same effect interact is the
   effect's `ExecutionPolicy` — `RunInParallel` (default), `RunInSequence`, `RunInMerge` —
   optionally capped by `MaxInstances` (§9.6). The number of instances held is
-  `InstanceCount`, a controller *snapshot* field (§4.6), not something an effect authors.
+  never authored: a save records each instance on its own (§14.3).
 - **Application can fail (§9.1).** `ApplicationRequiredTags` and `ApplicationBlockedTags` are
   tested once, at application; an immunity is an `ApplicationBlockedTags` entry.
 - **An ability's `Tasks` are its whole behaviour after Commit.** They run in declaration
@@ -233,8 +233,7 @@ immediately, then move to the next category:
 
 4. **Execution policy** — The spec has no stacking; it has execution policies (§9.6).
    Check that `ExecutionPolicy` and `MaxInstances` in the `gameplay_effect` schema, and
-   `InstanceCount` / `ExecutionPolicyState` in the `gameplay_controller` schema, match
-   §9.6 and §4.6. Flag any spec text, example or pack that still says "stack".
+   `ExecutionPolicyState` in the `gc_snapshot` schema, match §9.6 and §14.3. Flag any spec text, example or pack that still says "stack".
 
 5. **Closed schemas** — Every object should set `additionalProperties: false` unless it is
    a name-keyed map or free-form metadata. Flag an object that silently accepts unknown

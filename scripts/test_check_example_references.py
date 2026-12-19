@@ -379,19 +379,12 @@ def main() -> int:
                     InputID: MissingGrantInput
                 ActiveEffects:
                   - EffectClass: GE_MissingActive
-                    SourceAbility: GA_MissingSource
-                    CapturedAttributes: {{MissingCaptured: 1}}
-                    SetByCallerMagnitudes: {{Data.MissingCaller: 1}}
-                ActiveActionSets: [MissingActionSet]
                 OwnedTags: [State.MissingOwned]
             """),
             "AttributeSets.Name 'MissingSet'", "AttributeSets.Attributes.Name 'MissingAttr'",
             "'AttackPower' is not in attribute set 'Vitals'",
             "GrantedAbilities.AbilityClass 'GA_MissingGrant'", "GrantedAbilities.InputID 'MissingGrantInput'",
-            "ActiveEffects.EffectClass 'GE_MissingActive'", "ActiveEffects.SourceAbility 'GA_MissingSource'",
-            "ActiveEffects.CapturedAttributes 'MissingCaptured'",
-            "ActiveEffects.SetByCallerMagnitudes tag 'Data.MissingCaller'",
-            "ActiveActionSets 'MissingActionSet'", "OwnedTags tag 'State.MissingOwned'",
+            "ActiveEffects.EffectClass 'GE_MissingActive'", "OwnedTags tag 'State.MissingOwned'",
         ),
         expect(
             "scene controllers, parents, region effects and filters are checked",

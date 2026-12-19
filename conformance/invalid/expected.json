@@ -75,6 +75,10 @@
     "keyword": "additionalProperties",
     "path": "ActiveEffects/0"
   },
+  "controller_current_value.yaml": {
+    "keyword": "additionalProperties",
+    "path": "AttributeSets/0/Attributes/0"
+  },
   "controller_missing_name.yaml": {
     "keyword": "required",
     "path": ""

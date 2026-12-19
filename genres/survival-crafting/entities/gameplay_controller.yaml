@@ -4,8 +4,8 @@
 #
 # OwnedTags lists only what the survivor ALWAYS has (State.Alive). Every Survival.State.* tag comes
 # from the effect that grants it, applied by an ability, a region or an engine seam (see the pack
-# spec's "Engine seams" section), so none is listed here. Snapshot fields (CurrentValue, Handle,
-# bIsActive) are omitted; attributes not listed keep their DefaultBaseValue from SurvivorVitalsSet.
+# spec's "Engine seams" section), so none is listed here. A configuration holds no saved state (core
+# spec 4.6); attributes not listed keep their DefaultBaseValue from SurvivorVitalsSet.
 #
 # Startup effects, applied in this order at initialisation (their order is also their per-step
 # execution order, core spec 9.3 rule 4):
