@@ -33,6 +33,20 @@ const PLACEHOLDER = '%%UGAS_VERSION%%';
 
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: ['ignore', 'inherit', 'inherit'], ...opts });
 
+// Older pandoc (3.7, as Ubuntu's apt gives) drops a list start of 0 when reading DocBook, so
+// the §14.4 load steps, which the text cites from step 0, came out numbered from 1.
+const PANDOC_MIN = [3, 12];
+{
+  const out = execFileSync('pandoc', ['--version'], { encoding: 'utf8' });
+  const found = (out.match(/^pandoc\S*\s+(\d+(?:\.\d+)*)/m) || [])[1];
+  const parts = (found || '0').split('.').map(Number);
+  const i = PANDOC_MIN.findIndex((n, j) => (parts[j] || 0) !== n);
+  const tooOld = i >= 0 && (parts[i] || 0) < PANDOC_MIN[i];
+  if (tooOld) {
+    throw new Error(`pandoc ${found ?? '(unknown)'} found, ${PANDOC_MIN.join('.')} or newer needed: older pandoc drops the start of a numbered list`);
+  }
+}
+
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
     const p = path.join(dir, name);

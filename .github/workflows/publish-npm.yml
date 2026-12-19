@@ -50,7 +50,15 @@ jobs:
         run: |
           python -m pip install --quiet PyYAML jsonschema
           sudo gem install asciidoctor
-          sudo apt-get update -qq && sudo apt-get install -y -qq pandoc
+          # pinned: apt pandoc 3.7 drops a list start of 0
+          set -euo pipefail
+          PANDOC_VERSION=3.12
+          PANDOC_SHA256=91903ff19f1b1d4db4129797c7e18f71212990d7394fcff1787719aebf04e372
+          curl -fsSL -o "${RUNNER_TEMP}/pandoc.deb" \
+            "https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-1-amd64.deb"
+          echo "${PANDOC_SHA256}  ${RUNNER_TEMP}/pandoc.deb" | sha256sum --check --strict -
+          sudo apt-get install -y -qq "${RUNNER_TEMP}/pandoc.deb"
+          pandoc --version | head -n 1
 
       - name: Resolve version and dist-tag
         id: version
