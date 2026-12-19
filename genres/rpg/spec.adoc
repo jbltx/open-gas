@@ -122,8 +122,13 @@ There are no team tags: who is hostile to whom follows from the `Team` of each G
   `State.Debuff.Stunned`, costs `15` `Mana` on a `6` cooldown, and after `0.3` applies the damage
   effect to every `Hostile` within `500`. The data form of the `GA_Whirlwind` tag-query example
   from §16.3; its immunity test is the damage effect's `ApplicationBlockedTags`.
+* `entities/ability_flame_strike.yaml` — `GA_FlameStrike`: the Fire Sword's skill. Tagged
+  `Ability.Type.Melee` + `DamageType.Fire`, blocked like the others, costs `10` `Mana` on a `4`
+  cooldown, and after `0.3` applies the damage effect to the supplied target or the nearest
+  `Hostile` within `2.5`. The controller does not grant it: `GE_Weapon_FireSword` does, at
+  `Level` `2` on `Ability2`, for as long as the sword's effect runs (core spec §9.8).
 
-Both hits are timed by a `WaitDelay` in the task list rather than by an animation event, so the
+All hits are timed by a `WaitDelay` in the task list rather than by an animation event, so the
 abilities resolve the same on a runtime with no animation system.
 
 [[genre-effects]]
@@ -133,7 +138,10 @@ abilities resolve the same on a runtime with no animation system.
   `WeaponDamage` per point of the character's own `Strength` in the `MainStat` channel
   (`AttributeBased`, live).
 * `entities/effect_weapon_firesword.yaml` — `GE_Weapon_FireSword`: infinite equip effect;
-  `+20%` `WeaponDamage` in the `DamageBonuses` channel and grants item/element tags.
+  `+20%` `WeaponDamage` in the `DamageBonuses` channel, grants item/element tags, and grants
+  `GA_FlameStrike` (`Level` `2`, `InputID` `Ability2`). The running instance holds the grant
+  (core spec §9.8): it is made after the controller's own two grants, and unequipping removes the
+  effect, the grant with it, and cancels an activation of `GA_FlameStrike` still running.
 * `entities/effect_basic_attack_damage.yaml` — `GE_BasicAttackDamage`: instant; subtracts the
   source's fully-aggregated `WeaponDamage` from the target's `Health`; refused by targets holding
   `Immunity.Physical`.
@@ -141,6 +149,8 @@ abilities resolve the same on a runtime with no animation system.
   executions of `+5` `Health` (`25` in total), written to the Base Value.
 * `entities/effect_whirlwind_cost.yaml`, `entities/effect_whirlwind_cooldown.yaml` — the Instant
   `-15` `Mana` cost and the `6` cooldown granting `Cooldown.Ability.Whirlwind`.
+* `entities/effect_flame_strike_cost.yaml`, `entities/effect_flame_strike_cooldown.yaml` — the
+  Instant `-10` `Mana` cost and the `4` cooldown granting `Cooldown.Ability.FlameStrike`.
 * `entities/effect_states.yaml` — `GE_Dead` (infinite, grants `State.Dead`) and `GE_Stunned`
   (`2`, grants `State.Debuff.Stunned`): the named effects the engine seams apply.
 
@@ -177,18 +187,19 @@ pack plays as described.
   title's own. Nothing in the pack reads `Level`.
 
 | Presentation tasks
-| `PlayMontage` (`Anim_BasicAttack`, `Anim_Whirlwind`)
+| `PlayMontage` (`Anim_BasicAttack`, `Anim_Whirlwind`, `Anim_FlameStrike`)
 | Play the swing animations. A runtime without animation completes the task immediately; the hit
   timing does not depend on it.
 
 | Spatial queries and affiliation
-| `MaxRange`, `Radius`, `Affiliation: Hostile` on both abilities
+| `MaxRange`, `Radius`, `Affiliation: Hostile` on the three abilities
 | Provide the core spec §17.2 spatial index, and give the hero and the monsters two different
   `Team` values (core spec §17.2). `GA_BasicAttack` uses a target supplied with the activation when there is one.
 
 | Title logic
 | `GE_Weapon_FireSword`, `GE_Regeneration`, `GE_Stunned`
-| Apply the sword effect on equip and remove it on unequip; apply the regeneration buff and the
+| Apply the sword effect on equip and remove it on unequip (its `GA_FlameStrike` grant comes and
+  goes with it); apply the regeneration buff and the
   stun from whatever grants them (a potion, a monster skill).
 |===
 

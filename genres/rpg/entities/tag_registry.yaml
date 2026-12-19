@@ -103,6 +103,9 @@ Tags:
   - Tag: Cooldown.Ability.Whirlwind
     Description: Whirlwind is on cooldown
     AllowMultiple: false
+  - Tag: Cooldown.Ability.FlameStrike
+    Description: Flame Strike is on cooldown
+    AllowMultiple: false
 
   # --- Gameplay cues (cosmetic feedback triggered by Effects) ---
   - Tag: GameplayCue.Character.Damage

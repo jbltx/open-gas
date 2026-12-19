@@ -6,6 +6,7 @@ Name: OnFoot
 Actions:
   - BasicAttack
   - Ability1
+  - Ability2
   - Move
   - Look
 Priority: 0

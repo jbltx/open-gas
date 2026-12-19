@@ -1,5 +1,6 @@
 # Input actions for the RPG genre pack.
 # BasicAttack is the primary left-click attack. Ability1 is the first hotbar slot.
+# Ability2 is the second: the Fire Sword binds its GA_FlameStrike grant to it.
 # Move and Look are standard 2D axes for character movement and camera control.
 
 $schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/input_action.json
@@ -26,6 +27,19 @@ Tags:
 Metadata:
   DisplayName: Ability 1
   Description: First ability hotbar slot
+  Category: Combat
+---
+$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/input_action.json
+Name: Ability2
+ValueType: Digital
+TriggerBehavior: OnPressed
+ConsumeInput: true
+Tags:
+  ActionTags:
+    - Ability.Type.Active
+Metadata:
+  DisplayName: Ability 2
+  Description: Second ability hotbar slot
   Category: Combat
 ---
 $schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/input_action.json

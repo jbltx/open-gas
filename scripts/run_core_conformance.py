@@ -485,7 +485,7 @@ def ability_problems(scenario: dict, kinds: dict) -> list:
                             f"of no grant")
     for number, expectation in enumerate(scenario["expect"], start=1):
         for listed in expectation.get("grants", []) if expectation["check"] == "grants" else []:
-            if "held_by" in listed and kinds.get(listed["held_by"]) != "apply":
+            if listed.get("held_by") is not None and kinds.get(listed["held_by"]) != "apply":
                 problems.append(f"expect[{number}]: held_by {listed['held_by']!r} is not the id "
                                 f"of an `apply` entry")
             if listed["ability"] not in names:
@@ -1405,8 +1405,9 @@ class Reference:
     def grant_list(self, grants, positions: bool = False) -> list:
         """The grants in grant order, as a `grants` check or a trace writes them:
         `held_by` names the application whose instance holds the grant, by its
-        timeline `id` (or, in a trace, its timeline position). Handle numbers are
-        the runtime's and are never written."""
+        timeline `id` (or, in a trace, its timeline position). A grant held by an
+        instance no timeline entry applied (a startup effect's) has `held_by` null:
+        held, but by no entry. Handle numbers are the runtime's and are never written."""
         listed = []
         for grant in grants:
             entry = {"ability": grant.ability, "level": grant.level}
@@ -1415,9 +1416,8 @@ class Reference:
             if grant.holder:
                 position = self.positions.get(self.trace.creators.get(grant.holder))
                 if position is None:
-                    raise CorpusError(f"{self.scenario['id']}: a grant is held by an "
-                                      f"instance no timeline entry applied")
-                if positions:
+                    entry["held_by"] = None
+                elif positions:
                     entry["held_by"] = position
                 else:
                     step = self.scenario["timeline"][position]
@@ -1944,7 +1944,7 @@ def round_trip_trace_problems(plain: dict, observed: dict, instants: list, inser
     def state(found):
         found = copy.deepcopy(found)
         for grant in found.get("grants", []):
-            if "held_by" in grant:
+            if grant.get("held_by") is not None:
                 grant["held_by"] = back(grant["held_by"])
         return found
 

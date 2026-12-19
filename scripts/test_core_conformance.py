@@ -789,6 +789,25 @@ expect_trace_difference("the initial state differs",
                         lambda t: t["initial"]["base"].update({"Health": 1}), "initial:")
 expect_trace_difference("the timeline entry is not named",
                         lambda t: t["events"][0].pop("timeline"), "timeline is None")
+G18_TRACE = traces["G18-rpg-the-sword-lends-its-skill"]
+check("a trace writes held_by null for the grant a startup effect holds",
+      [g["ability"] for g in G18_TRACE["initial"]["grants"]] == ["GA_BasicAttack", "GA_Whirlwind"]
+      and any(
+          g == {"ability": "GA_FlameStrike", "level": 2, "input": "Ability2", "held_by": None}
+          for e in G18_TRACE["events"] for g in e["state"]["grants"]),
+      f"got {G18_TRACE['events'][:2]!r}")
+
+
+def startup_grant(trace):
+    return next(g for e in trace["events"] for g in e["state"]["grants"]
+                if g["ability"] == "GA_FlameStrike" and g.get("held_by", 0) is None)
+
+
+for label, mutate in (("free", lambda g: g.pop("held_by")),
+                      ("at a timeline position", lambda g: g.update({"held_by": 0}))):
+    errors, problems = trace_problems(lambda t: mutate(startup_grant(t)), G18_TRACE)
+    check(f"a trace differs when a startup effect's grant is {label}",
+          not errors and problems != [], f"got {errors} {problems}")
 
 
 def expect_invalid_trace(label, mutate):
@@ -1895,6 +1914,17 @@ G17 = "G17-rpg-the-configuration-grants-come-first"
 failures = with_results(lambda r: r[G17][0]["grants"].pop(0))
 check("a runtime that drops a pack configuration's grant from a grants check fails (G17)",
       len(failures) == 1 and G17 in failures[0], f"got {failures!r}")
+# A grant a startup effect's instance holds: `held_by` is null, neither absent nor a position.
+G18 = "G18-rpg-the-sword-lends-its-skill"
+failures = with_results(lambda r: r[G18][0]["grants"][2].pop("held_by"))
+check("a runtime that reports a startup effect's grant as free fails (G18)",
+      len(failures) == 1 and G18 in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: r[G18][0]["grants"][2].update({"held_by": 0}))
+check("a runtime that gives a startup effect's grant a timeline position fails (G18)",
+      len(failures) == 1 and G18 in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: r[G18][2]["grants"][3].update({"held_by": None}))
+check("a runtime that reports a timeline application's grant as held by no entry fails (G18)",
+      len(failures) == 1 and G18 in failures[0], f"got {failures!r}")
 failures = with_results(lambda r: document(r, PACK_SAVE)["GrantedAbilities"].pop(0))
 check("a runtime whose pack snapshot drops a configuration grant fails (S44)",
       len(failures) == 1 and PACK_SAVE in failures[0], f"got {failures!r}")
@@ -1929,8 +1959,9 @@ with tempfile.TemporaryDirectory(prefix="ugas-pack-grant-") as tmp:
     reference = R.Reference(pack_scenario, genres)
     observed = reference.observe(pack_scenario["expect"][0])["grants"]
 check("a pack effect with GrantedAbilities grants after the configuration's grants",
-      [(g["ability"], g.get("held_by")) for g in observed]
-      == [("GA_BasicAttack", None), ("GA_Whirlwind", None), ("GA_Whirlwind", "w")],
+      [(g["ability"], g.get("held_by", "free")) for g in observed]
+      == [("GA_BasicAttack", "free"), ("GA_Whirlwind", "free"), ("GA_FlameStrike", None),
+          ("GA_Whirlwind", "w")],
       f"got {observed!r}")
 try:
     R.S.parse_effects([{"name": "Scroll", "duration_policy": "Instant",

@@ -258,6 +258,9 @@ Cross-consistency rules (verify before validating):
 - Every ability's `Cost`/`Cooldown`, every task `EffectClass` and every controller
   `StartupEffects` entry (and every scene placement `StartupEffects` entry) names an effect that
   exists in the set.
+- Every `AbilityClass` of a controller's or an effect's `GrantedAbilities` names an ability in
+  the set. An effect's grant (§9.8; not on `Instant`) lasts as long as the effect runs, at the
+  entry's `Level`: an item skill, as the rpg pack's `GE_Weapon_FireSword` grants `GA_FlameStrike`.
 - Every effect modifies an attribute defined in an Attribute Set, and every controller
   `AttributeSets` entry names a set that exists.
 - Every tag referenced by an ability/effect/controller is declared in your tag registry.
