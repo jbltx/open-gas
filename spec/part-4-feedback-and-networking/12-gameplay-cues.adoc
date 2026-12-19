@@ -62,7 +62,8 @@ class GC_Status_Burning extends GameplayCueLooping {
     StartLoopingSound("SFX_BurningLoop", context.Target);
   }
 
-  OnRemove(context: CueContext): void {
+  /** context is absent when the state, not a `Remove`, stops the cue (SyncFromState, StopLoopingCuesOf) */
+  OnRemove(context?: CueContext): void {
     this.ParticleComponent.Destroy();
     StopLoopingSound("SFX_BurningLoop");
   }
@@ -124,7 +125,7 @@ class GameplayCueManager {
   HandleCueNotify(tag: Tag, context: CueContext, type: CueNotifyType): void {
     const cueClass = this.CueRegistry.get(tag);
     if (!cueClass) return;
-    const key = [context.Target, tag];
+    const key = [IdentityOf(context.Target), tag];
 
     switch (type) {
       case Execute:
@@ -150,9 +151,25 @@ class GameplayCueManager {
     }
   }
 
-  /** Start the looping cues of a GC from its state: after a restore, a reconnection, a late start */
+  /** Bring the looping cues of a GC to its state: after a restore, a world load, a reconnection, a late start */
   SyncFromState(gc: GameplayController): void {
-    for (const context of gc.GetActiveCues()) this.HandleCueNotify(context.CueTag, context, Add);
+    const contexts = gc.GetActiveCues();
+    for (const [key, cue] of this.ActiveLoopingCues) {
+      const [target, tag] = key;
+      if (target !== IdentityOf(gc) || contexts.some(c => c.CueTag === tag)) continue;
+      cue.OnRemove();                             // the state no longer has it, and no Remove was sent
+      this.ActiveLoopingCues.delete(key);
+    }
+    for (const context of contexts) this.HandleCueNotify(context.CueTag, context, Add);
+  }
+
+  /** Stop the looping cues of a GC a world load ended, whose identity no instance of the world has */
+  StopLoopingCuesOf(identity: GCIdentity): void {
+    for (const [key, cue] of this.ActiveLoopingCues) {
+      if (key[0] !== identity) continue;
+      cue.OnRemove();                             // no Remove was sent
+      this.ActiveLoopingCues.delete(key);
+    }
   }
 }
 ----
@@ -177,7 +194,7 @@ _Context._ Every notification carries the context of the effect instance that ca
 
 _Order._ A cue notification is emitted immediately after the effect event that causes it: the application, a periodic execution, an expiry, or a removal. Notifications follow processing order.
 
-_State._ The runtime MUST let its host read the cue state of a GC without a notification. `GetActiveCues(gc)` returns one `CueContext` for each cue tag whose count on the GC is at least `1`. Each has `NotifyType: Add`, the current tick time as `Time`, and the `EffectName`, `Level` and `EffectContext` of one instance: among the running instances that carry the tag, the one that became active first. For a restored instance, that context is the one its record holds (§14.3.2). The entries are in the order those instances became active. Reading the state sends nothing and changes no count. A Cue Manager that starts to follow a GC whose applications it did not see, after a restore (§14.4), a reconnection or its own late creation, starts its looping cues from this list.
+_State._ The runtime MUST let its host read the cue state of a GC without a notification. `GetActiveCues(gc)` returns one `CueContext` for each cue tag whose count on the GC is at least `1`. Each has `NotifyType: Add`, the current tick time as `Time`, and the `EffectName`, `Level` and `EffectContext` of one instance: among the running instances that carry the tag, the one that became active first. For a restored instance, that context is the one its record holds (§14.3.2). The entries are in the order those instances became active. Reading the state sends nothing and changes no count. A Cue Manager that starts to follow a GC whose applications it did not see, after a restore (§14.4), a reconnection or its own late creation, starts its looping cues from this list. After a restore (§14.4) or a world load (§14.6) it first handles every notification sent before it, then reads the list. It also stops the looping cues it runs for that GC that the list does not have, and after a world load, with `StopLoopingCuesOf`, those of every GC the load ended whose identity no instance of the world has: neither sent a `Remove`.
 
 _Prediction replay._ A client's rollback and replay (§13.8.5) send no notification of their own: `Execute` from replayed frames is dropped, and `Add`/`Remove` follow the net change of the count across the rollback and replay.
 

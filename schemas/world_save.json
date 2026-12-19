@@ -26,11 +26,11 @@
     },
     "CaptureTimestamp": {
       "type": "number",
-      "description": "Title-defined clock reading at capture (§14.5). Not tick time"
+      "description": "Title-defined clock reading at capture (§14.5). Not tick time. A world capture given one writes it here and on every snapshot, the same value; a load does not compare them (§14.6)"
     },
     "Scene": {
       "type": "string",
-      "description": "Name of the loaded scene (§18.3)"
+      "description": "Name of the scene the world was loaded from (§18.3). A world load gives the world the regions of this scene and no other (§14.6)"
     },
     "Time": {
       "type": "number",
@@ -46,6 +46,11 @@
           "InstanceId",
           "Snapshot"
         ],
+        "dependencies": {
+          "Rotation": [
+            "Position"
+          ]
+        },
         "additionalProperties": false,
         "properties": {
           "InstanceId": {
@@ -62,7 +67,7 @@
           },
           "Position": {
             "type": "array",
-            "description": "The instance's anchor position as x, y, z (§17.1), when it has an anchor",
+            "description": "The instance's anchor position as x, y, z (§17.1), when it has an anchor. Absent: the loaded instance has none; the placement's Position is not read (§14.6)",
             "items": {
               "type": "number"
             },
@@ -71,7 +76,7 @@
           },
           "Rotation": {
             "type": "array",
-            "description": "The anchor's Orientation as a quaternion x, y, z, w; identity if absent, as for a placement (§18.2)",
+            "description": "The anchor's Orientation as a quaternion x, y, z, w; identity if absent, as for a placement (§18.2). Only with Position (§14.4.1)",
             "items": {
               "type": "number"
             },
@@ -273,7 +278,7 @@
         },
         "Stream": {
           "$ref": "#/$defs/StreamState",
-          "description": "The GC's controller stream (§14.3.6). Absent: the restore leaves the controller stream as it is"
+          "description": "The GC's controller stream (§14.3.6). Absent: a restore of this snapshot alone leaves the controller stream as it is; in a world load the instance has the stream of its Seed with no word drawn (§14.6)"
         }
       }
     },
@@ -389,7 +394,7 @@
           "additionalProperties": {
             "type": "number"
           },
-          "description": "Value of each Attribute the instance reads from an instigator that is another GC by a late Source read (live or execution-time Source magnitude, OnExecution Source capture), keyed by attribute name. Required, for every Attribute those reads read, on a record whose instigator is another GC; a load refuses a record that lacks one (§9.4.2, §14.3.2, §14.4.1)"
+          "description": "Value of each Attribute the instance reads from an instigator that is another GC by a late Source read (live or execution-time Source magnitude, OnExecution Source capture), keyed by attribute name. Required, for every Attribute those reads read, on a record whose instigator is another GC; a load refuses a record that lacks one (§9.4.2, §14.3.2, §14.4.1). Absent on a record whose effect makes no late Source read; an empty object reads as absent"
         },
         "SetByCallerMagnitudes": {
           "type": "object",

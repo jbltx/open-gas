@@ -123,8 +123,7 @@ properties:
             description: An effect handle (§9.9), written as the decimal digits of a positive integer
   Stream:
     $ref: '#/$defs/StreamState'
-    description: 'The GC''s controller stream (§14.3.6). Absent: the restore leaves the controller stream
-      as it is'
+    description: 'The GC''s controller stream (§14.3.6). Absent: a restore of this snapshot alone leaves the controller stream as it is; in a world load the instance has the stream of its Seed with no word drawn (§14.6)'
 $defs:
   ActiveEffectRecord:
     type: object
@@ -219,7 +218,7 @@ $defs:
       SourceLastValues:
         type: object
         additionalProperties: *id001
-        description: 'Value of each Attribute the instance reads from an instigator that is another GC by a late Source read (live or execution-time Source magnitude, OnExecution Source capture), keyed by attribute name. Required, for every Attribute those reads read, on a record whose instigator is another GC; a load refuses a record that lacks one (§9.4.2, §14.3.2, §14.4.1)'
+        description: 'Value of each Attribute the instance reads from an instigator that is another GC by a late Source read (live or execution-time Source magnitude, OnExecution Source capture), keyed by attribute name. Required, for every Attribute those reads read, on a record whose instigator is another GC; a load refuses a record that lacks one (§9.4.2, §14.3.2, §14.4.1). Absent on a record whose effect makes no late Source read; an empty object reads as absent'
       SetByCallerMagnitudes:
         type: object
         additionalProperties: *id001

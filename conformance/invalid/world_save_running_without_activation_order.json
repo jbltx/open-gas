@@ -179,7 +179,7 @@
     }
   ],
   "Extensions": {
-    "ugas-js": {
+    "example-runtime": {
       "Tick": 96
     }
   }

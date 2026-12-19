@@ -331,9 +331,11 @@ the first grant and is cancelled.
 . *Evaluation cadence.* Region membership is re-evaluated on the ambient §10.6 spatial budget
   (50–100 ms is sufficient for entry/exit). An implementation MAY instead use engine trigger-volume
   callbacks, provided the observable apply/remove semantics match. Membership is occupancy at
-  evaluation time: a GC that stops matching `Filter` while inside is treated as having left.
+  evaluation time: a GC that stops matching `Filter` while inside is treated as having left. A member
+  that has no anchor is in no occupancy: the next evaluation covers it and it leaves, with the
+  ordinary exit.
 . *An evaluation is one instant.* An evaluation takes place at one instant of the tick-time clock
-  and covers every region and every spatial GC of the world. A runtime that uses trigger callbacks
+  and covers every region, every spatial GC of the world, and every member of a region. A runtime that uses trigger callbacks
   processes those of one update as one evaluation. Which instants are evaluation instants is the
   runtime's choice within the budget, and they are inputs of a run, like the calls a title makes:
   the rule of §9.3 that a result does not depend on the update step holds for given evaluation
