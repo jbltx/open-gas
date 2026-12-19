@@ -772,6 +772,10 @@ A queued instance is inert: it contributes no modifiers, grants no tags and no a
 no periods, and its duration does not run down. It makes its ability grants when it starts running,
 after the grants of the instance before it are removed (§9.8). Its duration, period schedule and `ExecuteOnApplication` execution
 start when it becomes the running instance. Instances run in the order they were applied.
+When a running instance ends, its successor starts at that instant, before the next expiry of that
+instant is processed: the removal and the start are one operation (§14.2). The successor's
+`ExecuteOnApplication` execution is part of that start. So successors that start at one instant start
+in the order of the expiries that ended their predecessors (§9.3 rule 4).
 
 Wherever this specification orders effects by when they were applied — executions and expiries at
 one instant (§9.3 rule 4), an `Override` tie (§5.3) — a queued instance counts from the moment it
