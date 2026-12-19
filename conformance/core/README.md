@@ -127,7 +127,8 @@ Exactly one of `world` and `pack`.
   makes one grant per entry, in declaration order, at the entry's `Level`; an
   `Instant` effect has none (the schema refuses it, as for `GrantedTags`).
 
-A core world defines no ability: an ability is known by its name only. The abilities
+A core world defines no ability: an ability is known by its name only. (An engine
+scenario may write its abilities in `world.abilities`: see [Ability activation](#ability-activation).) The abilities
 a world knows are the names its `grants`, its effects' `GrantedAbilities` and its
 `grant` entries name, and none is refused (§4.3), so every entry grants. A document a
 `load` entry holds that grants another ability names an unknown reference (§14.4.1).
@@ -445,8 +446,24 @@ and they do not apply to a scenario the reference does not run.
 
 ### Ability activation
 
-An ability is an entity file, so only a `pack` scenario activates one. The abilities a
+A `pack` scenario activates the abilities of the pack's entity files. The abilities a
 controller holds are the `GrantedAbilities` of its configuration, at their `Level`.
+
+An inline world activates abilities when it writes them in **`world.abilities`**, with the
+field names of the ability entity (`schemas/gameplay_ability.json`): `Name`, `Tags`
+(`AbilityTags`, `BlockAbilitiesWithTags`, `CancelAbilitiesWithTags`,
+`ActivationRequiredTags`, `ActivationBlockedTags`, `ActivationOwnedTags`), `Cost`,
+`Cooldown`, `Instancing`, `MaxRange` and `Tasks`, each task a `Type` and its `Params`
+(a `WaitAny` holds its children in `Params.Tasks`). `$schema`, `AsyncValidation` and
+`Metadata` are not written. The abilities are shared by every controller, as the effects
+are. With them, every ability that `world.grants`, an effect's `GrantedAbilities`, a
+`grant`, an `activate` or an `ungrant` names is one of them, and `Cost`, `Cooldown` and a
+task's `EffectClass` name effects of the world; the runner checks both, and
+`test_core_conformance.py` checks that every inline ability of the corpus is a valid
+ability entity. A scenario may hold an ability a runtime must refuse to grant, such as a
+`Cost` that is not `Instant` (§8.3): the runner does not refuse it, and the scenario
+says what the refusal does (§4.3, §9.8 rule 7; `E47`). An inline world without
+`abilities` activates nothing.
 
 A timeline entry is an application (`apply`) or an activation (`activate`):
 
@@ -476,6 +493,19 @@ the attribute the cost reads.
 For an `activate` entry, the `after` moment of a `state` check is the moment the
 attempt returns: after Commit (cost, cooldown, owned tags, §8.4) and after every task
 that completes during it (§10.7 rule 2), up to the first task that waits.
+
+Two more timeline entries need abilities, and take an optional `id` and `comment`:
+
+| Entry | Meaning |
+|---|---|
+| `{"at": 2, "trigger": "Fire"}` | The Input Action `Fire` triggers on the controller (§11.9 rule 4): it attempts each of its grants whose `InputID` is `Fire`, in grant order (§8.1), every one whether or not an earlier one activated. No device, no binding and no buffer: the entry is the trigger. It names its `controller` when there are several. Its `after` moment is after every attempt. A trigger names an Input Action that some grant of the scenario binds. |
+| `{"at": 1, "ungrant": "Strike", "handle": {"held_by": "s"}}` | `RemoveAbility` (§4.5) on the grant of the ability that an effect instance holds, named by `held_by` (and `entry`) as for `activate`. The call returns false and changes nothing (§9.8 rule 5; `E50`), so it has no event. A grant no instance holds is removed with `ungrant_at` instead. One controller in an inline world only. |
+
+Both are calls from outside an ability, processed with the applications and activations
+of their instant, in file order. Neither has an event of its own in a trace: a trigger's
+attempts are ability events whose `timeline` is the trigger's, and a refused
+`RemoveAbility` changes nothing. With several grants of one ability, a scenario observes
+which ones are active through their owned tags and costs, not through an `active` check.
 
 The harness around the runtime is part of what a scenario means:
 
@@ -590,8 +620,8 @@ the move-then-evaluate rule, and that a `scene` check stands alone.
 Events due at the same time are processed in this order (§9.3 rules 4 and 6, §10.7
 rule 8):
 
-1. timeline entries, in file order: applications, activations, moves and region
-   evaluations alike;
+1. timeline entries, in file order: applications, activations, input triggers,
+   `ungrant` calls, moves and region evaluations alike;
 2. explicit removals (`remove_at`) and cancellations (`cancel_at`), in timeline order;
 3. the waits due at that instant, in the order they began waiting, each followed at
    once by the tasks after it, up to the next task that waits;
@@ -656,6 +686,16 @@ For grants an adapter also needs:
 - to give a runtime's abilities for the names a core world uses: a core world has no
   ability entity, so the adapter makes one per name, with no cost, no cooldown and no
   task, which the runtime grants and never activates here.
+
+For abilities written inline (`world.abilities`, an engine part) an adapter also needs:
+
+- to give the runtime each ability as written, the same way it reads an ability entity
+  file, so that the runtime refuses what it must refuse (§8.3, §10.7) and reports it;
+- to activate by name with `TryActivateAbilityByName`, and by grant with
+  `TryActivateAbility` on the handle a `handle` names;
+- to deliver a `trigger` entry as the Action triggering on the controller (§11.9 rule 4),
+  with no device in between, and an `ungrant` entry as `RemoveAbility` on the handle its
+  `handle` names.
 
 Compare the results yourself, or write the observations to a file and let the runner
 compare them:
@@ -839,7 +879,8 @@ for the reference implementation, not for the format: see [Engine parts](#engine
   the controller holds, in which order and held by which instance. Activating them,
   by name or by input, cancelling an attempt when its grant is removed (§9.8 rule 4),
   `RemoveAbility` on a grant an instance holds (rule 5), a removal reached from the
-  removal (rule 6) and a refused grant (rule 7) need abilities and are engine parts.
+  removal (rule 6) and a refused grant (rule 7) need abilities and are engine parts:
+  `../engine/` `E37` to `E50`.
 - **Replication and prediction.**
 - **Persistence beyond one controller's save and restore.** Loading a document written
   in a scenario and the reasons a load is refused (§14.4.1), a save and restore inserted

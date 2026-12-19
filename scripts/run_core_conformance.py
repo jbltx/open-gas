@@ -253,8 +253,14 @@ def engine_parts(scenario: dict) -> list:
     if any(isinstance(effect.get("Duration"), dict) and not is_scalable(effect["Duration"])
            for effect in world.get("effects", [])):
         parts.append("an AttributeBased Duration written inline")
+    if "abilities" in world:
+        parts.append("abilities written inline")
     if any("activate" in step for step in scenario["timeline"]):
         parts.append("ability activation")
+    if any("trigger" in step for step in scenario["timeline"]):
+        parts.append("an input trigger")
+    if any("ungrant" in step for step in scenario["timeline"]):
+        parts.append("an `ungrant` entry")
     if any(e["check"] == "active" for e in scenario["expect"]):
         parts.append("an `active` check")
     if "scene" in world or "scene" in pack:
@@ -379,7 +385,8 @@ def engine_problems(scenario: dict, genres: Path | None = None) -> list:
             if step["id"] in kinds:
                 problems.append(f"{where}: duplicate timeline id {step['id']!r}")
             kinds[step["id"]] = next(k for k in ("activate", "apply", "move", "evaluate",
-                                                 "save", "restore", "load", "grant") if k in step)
+                                                 "save", "restore", "load", "grant", "trigger",
+                                                 "ungrant") if k in step)
     for number, step in enumerate(scenario["timeline"], start=1):
         # An activation that names one grant names it by a timeline entry.
         target = step.get("handle", {})
@@ -387,6 +394,7 @@ def engine_problems(scenario: dict, genres: Path | None = None) -> list:
             if key in target and kinds.get(target[key]) != wanted:
                 problems.append(f"timeline[{number}]: handle {key} {target[key]!r} is not the "
                                 f"id of a `{wanted}` entry")
+    problems += ability_problems(scenario, kinds)
     for number, expectation in enumerate(scenario["expect"], start=1):
         where = f"expect[{number}]"
         known(expectation.get("controller"), f"{where}: controller")
@@ -414,6 +422,67 @@ def engine_problems(scenario: dict, genres: Path | None = None) -> list:
             if last_evaluate.get(at, 0) < number:
                 problems.append(f"timeline[{number}]: the last `move` at t={at:g} is not "
                                 f"followed by an `evaluate` at that instant")
+    return problems
+
+
+def ability_problems(scenario: dict, kinds: dict) -> list:
+    """The names of an inline world's abilities (`world.abilities`): every ability a
+    grant, an activation or an `ungrant` names is one of them, every effect an
+    ability names is an effect of the world, every Input Action a `trigger` names is
+    bound to a grant, and every `held_by` of a `grants` check names an application.
+    Empty for a world without abilities. An ability a runtime must refuse to grant (a
+    `Cost` that is not Instant, an unknown task type) is not a problem here: the
+    scenario says that the runtime refuses it."""
+    world = scenario.get("world", {})
+    if "abilities" not in world:
+        return []
+    problems = []
+    names = [a["Name"] for a in world["abilities"]]
+    for duplicate in sorted({n for n in names if names.count(n) > 1}):
+        problems.append(f"duplicate ability name {duplicate!r}")
+    effects = {e["Name"] for e in world.get("effects", [])}
+
+    def tasks(listed):
+        for task in listed:
+            yield task
+            yield from tasks(task.get("Params", {}).get("Tasks", []))
+
+    for ability in world["abilities"]:
+        where = f"ability {ability['Name']!r}"
+        for key in ("Cost", "Cooldown"):
+            if key in ability and ability[key] not in effects:
+                problems.append(f"{where}: {key} names unknown effect {ability[key]!r}")
+        for task in tasks(ability.get("Tasks", [])):
+            effect = task.get("Params", {}).get("EffectClass")
+            if effect is not None and effect not in effects:
+                problems.append(f"{where}: task {task['Type']} names unknown effect {effect!r}")
+    grants = list(world.get("grants", []))
+    for effect in world.get("effects", []):
+        grants += effect.get("GrantedAbilities", [])
+    for grant in grants:
+        if grant["AbilityClass"] not in names:
+            problems.append(f"a grant names unknown ability {grant['AbilityClass']!r}")
+    inputs = {g["InputID"] for g in grants if "InputID" in g}
+    for number, step in enumerate(scenario["timeline"], start=1):
+        where = f"timeline[{number}]"
+        for key in ("activate", "grant", "ungrant"):
+            if key in step and step[key] not in names:
+                problems.append(f"{where}: {key} names unknown ability {step[key]!r}")
+        if "input" in step:
+            inputs.add(step["input"])
+    for number, step in enumerate(scenario["timeline"], start=1):
+        if "trigger" in step and step["trigger"] not in inputs:
+            problems.append(f"timeline[{number}]: trigger {step['trigger']!r} is the InputID "
+                            f"of no grant")
+    for number, expectation in enumerate(scenario["expect"], start=1):
+        for listed in expectation.get("grants", []) if expectation["check"] == "grants" else []:
+            if "held_by" in listed and kinds.get(listed["held_by"]) != "apply":
+                problems.append(f"expect[{number}]: held_by {listed['held_by']!r} is not the id "
+                                f"of an `apply` entry")
+            if listed["ability"] not in names:
+                problems.append(f"expect[{number}]: lists unknown ability {listed['ability']!r}")
+        if expectation["check"] == "active" and expectation["ability"] not in names:
+            problems.append(f"expect[{number}]: names unknown ability {expectation['ability']!r}")
     return problems
 
 
