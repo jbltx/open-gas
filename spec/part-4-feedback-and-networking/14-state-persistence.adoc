@@ -9,7 +9,7 @@ UGAS defines a persistence protocol so that the runtime state of a Gameplay Cont
 - _Server migration_ — transferring authoritative GC state between server processes
 - _Replay systems_ — recording and replaying gameplay state at arbitrary points
 
-A save is faithful. Take a world, capture it at an instant, restore the capture into a world created from the same data, and give both worlds the same later calls. Both MUST then produce the same later events: the same events in the same order, at the same times and with the same values, to the runtime's time resolution (§9.3 rule 7). Three things are outside this rule: an ability that is active at the capture (§14.2), state that belongs to the host (held input, a position the host has not reported), and the random draws of a periodic execution after a load (§9.5.1), whose streams a save does not hold yet. This last exception is to be closed by a later version of this section.
+A save is faithful. Take a world, capture it at an instant, restore the capture into a world created from the same data, and give both worlds the same later calls. Both MUST then produce the same later events: the same events in the same order, at the same times and with the same values, to the runtime's time resolution (§9.3 rule 7). Two things are outside this rule: an ability that is active at the capture (§14.2), and state that belongs to the host (held input, a position the host has not reported). Random draws are inside it for a snapshot that holds its streams: a save holds the streams the later draws come from (§14.3.6). When a GC that draws is saved without its controller stream, the draws after a load are not covered.
 
 A capture is a call made at its instant, like a region evaluation (§17.4). It closes the instant (§14.2). That is its only effect on the captured world.
 
@@ -42,6 +42,8 @@ A complete GC snapshot MUST contain these four components, and they are the only
 | 4 — after abilities
 |===
 
+A random stream is not a fifth component. It is part of its holder (§9.5 rule 3) and is saved on it: the controller stream on the snapshot, an effect stream on its record (§14.3.6).
+
 The following state is _derived_. It is recomputed on restore and is never read from the snapshot:
 
 [cols="2,5",options="header"]
@@ -62,7 +64,7 @@ The following state is _derived_. It is recomputed on restore and is never read 
 | Not captured. A GC's `Team` is part of what it is created from (§17.2): a restored GC takes it from its configuration or placement again. A world save names the team of an instance that is not a placement of its scene (§14.6).
 
 | In-progress ability activations
-| Not captured. A snapshot holds no ability in progress. It holds the state the GC would have if every active attempt had been cancelled at the capture instant (§8.6). The capture computes that state without changing the GC: the captured GC goes on with its abilities active. No attempt and no task state is written, and every grant is restored inactive. For each active attempt the snapshot leaves out its `ActivationOwnedTags` effect, and every running and waiting instance of each effect named by a `RemoveEffectFromOwner` task after the attempt's waiting task. Those are the cleanup tasks a cancel runs (§10.7 rule 5): `RemoveEffectFromOwner` is the only one in the core vocabulary. Everything else is captured as it stands: the cost and cooldown effects applied at Commit, and every effect a task applied that no remaining cleanup task removes (§10.7 rule 4). An attempt that has not committed (§8.8.5) has applied nothing and leaves nothing out. End handlers and the cleanup of extension tasks are code and do not run at the capture: a title whose own code must run when an ability stops cancels the ability before it captures. This is the exception of §14.1: after a load the GC continues as if its abilities had been cancelled at the capture, with no event.
+| Not captured. A snapshot holds no ability in progress. It holds the state the GC would have if every active attempt had been cancelled at the capture instant (§8.6). The capture computes that state without changing the GC: the captured GC goes on with its abilities active. No attempt and no task state is written, and every grant is restored inactive. For each active attempt the snapshot leaves out its `ActivationOwnedTags` effect, and every running and waiting instance of each effect named by a `RemoveEffectFromOwner` task after the attempt's waiting task. Those are the cleanup tasks a cancel runs (§10.7 rule 5): `RemoveEffectFromOwner` is the only one in the core vocabulary. Everything else is captured as it stands: the cost and cooldown effects applied at Commit, and every effect a task applied that no remaining cleanup task removes (§10.7 rule 4). An attempt that has not committed (§8.8.5) has applied nothing and leaves nothing out. End handlers and the cleanup of extension tasks are code and do not run at the capture: a title whose own code must run when an ability stops cancels the ability before it captures. No activation stream is written: it ends with its attempt, and every effect the attempt applied holds its own stream (§9.5 rule 3). Computing the state as if cancelled draws nothing. This is the exception of §14.1: after a load the GC continues as if its abilities had been cancelled at the capture, with no event.
 
 | Input
 | Not captured. Held inputs, the input buffer and which GC a player controls belong to the host (§11.9). After a load every input is released.
@@ -103,6 +105,9 @@ struct GCSnapshot {
 
   /** The regions the GC is a member of, in the order the regions are declared (§18.3). Absent: none. */
   Regions?: RegionMembership[];
+
+  /** The GC's controller stream (§14.3.6). Absent: the restore leaves the controller stream as it is. */
+  Stream?: StreamState;
 }
 
 struct SerializedAttributeSet {
@@ -111,6 +116,20 @@ struct SerializedAttributeSet {
 
   /** One entry per attribute registered in the set */
   Attributes: SerializedAttribute[];
+}
+
+struct StreamState {
+  /** RNG profile name (§9.5.1): `ugas-pcg32-v1` for the reference profile */
+  Profile: string;
+
+  /** Generator state: unsigned 64-bit, as a decimal string */
+  State: string;
+
+  /** Stream increment: unsigned 64-bit and odd, as a decimal string */
+  Increment: string;
+
+  /** Raw words drawn so far. The two initialization steps are not counted. */
+  Draws: integer;
 }
 
 struct SerializedAttribute {
@@ -208,6 +227,9 @@ struct ActiveEffectRecord {
 
   /** SetByCaller magnitudes supplied at application time, keyed by data tag */
   SetByCallerMagnitudes?: Map<string, number>;
+
+  /** The instance's effect stream (§14.3.6). Present if and only if the effect has `Executions`. */
+  Stream?: StreamState;
 }
 ----
 
@@ -305,6 +327,18 @@ A merged effect is a single logical instance regardless of how many times it was
 
 A world load ranks the restored instances by `ActivationOrder`, across all its controllers. A restore of one snapshot into a world that already runs, and not as part of a world load, does not read `ActivationOrder`: the restored instances rank after every instance already active in that world, in record order.
 
+===== 14.3.6 Random Stream
+
+A stream is saved with its holder, as a `StreamState` (§9.5.1): the profile, the state, the increment and the number of raw words drawn. A snapshot has no table of streams and no stream has a name. `GCSnapshot.Stream` is the GC's controller stream. A record's `Stream` is the effect stream of that instance (§9.5 rule 3).
+
+A runtime whose GC has a controller stream MUST write it in `Stream`, whether or not anything has drawn from it. That includes a Seed the runtime picked because the host gave none (§9.5 rule 5): from then on it is state like any other. A snapshot without `Stream` says nothing about the controller stream: a restore leaves the controller stream of the GC it is made into as it is.
+
+A record carries `Stream` exactly when its effect has `Executions`. A waiting record carries the stream it was given when it was applied, with `Draws` `0`: it took its seed then and has executed nothing. A `RunInMerge` record carries the stream of its first application.
+
+A snapshot holds no activation stream. No ability is in progress in a save (§14.2), an activation stream ends with its attempt, and every effect an attempt applied holds its own stream.
+
+The next word depends on `State` and `Increment` alone. `Draws` is a count for checks and reports. `State` and `Increment` are unsigned 64-bit values written as decimal strings, never as JSON numbers (§9.5.1).
+
 ==== 14.4 Restoration Protocol
 
 Restoring a GC from a snapshot MUST follow this sequence:
@@ -312,9 +346,9 @@ Restoring a GC from a snapshot MUST follow this sequence:
 [start=0]
 0. **Check.** Check the document as a whole (§14.4.1). Nothing below runs for a document that is refused.
 
-1. **Restore Attribute Base Values.** For each `SerializedAttributeSet`, set each attribute's stored Base Value to the serialized `BaseValue`, verbatim. The value MUST NOT be clamped on load: bounds can depend on modifiers that are not restored yet, and a stored Base is only ever clamped by the Base Value write rule of §5.4. Do NOT recompute Current Values yet.
+1. **Restore Attribute Base Values.** For each `SerializedAttributeSet`, set each attribute's stored Base Value to the serialized `BaseValue`, verbatim. The value MUST NOT be clamped on load: bounds can depend on modifiers that are not restored yet, and a stored Base is only ever clamped by the Base Value write rule of §5.4. Do NOT recompute Current Values yet. Install the controller stream from `Stream`, when the snapshot has one (§14.3.6).
 
-2. **Re-apply Active Effects.** For each `ActiveEffectRecord`, reconstruct the `EffectSpec` from the stored `EffectClass` definition, `Level`, `SetByCallerMagnitudes`, and `CapturedAttributes`, and create its instance on the GC using the restoration overrides (handle from `Handle`, duration from `RemainingDuration`, periodic state from `PeriodicState`, queue position from `ExecutionPolicyState`). Modifiers are added, Tags are granted and Abilities are granted exactly as for a normal application, but timers are initialized from the serialized state rather than from the effect's configured values, and the application-time side effects listed below are suppressed. After a restore the GC issues handles above `LastEffectHandle`.
+2. **Re-apply Active Effects.** For each `ActiveEffectRecord`, reconstruct the `EffectSpec` from the stored `EffectClass` definition, `Level`, `SetByCallerMagnitudes`, and `CapturedAttributes`, and create its instance on the GC using the restoration overrides (handle from `Handle`, duration from `RemainingDuration`, periodic state from `PeriodicState`, queue position from `ExecutionPolicyState`, stream from `Stream`). Modifiers are added, Tags are granted and Abilities are granted exactly as for a normal application, but timers are initialized from the serialized state rather than from the effect's configured values, and the application-time side effects listed below are suppressed. After a restore the GC issues handles above `LastEffectHandle`. No seed is drawn for a restored instance: a restore is not an application (§9.5 rule 3).
 
 3. **Restore Granted Abilities.** Re-grant abilities that were not sourced from an active effect. Effect-granted abilities are restored automatically in step 2.
 
@@ -342,6 +376,7 @@ function RestoreGC(gc: GameplayController, snapshot: GCSnapshot): void {
       attrSet.RestoreBaseValue(attr.Name, attr.BaseValue);
     }
   }
+  if (snapshot.Stream) gc.RestoreControllerStream(snapshot.Stream);   // §14.3.6
 
   // 2. Serialized effects — a RunInSequence queue is rebuilt in QueueIndex order
   for (const record of InQueueOrder(snapshot.ActiveEffects)) {
@@ -350,7 +385,8 @@ function RestoreGC(gc: GameplayController, snapshot: GCSnapshot): void {
       RestoredHandle: record.Handle,
       ResumeRemainingDuration: record.RemainingDuration,
       ResumePeriodicState: record.PeriodicState,
-      ResumeExecutionPolicyState: record.ExecutionPolicyState
+      ResumeExecutionPolicyState: record.ExecutionPolicyState,
+      ResumeStream: record.Stream                // installed as is; no seed is drawn
     });
   }
   gc.SetLastEffectHandle(snapshot.LastEffectHandle ?? GreatestHandle(snapshot.ActiveEffects));
@@ -387,13 +423,13 @@ A load is all or nothing. It checks the whole document before it changes anythin
 | `Version` is not one the runtime reads.
 
 | `malformed`
-| The document breaks a rule of its form that needs no game data: a required field is missing or has the wrong type; a `Handle` is used twice in one snapshot; the `QueueIndex` values of one `EffectClass` are not `0 .. n−1`; a waiting record has a `PeriodElapsed` or an `ExecutionCount` that is not `0`; a `Regions` entry names a handle that no record has; a `LastEffectHandle` is below a `Handle`; a waiting record carries an `ActivationOrder`; the `ActivationOrder` values of one snapshot repeat or do not ascend along its running records (§14.3.5). In a world save, also: a running record without an `ActivationOrder`; an `ActivationOrder` used twice in the save; an `InstanceId` used twice; a snapshot whose `OwnerActorID` is not its `InstanceId`.
+| The document breaks a rule of its form that needs no game data: a required field is missing or has the wrong type; a `Handle` is used twice in one snapshot; the `QueueIndex` values of one `EffectClass` are not `0 .. n−1`; a waiting record has a `PeriodElapsed` or an `ExecutionCount` that is not `0`; a `Regions` entry names a handle that no record has; a `LastEffectHandle` is below a `Handle`; a waiting record carries an `ActivationOrder`; the `ActivationOrder` values of one snapshot repeat or do not ascend along its running records (§14.3.5); a `Stream` whose `State` or `Increment` is above 2^64−1, or whose `Increment` is even; a waiting record whose `Stream.Draws` is not `0` (§14.3.6). In a world save, also: a running record without an `ActivationOrder`; an `ActivationOrder` used twice in the save; an `InstanceId` used twice; a snapshot whose `OwnerActorID` is not its `InstanceId`.
 
 | `unknown-reference`
-| The document names something the restoring data does not have: an Attribute Set, an Attribute, an effect, an ability, a region, a scene, a controller configuration, a placement. Also an `OwnerActorID` that is not the identity of the GC restored into.
+| The document names something the restoring data does not have: an Attribute Set, an Attribute, an effect, an ability, a region, a scene, a controller configuration, a placement. Also an `OwnerActorID` that is not the identity of the GC restored into, and a `Stream` whose `Profile` the runtime does not implement.
 
 | `content-mismatch`
-| A record disagrees with the definition it names: another `DurationPolicy`; a `PeriodicState` on an effect without a `Period`, or none on an effect with one; a `PeriodElapsed` that is not below the `Period`; an `ExecutionPolicyState` on an effect that is not `RunInSequence`, or none on one that is; two records of one `RunInMerge` effect. Also a magnitude that cannot be evaluated from the record (a missing `SetByCaller` key, a missing captured value, a curve the runtime cannot resolve, §9.4.2), and a registered Attribute for which the snapshot has no Base Value.
+| A record disagrees with the definition it names: another `DurationPolicy`; a `PeriodicState` on an effect without a `Period`, or none on an effect with one; a `PeriodElapsed` that is not below the `Period`; an `ExecutionPolicyState` on an effect that is not `RunInSequence`, or none on one that is; two records of one `RunInMerge` effect; a `Stream` on an effect without `Executions`, or none on one that has (§14.3.6). Also a magnitude that cannot be evaluated from the record (a missing `SetByCaller` key, a missing captured value, a curve the runtime cannot resolve, §9.4.2), and a registered Attribute for which the snapshot has no Base Value.
 
 | `dependency-cycle`
 | The live magnitudes of the restored running and waiting instances, with the attribute-referenced bounds (§5.4), form a cycle (§9.4.2).
@@ -478,11 +514,11 @@ A record that expires during the gap is dropped, and its handle is removed from 
 
 `AdvanceOfflineTime` works on one snapshot. A title that advances a world save (§14.6) advances every snapshot of it by the same elapsed tick time and adds that time to the save's `Time`. Records that start during the gap, across the snapshots, take their `ActivationOrder` values by start time; at equal start times, by the order of their instances in `Instances`, then by their order in the snapshot.
 
-Whether to execute the missed periodic executions (batch-fire the ones that fell in the gap, including those of effects that expired during it) or to discard the returned list and only keep the advanced timers is a game-design decision. The spec does not mandate either behavior; implementations SHOULD document their choice. An implementation that executes them MUST do so in the returned order — chronological, periodic executions before an expiry due at the same time, ties in activation order (§9.3, §14.3) — and adds each one to the instance's `ExecutionCount`; one that discards them leaves `ExecutionCount` unchanged.
+Whether to execute the missed periodic executions (batch-fire the ones that fell in the gap, including those of effects that expired during it) or to discard the returned list and only keep the advanced timers is a game-design decision. The spec does not mandate either behavior; implementations SHOULD document their choice. An implementation that executes them MUST do so in the returned order — chronological, periodic executions before an expiry due at the same time, ties in activation order (§9.3, §14.3) — and adds each one to the instance's `ExecutionCount`; one that discards them leaves `ExecutionCount` unchanged. An implementation that executes them draws from each instance's stream as those executions would have, in the returned order. One that discards them draws nothing and leaves every `Stream` as it was.
 
 ==== 14.6 World Save
 
-A world save is the state of every GC of a world, and what they share.
+A world save is the state of every GC of a world, and what they share. A world save holds no stream of its own: every stream is in the snapshot of the GC that holds it (§14.3.6).
 
 [source,typescript]
 ----

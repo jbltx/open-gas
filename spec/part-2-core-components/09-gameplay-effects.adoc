@@ -592,7 +592,7 @@ Execution Calculations frequently make randomized decisions — a critical-hit r
 
 . *Seeded, deterministic stream.* Any randomness consumed during a *predicted* Execution Calculation MUST be drawn from the deterministic RNG stream exposed as `context.RNG`. That stream is the effect stream of rule 3. Under prediction it descends from the activation's `PredictionKey.Seed` (§13.8.1) by the steps of rule 3 alone, so that the predicting client and the authoritative server, starting from the same server-coordinated seed, produce identical results and no rollback is caused by RNG drift alone.
 . *No ambient randomness.* Implementations MUST NOT consume gameplay-affecting randomness during prediction from any source other than `context.RNG` (this mirrors the prohibition in §13.8.1). A bare `RandomFloat()`-style global, a thread-local PRNG, wall-clock time, or any other non-seeded source MUST NOT be used for a roll that influences gameplay state.
-. *Streams and their holders (reproducibility).* A stream is one position in one sequence of the profile (§9.5.1). The runtime owns every stream. Each stream has exactly one holder and is part of that holder's state: it is created with the holder, checkpointed with it, and released when the holder ends. A stream has no name of its own; where one is needed it is named by its holder. There are three kinds:
+. *Streams and their holders (reproducibility).* A stream is one position in one sequence of the profile (§9.5.1). The runtime owns every stream. Each stream has exactly one holder and is part of that holder's state: it is created with the holder, checkpointed with it, saved with it (§14.3.6), and released when the holder ends. A stream has no name of its own; where one is needed it is named by its holder. There are three kinds:
 +
 --
 * The _controller stream_. Each GC holds one. It is the stream of the Seed the GC is given when it is created, and Sub 0. On a network the authority gives the Seed; in standalone play the host does (rule 5).
@@ -649,7 +649,7 @@ and step again. Initialization's two steps do not count as gameplay draws. Sub r
 unsigned decimal strings in JSON (never lossy JSON numbers); a binary encoding uses eight
 little-endian bytes. Stream state consists of profile, state, increment, and raw-draw count.
 In JSON it is the object `{"Profile", "State", "Increment", "Draws"}`: `Profile` the profile
-name, `State` and `Increment` unsigned decimal strings, `Draws` the number of raw words drawn.
+name, `State` and `Increment` unsigned decimal strings, `Draws` the number of raw words drawn. A save holds a stream in this shape (§14.3.6).
 
 A _derived seed_ is how one stream starts another (§9.5 rule 3). It is an operation of this
 profile. Draw two raw words from the parent stream, `high` then `low`. The seed is
