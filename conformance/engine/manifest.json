@@ -49,6 +49,8 @@
     "E47-a-refused-grant-does-not-fail-the-effect",
     "E48-a-region-lends-an-ability-at-its-entrys-level",
     "E49-activation-by-name-takes-the-first-grant-that-activates",
-    "E50-a-grant-an-instance-holds-is-not-removed-by-handle"
+    "E50-a-grant-an-instance-holds-is-not-removed-by-handle",
+    "E51-a-title-grant-made-first-is-attempted-first",
+    "E52-activation-by-handle-runs-the-grant-it-names"
   ]
 }

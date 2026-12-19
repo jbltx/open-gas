@@ -80,6 +80,8 @@ scenario is wrong, and the specification decides which.
 | `E48` | A region's effect lends an ability at its entry's `Level`; leaving cancels it and takes the grant | §9.8, §17.4 |
 | `E49` | Activation by name tries the grants of the ability in grant order and stops at the first that activates | §8.1, §8.3 |
 | `E50` | `RemoveAbility` on a grant an effect instance holds returns false and changes nothing | §4.5, §9.8 rule 5 |
+| `E51` | An Input Action attempts its grants in grant order: a title grant made before an effect's grant comes first | §8.1, §11.9 rule 4 |
+| `E52` | Activation by handle runs the grant it names, not the first in grant order, and does not fall back to another grant | §8.1, §8.3 |
 
 `E05`, `E06` and `E28` only tell a runtime apart when the clock is advanced in large
 steps as well as small ones. Run them, like the core corpus, at several step sizes.
@@ -93,8 +95,8 @@ decided at its turn and not computed again (§17.4 rule 6), `E33` that an evalua
 precedes the expiries of its instant (§17.4 rule 5), and `E35` that a box's
 `Orientation` is applied as `q v q*` (§17.4, "Shape placement").
 
-`E37` to `E50` write their abilities inline (`world.abilities`), and `E42`, `E44` and
-`E50` use the `trigger` and `ungrant` entries: see "Ability activation" in the core
+`E37` to `E52` write their abilities inline (`world.abilities`), and `E42`, `E44`, `E50`
+and `E51` use the `trigger` and `ungrant` entries: see "Ability activation" in the core
 README. Beyond what earlier E scenarios need, a runtime's driver adds three things for
 them: it builds each inline ability as it would build an ability entity file, refusing
 what the runtime must refuse (`E47`); it delivers a `trigger` straight to the controller

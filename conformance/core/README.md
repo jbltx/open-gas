@@ -306,7 +306,7 @@ The three moments of a `state` check:
 
 For a `restore` entry, `after` is the state once the restore returned, and `before`
 the state it replaced. For a `grant` entry, `after` is the state once `GrantAbility`
-returned.
+returned. For an `ungrant` entry, `after` is the state once `RemoveAbility` returned.
 
 `after` and `before` exist because §9.3 rule 4 orders the events of one instant, and
 some rules can only be observed between two of them.
@@ -485,7 +485,7 @@ Two checks:
 | `check` | Fields | Asserts |
 |---|---|---|
 | `activation` | `id`, `outcome` | What an `activate` entry's attempt did (§8.2): `activated` when it committed and the ability became active, even if its tasks all completed at once and it has ended since; `rejected` when a §8.3 check or the Commit failed and nothing changed. |
-| `active` | `at`, `ability`, `active`, `controller` | Whether the controller's grant of the ability has an active attempt after every event due at or before `at`. |
+| `active` | `at`, `ability`, `active`, `controller` | Whether the controller's grant of the ability has an active attempt after every event due at or before `at`. It is false when the controller holds no grant of the ability. |
 
 An attempt has no reason: `TryActivateAbility` answers with a boolean, and the
 specification names no failure codes. A scenario that means "rejected because it is on
@@ -508,6 +508,13 @@ of their instant, in file order. Neither has an event of its own in a trace: a t
 attempts are ability events whose `timeline` is the trigger's, and a refused
 `RemoveAbility` changes nothing. With several grants of one ability, a scenario observes
 which ones are active through their owned tags and costs, not through an `active` check.
+
+One more check observes an `ungrant` entry by its `id`, as `application` observes an
+`apply` entry:
+
+| `check` | Fields | Asserts |
+|---|---|---|
+| `ungrant` | `id`, `removed` | What an `ungrant` entry's `RemoveAbility` call returned (§4.5): `true` when it removed the grant, `false` when it changed nothing (§9.8 rule 5; `E50`). |
 
 The harness around the runtime is part of what a scenario means:
 
@@ -718,6 +725,7 @@ python scripts/run_core_conformance.py --results observed.json
 | `affordable` | `{"affordable": boolean}` |
 | `activation` | `{"outcome": "activated" \| "rejected"}` |
 | `active` | `{"active": boolean}` |
+| `ungrant` | `{"removed": boolean}` |
 | `scene` | `{"loaded": false}` when the runtime refused the scene, `{"loaded": true}` when it loaded it |
 | `saved` | `{"document": <the GCSnapshot the save wrote>}` |
 | `grants` | `{"grants": [{"ability": …, "level": integer, "input"?: …, "held_by"?: id}, …]}`, every grant in grant order |
@@ -928,7 +936,7 @@ for the reference implementation, not for the format: see [Engine parts](#engine
   by name or by input, cancelling an attempt when its grant is removed (§9.8 rule 4),
   `RemoveAbility` on a grant an instance holds (rule 5), a removal reached from the
   removal (rule 6) and a refused grant (rule 7) need abilities and are engine parts:
-  `../engine/` `E37` to `E50`.
+  `../engine/` `E37` to `E52`.
 - **Replication and prediction.**
 - **Persistence beyond one controller's save and restore.** Loading a document written
   in a scenario and the reasons a load is refused (§14.4.1), a save and restore inserted

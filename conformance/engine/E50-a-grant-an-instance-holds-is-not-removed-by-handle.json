@@ -82,6 +82,11 @@
       "outcome": "activated"
     },
     {
+      "check": "ungrant",
+      "id": "drop",
+      "removed": false
+    },
+    {
       "check": "grants",
       "after": "drop",
       "grants": [

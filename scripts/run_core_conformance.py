@@ -269,6 +269,8 @@ def engine_parts(scenario: dict) -> list:
         parts.append("an `ungrant` entry")
     if any(e["check"] == "active" for e in scenario["expect"]):
         parts.append("an `active` check")
+    if any(e["check"] == "ungrant" for e in scenario["expect"]):
+        parts.append("an `ungrant` check")
     if "scene" in world or "scene" in pack:
         parts.append("a scene")
     if any("move" in step for step in scenario["timeline"]):
@@ -411,7 +413,8 @@ def engine_problems(scenario: dict, genres: Path | None = None) -> list:
             if key in expectation and expectation[key] not in kinds:
                 problems.append(f"{where}: {key} names unknown timeline id "
                                 f"{expectation[key]!r}")
-        wanted = {"application": "apply", "activation": "activate"}.get(expectation["check"])
+        wanted = {"application": "apply", "activation": "activate",
+                  "ungrant": "ungrant"}.get(expectation["check"])
         if wanted and kinds.get(expectation["id"]) != wanted:
             problems.append(f"{where}: id {expectation['id']!r} is not the id of an "
                             f"`{wanted}` entry")
@@ -1599,6 +1602,10 @@ def compare(expectation: dict, observed, rel_tol: float = REL_TOL,
         if observed.get("outcome") != expectation["outcome"]:
             problems.append(f"outcome: expected {expectation['outcome']!r}, got "
                             f"{observed.get('outcome')!r}")
+    elif check == "ungrant":
+        if observed.get("removed") is not expectation["removed"]:
+            problems.append(f"removed: expected {expectation['removed']!r}, got "
+                            f"{observed.get('removed')!r}")
     elif check == "active":
         if observed.get("active") is not expectation["active"]:
             problems.append(f"active: expected {expectation['active']!r}, got "

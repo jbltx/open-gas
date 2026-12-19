@@ -574,7 +574,7 @@ check("the engine scenarios cover every engine part",
                      "ability activation", "an `active` check",
                      "an AttributeBased Duration written inline", "a scene", "a `move` entry",
                      "a region evaluation", "abilities written inline", "an input trigger",
-                     "an `ungrant` entry"}, f"got {sorted(parts_seen)}")
+                     "an `ungrant` entry", "an `ungrant` check"}, f"got {sorted(parts_seen)}")
 check("an AttributeBased Duration written inline is an engine part, a curve Duration is not",
       R.engine_parts({"world": {"effects": [{"Duration": {"Type": "AttributeBased",
                                                           "BackingAttribute": "Focus"}}]},
@@ -599,7 +599,7 @@ check("so the engine corpus without --results exits 1, with a summary that count
 def echo(scenario):
     """The observations of a runtime that agrees with every expectation."""
     keys = ("current", "base", "tags", "all_tags", "count", "outcome", "sequence",
-            "affordable", "active", "loaded", "grants")
+            "affordable", "active", "loaded", "grants", "removed")
     return [{k: e[k] for k in keys if k in e} for e in scenario["expect"]]
 agreeing = json.loads(json.dumps({s["id"]: echo(s) for s in engine}))
 agreed = R.run(ENGINE, GENRES, agreeing)
@@ -2164,12 +2164,12 @@ with tempfile.TemporaryDirectory(prefix="ugas-genres-") as tmp:
           len(failures) == 1 and "AttributeSets are ['ShooterCombatSet']" in failures[0],
           f"got {failures!r}")
 
-# Engine scenarios of abilities granted by an effect (E37 to E50): abilities written
+# Engine scenarios of abilities granted by an effect (E37 to E52): abilities written
 # inline, an input trigger, and RemoveAbility on a grant an instance holds.
-print("\n== 21. Engine scenarios of abilities granted by an effect (E37 to E50) ==")
-GRANT_IDS = {s["id"][:3]: s["id"] for s in engine if "E37" <= s["id"][:3] <= "E50"}
-check("the effect-grant engine scenarios are E37 to E50, all listed",
-      sorted(GRANT_IDS) == [f"E{n}" for n in range(37, 51)], f"got {sorted(GRANT_IDS)}")
+print("\n== 21. Engine scenarios of abilities granted by an effect (E37 to E52) ==")
+GRANT_IDS = {s["id"][:3]: s["id"] for s in engine if "E37" <= s["id"][:3] <= "E52"}
+check("the effect-grant engine scenarios are E37 to E52, all listed",
+      sorted(GRANT_IDS) == [f"E{n}" for n in range(37, 53)], f"got {sorted(GRANT_IDS)}")
 check("each of them writes its abilities inline",
       all("abilities written inline" in R.engine_parts(by_id[i]) for i in GRANT_IDS.values()))
 ABILITY_SCHEMA = Draft7Validator(json.loads((ROOT / "schemas" / "gameplay_ability.json").read_text(encoding="utf-8")))
@@ -2252,6 +2252,20 @@ expect_engine_failure("an ungrant names an ability of the world", DROP,
 expect_engine_failure("a scene does not ungrant (one controller only)", FORGE,
                       lambda s: s["timeline"].append({"at": 4.5, "ungrant": "Temper", "handle": {"position": 0}}),
                       "timeline/6")
+check("a runtime whose RemoveAbility removes a grant an instance holds fails E50",
+      "removed: expected False" in engine_results(
+          lambda r: observation(r, DROP, "ungrant").update({"removed": True})))
+expect_engine_failure("an ungrant check names an `ungrant` entry", DROP,
+                      lambda s: next(e for e in s["expect"] if e["check"] == "ungrant").update({"id": "strike"}),
+                      "id 'strike' is not the id of an `ungrant` entry")
+expect_engine_failure("an ungrant check says whether the grant was removed", DROP,
+                      lambda s: next(e for e in s["expect"] if e["check"] == "ungrant").pop("removed"),
+                      "expect/")
+expect_engine_failure("an inline world without abilities has no ungrant check", LEVEL,
+                      lambda s: (s["world"].pop("abilities"), s["timeline"].clear(),
+                                 s["expect"].clear(),
+                                 s["expect"].append({"check": "ungrant", "id": "x", "removed": False})),
+                      "expect/0")
 expect_failure("no core scenario triggers an input",
                edit(H["H01"], lambda s: s["timeline"].append({"at": 4.5, "trigger": "Special"})),
                "timeline/")

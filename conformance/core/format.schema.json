@@ -36,7 +36,7 @@
             "items": {
               "if": {"properties": {"check": {"enum": ["state", "executions", "events", "affordable", "active"]}}},
               "then": {"required": ["controller"]},
-              "else": {"properties": {"check": {"not": {"enum": ["saved", "load", "grants"]}}}}
+              "else": {"properties": {"check": {"not": {"enum": ["saved", "load", "grants", "ungrant"]}}}}
             }
           }
         }
@@ -80,7 +80,7 @@
       "then": {
         "properties": {
           "timeline": {"items": {"not": {"anyOf": [{"required": ["grant"]}, {"required": ["ungrant"]}]}}},
-          "expect": {"items": {"properties": {"check": {"not": {"const": "grants"}}}}}
+          "expect": {"items": {"properties": {"check": {"not": {"enum": ["grants", "ungrant"]}}}}}
         }
       }
     },
@@ -90,7 +90,7 @@
       "then": {
         "properties": {
           "timeline": {"items": {"not": {"anyOf": [{"required": ["activate"]}, {"required": ["trigger"]}, {"required": ["ungrant"]}]}}},
-          "expect": {"items": {"properties": {"check": {"not": {"enum": ["activation", "active"]}}}}}
+          "expect": {"items": {"properties": {"check": {"not": {"enum": ["activation", "active", "ungrant"]}}}}}
         }
       }
     }
@@ -1000,6 +1000,18 @@
             "check": {"const": "activation"},
             "id": {"type": "string"},
             "outcome": {"enum": ["activated", "rejected"]},
+            "comment": {"type": "string"}
+          }
+        },
+        {
+          "description": "What an `ungrant` entry's RemoveAbility call returned (4.5): `true` when it removed the grant, `false` when it changed nothing (9.8 rule 5). Engine part.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check", "id", "removed"],
+          "properties": {
+            "check": {"const": "ungrant"},
+            "id": {"type": "string"},
+            "removed": {"type": "boolean"},
             "comment": {"type": "string"}
           }
         },
