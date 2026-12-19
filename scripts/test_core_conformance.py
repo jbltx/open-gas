@@ -576,7 +576,8 @@ check("the engine scenarios cover every engine part",
                      "an AttributeBased Duration written inline", "a scene", "a `move` entry",
                      "a region evaluation", "abilities written inline", "an input trigger",
                      "an `ungrant` entry", "an `ungrant` check", "a `destroy` entry",
-                     "a controller `seed`", "a `seed` on an `activate` entry"},
+                     "a controller `seed`", "a `seed` on an `activate` entry",
+                     "a world save", "a snapshot of one controller among several"},
       f"got {sorted(parts_seen)}")
 by_id_engine = {s["id"]: s for s in engine}
 by_id_all = {**{s["id"]: s for s in scenarios}, **by_id_engine}
@@ -606,11 +607,22 @@ def echo(scenario):
     keys = ("current", "base", "tags", "all_tags", "count", "outcome", "sequence",
             "affordable", "active", "loaded", "grants", "removed", "reason")
     return [{k: e[k] for k in keys if k in e} for e in scenario["expect"]]
-agreeing = json.loads(json.dumps({s["id"]: echo(s) for s in engine}))
+# A world save or a snapshot is a document a runtime writes, which `echo` cannot make
+# from the expectations: those scenarios (E70 to E101) are left out of the echoed
+# results, and out of what the copies of the engine corpus below report. The
+# observations of a world save are tested on their own (`GOOD_WORLD`).
+SAVING = {s["id"] for s in engine
+          if {"a world save", "a snapshot of one controller among several"} & set(R.engine_parts(s))}
+check("the scenarios that write a world save or one controller's snapshot are E70 to E101",
+      sorted(i[:4].rstrip("-") for i in SAVING) == sorted(f"E{n}" for n in range(70, 102)),
+      f"got {sorted(SAVING)}")
+echoed = [s for s in engine if s["id"] not in SAVING]
+agreeing = json.loads(json.dumps({s["id"]: echo(s) for s in echoed}))
 agreed = R.run(ENGINE, GENRES, agreeing)
+agreed_failures = [f for f in agreed["failures"] if f.split(":")[0] not in SAVING]
 check("a runtime's observations of the engine corpus are compared without the reference",
-      agreed["failures"] == [] and agreed["checks"] == sum(len(s["expect"]) for s in engine),
-      f"got {agreed['failures'][:2]!r}")
+      agreed_failures == [] and agreed["checks"] == sum(len(s["expect"]) for s in echoed),
+      f"got {agreed_failures[:2]!r}")
 def engine_results(change):
     results = copy.deepcopy(agreeing)
     change(results)
@@ -640,7 +652,8 @@ def engine_broken(mutate):
         shutil.copytree(ENGINE, corpus)
         mutate(corpus)
         try:
-            return R.run(corpus, GENRES, copy.deepcopy(agreeing))["failures"]
+            return [f for f in R.run(corpus, GENRES, copy.deepcopy(agreeing))["failures"]
+                    if f.split(":")[0] not in SAVING]
         except R.CorpusError as exc:
             return str(exc).splitlines()
 def expect_engine_failure(label, scenario_id, change, *needles):
@@ -648,13 +661,13 @@ def expect_engine_failure(label, scenario_id, change, *needles):
     text = "\n".join(problems)
     check(label, bool(problems) and all(n in text for n in needles), f"got {problems[:3]!r}")
 check("an untouched copy of the engine corpus loads", engine_broken(lambda corpus: None) == [])
-# Ids are in numeric order: by series letter, then by number, so `E100` follows `E69`.
+# Ids are in numeric order: by series letter, then by number, so `E100` follows `E99`.
 def three_digit_id(first):
     def mutate(corpus):
         source = "E69-a-saved-state-with-a-cycle-is-refused"
         scenario = json.loads((corpus / f"{source}.json").read_text(encoding="utf-8"))
-        scenario["id"] = "E100-a-three-digit-id"
-        (corpus / "E100-a-three-digit-id.json").write_text(json.dumps(scenario), encoding="utf-8")
+        scenario["id"] = "E102-a-three-digit-id"
+        (corpus / "E102-a-three-digit-id.json").write_text(json.dumps(scenario), encoding="utf-8")
         manifest = json.loads((corpus / "manifest.json").read_text(encoding="utf-8"))
         if first:
             manifest["scenarios"].insert(manifest["scenarios"].index(source), scenario["id"])
@@ -664,7 +677,7 @@ def three_digit_id(first):
     return mutate
 after = engine_broken(three_digit_id(False))
 check("a three-digit id after a two-digit one is in order: the corpus loads, and only "
-      "its missing results fail", bool(after) and all(p.startswith("E100-") for p in after),
+      "its missing results fail", bool(after) and all(p.startswith("E102-") for p in after),
       f"got {after[:3]!r}")
 check("a three-digit id before a two-digit one is not",
       any("sorted and unique" in p for p in engine_broken(three_digit_id(True))))
@@ -2466,8 +2479,9 @@ check("the destruction scenarios are E53 to E58, each with a `destroy` entry",
       sorted(DESTROY_IDS) == [f"E{n}" for n in range(53, 59)]
       and all("a `destroy` entry" in R.engine_parts(by_id[i]) for i in DESTROY_IDS.values()),
       f"got {sorted(DESTROY_IDS)}")
-check("they are the only scenarios that destroy",
-      [s["id"] for s in engine if "a `destroy` entry" in R.engine_parts(s)] == sorted(DESTROY_IDS.values()))
+check("they are the only scenarios that destroy, with E80, which destroys before a world restore",
+      [s["id"] for s in engine if "a `destroy` entry" in R.engine_parts(s)]
+      == sorted(DESTROY_IDS.values()) + [next(s["id"] for s in engine if s["id"].startswith("E80-"))])
 ENGINE_MANIFEST = json.loads((ENGINE / "manifest.json").read_text(encoding="utf-8"))["scenarios"]
 ENGINE_README = (ENGINE / "README.md").read_text(encoding="utf-8")
 CORE_README = (CORPUS / "README.md").read_text(encoding="utf-8")
