@@ -570,6 +570,7 @@ function AdvanceOfflineTime(document, elapsed: number, timestamp?: number): Miss
   for (const s of SnapshotsOf(document)) {
     s.ActiveEffects = InRecordOrder(s);                       // §14.3: running, then waiting by queue; QueueIndex from 0
     if (changed) RemoveCurrentValueCopies(s);                 // every snapshot of the document
+    WriteLastHandles(s);                                      // as given or defaulted, past the grant handles issued
     SetOrRemove(s, "CaptureTimestamp", timestamp);
   }
   if (IsWorldSave(document)) {
@@ -590,7 +591,7 @@ A record that starts gets an `ActivationOrder` when the record it follows had on
 
 A record that expires during the gap is dropped, and its handle is removed from the `AppliedEffects` of every `Regions` entry. It is dropped with its `GrantHandles`: those grants are gone (§9.8).
 
-A record that starts during the gap makes its grants then: it gets `GrantHandles`, one for each entry of its effect's `GrantedAbilities` that the runtime grants, with handles above `LastGrantHandle` (or, when it is absent, above the greatest grant handle of the snapshot), ascending in declaration order, and `LastGrantHandle` moves to the greatest of them. Records that start during the gap take their grant handles in the order they start. A record that grants nothing gets no `GrantHandles`. A record that starts and expires during the gap did both. It took its grant handles when it started, so `LastGrantHandle` is above them, and it is dropped with them. Its executions are in the list. An advance that issues a grant handle writes `LastGrantHandle`, also in a snapshot that had none.
+A record that starts during the gap makes its grants then: it gets `GrantHandles`, one for each entry of its effect's `GrantedAbilities` that the runtime grants, with handles above `LastGrantHandle` (or, when it is absent, above the greatest grant handle of the snapshot), ascending in declaration order, and `LastGrantHandle` moves to the greatest of them. Records that start during the gap take their grant handles in the order they start. A record that grants nothing gets no `GrantHandles`. A record that starts and expires during the gap did both. It took its grant handles when it started, so `LastGrantHandle` is above them, and it is dropped with them. Its executions are in the list. An advance by more than 0 writes `LastEffectHandle` and `LastGrantHandle` in every snapshot, also in one that had none: each is the value the snapshot as given has or defaults to (§14.4), `LastGrantHandle` moved past the grant handles the advance issued, and a value of 0 stays absent. An expiry in the gap can remove the record or grant that held the greatest handle, and a default computed from the advanced document would then issue a used handle again (§9.9).
 
 A `CurrentValue` copy is a value of the saved state (§14.2). When a record of the document ended or started during the gap, the copies are no longer values of the advanced state: the advance removes every `CurrentValue` of the document, in a world save from every snapshot, since a live `Source` magnitude reads another GC (§9.4.2). When no record ended or started, the copies are still right and are kept. `SourceLastValues` is left as saved. For an instigator the load restores it is not read (§14.3.2).
 

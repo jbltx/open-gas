@@ -1206,11 +1206,15 @@ S09 = "S09-the-last-applied-override-still-wins"
 S10 = "S10-base-values-are-restored-unclamped"
 S11 = "S11-tags-come-from-the-records-and-the-configuration"
 S12 = "S12-a-stale-handle-removes-nothing"
-saving = [s for s in scenarios if any("save" in step for step in s["timeline"])]
+# The scenarios that advance a document (S54 on) are section 22's.
+advancing = [s for s in scenarios if any("advance" in step for step in s["timeline"])]
+saving = [s for s in scenarios if any("save" in step for step in s["timeline"])
+          and s not in advancing]
 loading = [s for s in scenarios if any("load" in step for step in s["timeline"])]
-check("only series S saves or loads, and every S scenario saves and restores, or loads",
-      {s["series"] for s in saving + loading} == {"S"}
-      and len(saving) + len(loading) == len(by_series["S"])
+check("only series S saves, loads or advances, and every S scenario saves and restores, "
+      "loads, or advances",
+      {s["series"] for s in saving + loading + advancing} == {"S"}
+      and len(saving) + len(loading) + len(advancing) == len(by_series["S"])
       and all(any("restore" in step for step in s["timeline"]) for s in saving))
 check("every S scenario checks a snapshot",
       all(any(e["check"] == "saved" for e in s["expect"]) for s in saving))
@@ -2424,6 +2428,257 @@ check("a trace has a `destroyed` event on the controller",
       not list(TRACE_SCHEMA_V.iter_errors(destroy_trace({"event": "destroyed"}))))
 check("and it names no effect",
       bool(list(TRACE_SCHEMA_V.iter_errors(destroy_trace({"event": "destroyed", "effect": "Bleed"})))))
+
+print("\n== 23. The offline advance of a save (14.5), series S from S54, and the advance pass ==")
+S54 = "S54-an-advance-by-zero-changes-nothing"
+S55 = "S55-an-advance-is-refused"
+S56 = "S56-an-advance-past-an-expiry-removes-the-copies"
+S57 = "S57-starts-at-one-instant-follow-their-predecessors"
+S58 = "S58-a-starter-executes-on-application"
+S59 = "S59-a-record-that-starts-and-expires-in-the-gap"
+S60 = "S60-executions-due-at-the-expiry-and-at-the-end-of-the-gap"
+S61 = "S61-an-infinite-periodic-effect-over-thirty-days"
+S62 = "S62-the-list-is-in-activation-order"
+S63 = "S63-a-starter-ranks-when-its-predecessor-did"
+S64 = "S64-the-advance-writes-the-clock-reading-it-is-given"
+S65 = "S65-an-advanced-save-goes-on-as-live-play"
+S66 = "S66-an-advance-writes-the-last-handles"
+S67 = "S67-an-advance-writes-no-last-grant-handle-of-0"
+
+
+def by_first_time(original):
+    def ordered(missed):
+        return sorted(original(missed), key=lambda m: m["FirstAt"])
+    return ordered
+
+
+def one_per_execution(original):
+    def entries(owner, run, first_at, period, count, on_application):
+        return [{"Owner": owner, "Record": run.saved, "FirstAt": first_at + k * period,
+                 "Period": period, "Count": 1, "OnApplication": on_application and k == 0}
+                for k in range(count)]
+    return entries
+
+
+def by_place_in_snapshot(original):
+    def ordered(pairs, document):
+        place = {r["Handle"]: n for n, r in enumerate(document["ActiveEffects"])}
+        return sorted(original(pairs, document), key=lambda p: place[p[1].record["Handle"]])
+    return ordered
+
+
+def a_whole_period(original):
+    def after(last, elapsed, period):
+        found = original(last, elapsed, period)
+        return period if found == 0 and last > 0 else found
+    return after
+
+
+mutation("a list sorted by first execution, not by activation, fails S62",
+         R, "ordered_missed", by_first_time, S62)
+mutation("one entry per execution, not per instance, fails S58, S60, S62 and S65",
+         R, "missed_entries", one_per_execution, S58, S60, S62, S65)
+mutation("an advance that keeps the CurrentValue copies fails S56 and S65",
+         R, "drop_copies", lambda original: lambda document: None, S56, S65)
+mutation("a PeriodElapsed of a whole period at a due end of the gap fails S58 and S60",
+         R, "period_elapsed_after", a_whole_period, S58, S60)
+mutation("starters ordered by their place in the snapshot, not their predecessors', fail S57",
+         R, "order_starters", by_place_in_snapshot, S57)
+mutation("an execution on application of a starter left out of the list fails S58",
+         R, "executes_on_application", lambda original: lambda definition: False, S58)
+mutation("an advance that does not move LastGrantHandle past its starters' handles fails S59 and S65",
+         R, "write_last_handles", lambda original: lambda document, last_effect, last_grant: None,
+         S59, S65)
+
+
+def only_issued_grant_handles(original):
+    # The rule switched off: no LastEffectHandle, and LastGrantHandle only when the
+    # advance issued a grant handle the advanced document's default does not cover.
+    def write(document, last_effect, last_grant):
+        original(document, 0, last_grant if last_grant > R.greatest_grant_handle(document) else 0)
+    return write
+
+
+mutation("an advance that writes the last handles only when it issued one fails S66",
+         R, "write_last_handles", only_issued_grant_handles, S66)
+
+# The advance itself.
+doc = R.Reference(next(s for s in scenarios if s["id"] == S54), GENRES).saves["mid"]
+for bad in (-1, float("nan"), float("inf"), True, "1"):
+    try:
+        R.advance_document(doc, bad, {})
+        refused = None
+    except R.AdvanceRefused as exc:
+        refused = exc.reason
+    check(f"an advance by {bad!r} is refused with no reason", refused is None and
+          not isinstance(refused, str), f"got {refused!r}")
+same, listed = R.advance_document(doc, 0, {})
+check("an advance by 0 returns the document as it was and an empty list",
+      same == doc and same is not doc and listed == [])
+long_doc, long_list = R.advance_document(
+    R.Reference(next(s for s in scenarios if s["id"] == S61), GENRES).saves["mid"], 2592000,
+    {"Regen": {"Name": "Regen", "DurationPolicy": "Infinite", "Period": {"Period": 1}}})
+check("thirty days of a period of 1 are one entry", len(long_list) == 1
+      and long_list[0]["Count"] == 2592000, f"got {[m['Count'] for m in long_list]}")
+check("the entry's Record is the record as it was before the advance",
+      long_list[0]["Record"] == doc_record if (doc_record := R.Reference(
+          next(s for s in scenarios if s["id"] == S61), GENRES).saves["mid"]["ActiveEffects"][0])
+      else False)
+
+# The entry and the checks: the format and the writing rules.
+def add_step(scenario_id, step, at=None):
+    def change(s):
+        position = at if at is not None else len(s["timeline"])
+        s["timeline"].insert(position, step)
+    return edit(scenario_id, change)
+
+
+expect_failure("an advance names its result with `as`",
+               edit(S56, lambda s: s["timeline"][2].pop("as")), "timeline/2")
+expect_failure("an advance has `by`",
+               edit(S56, lambda s: s["timeline"][2].pop("by")), "timeline/2")
+expect_failure("an advance is not also an application",
+               edit(S56, lambda s: s["timeline"][2].update({"apply": "Shield"})), "timeline/2")
+expect_failure("`by` belongs to an advance",
+               edit(S56, lambda s: s["timeline"][1].update({"by": 1})), "timeline/1")
+expect_failure("an advance names an earlier save",
+               edit(S56, lambda s: s["timeline"][2].update({"advance": "later"})),
+               "advances 'later', which no earlier entry saves or advances")
+expect_failure("an advance names a document no other entry names",
+               edit(S56, lambda s: s["timeline"][3].update({"as": "early"})),
+               "a second document named 'early'")
+expect_failure("an advance is the last entry of its instant, but for advances and restores",
+               edit(S59, lambda s: s["timeline"].append({"at": 0.5, "apply": "Charm"})),
+               "an advance is the last entry of its instant")
+expect_failure("a document advanced from a written one is not restored",
+               edit(S63, lambda s: s["timeline"].append({"at": 0, "restore": "ranked"})),
+               "advanced from a document written in the scenario")
+expect_failure("a `missed` check names an advance",
+               edit(S58, lambda s: s["expect"][0].update({"as": "mid"})),
+               "names 'mid', which no `advance` entry names with `as`")
+expect_failure("a `saved` check may name an advance's document, and no other unknown one",
+               edit(S56, lambda s: s["expect"][2].update({"save": "nowhere"})),
+               "names save 'nowhere'")
+expect_failure("an `advance` check that says `advanced` gives no reason",
+               edit(S54, lambda s: s["expect"][0].update({"reason": "malformed"})), "expect/0")
+expect_failure("a `missed` entry names its instance, by an application id or null",
+               edit(S58, lambda s: s["expect"][0]["list"][0].pop("apply")), "expect/0")
+expect_failure("a restore of an advanced save follows the rule of its save: no application between",
+               edit(S65, lambda s: s["timeline"].insert(5, {"at": 3, "apply": "Poison"})),
+               "an application between a save and its later restore")
+
+# A runtime's observations (--results).
+def observed(results, scenario_id, kind, number=0):
+    scenario = next(s for s in scenarios if s["id"] == scenario_id)
+    return [o for e, o in zip(scenario["expect"], results[scenario_id])
+            if e["check"] == kind][number]
+
+
+failures = with_results(lambda r: observed(r, S58, "missed")["list"][1].update({"count": 1}))
+check("a list without the execution on application fails S58",
+      len(failures) == 1 and "count is 1, expected 2" in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: observed(r, S62, "missed")["list"].reverse())
+check("a list in the order of the first executions fails S62",
+      bool(failures) and all(f.startswith(S62) for f in failures), f"got {failures!r}")
+failures = with_results(lambda r: observed(r, S61, "missed")["list"][0].update({"count": 2592000.0}))
+check("a count is an integer", len(failures) == 1 and S61 in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: observed(r, S59, "advance").update({"issues_grant_handles": False}))
+check("an advance that issued no grant handle for a starter fails S59",
+      len(failures) == 1 and "issues_grant_handles" in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: observed(r, S55, "advance").update({"outcome": "advanced"}))
+check("an advance by a negative time that is not refused fails S55",
+      len(failures) == 1 and "outcome: expected 'refused'" in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: observed(r, S56, "saved", 2)["document"]["AttributeSets"][0][
+    "Attributes"][0].update({"CurrentValue": 120}))
+check("an advanced document that keeps a stale copy fails S56",
+      len(failures) == 1 and "copies: expected False" in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: observed(r, S64, "saved", 1)["document"].update(
+    {"CaptureTimestamp": 1000}))
+check("an advance that leaves the old clock reading fails S64",
+      len(failures) == 1 and "capture_timestamp: expected None" in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: observed(r, S66, "saved", 0)["document"].update(
+    {"LastGrantHandle": "1"}))
+check("a LastGrantHandle below the value the source defaults to fails S66",
+      len(failures) == 1 and "expected LastGrantHandle 2" in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: observed(r, S67, "saved", 0)["document"].update(
+    {"LastGrantHandle": "1"}))
+check("a LastGrantHandle written where the value is 0 fails S67",
+      len(failures) == 1 and "expected no LastGrantHandle" in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: observed(r, S67, "saved", 0)["document"].pop("LastEffectHandle"))
+check("an advance that leaves LastEffectHandle out fails S67",
+      len(failures) == 1 and "expected LastEffectHandle 2, got None" in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: observed(r, S67, "saved", 1)["document"].update(
+    {"LastEffectHandle": "2"}))
+check("an advance by 0 that writes LastEffectHandle fails S67",
+      len(failures) == 1 and "expected no LastEffectHandle" in failures[0], f"got {failures!r}")
+def effect_only(scenario):
+    next(e for e in scenario["expect"] if e["check"] == "saved")["last_handles"] = {"effect": 2}
+check("a last_handles with one key asserts that key only",
+      broken(edit(S66, effect_only)) == [])
+def wrong_effect(scenario):
+    next(e for e in scenario["expect"] if e["check"] == "saved")["last_handles"] = {"effect": 1}
+expect_failure("a wrong expected LastEffectHandle fails", edit(S66, wrong_effect),
+               "expected LastEffectHandle 1, got '2'")
+failures = with_results(lambda r: observed(r, S63, "saved", 0)["document"]["ActiveEffects"][1].pop(
+    "ActivationOrder"))
+check("a starter without the ActivationOrder its predecessor had fails S63",
+      len(failures) == 1 and "some but not all running records" in failures[0], f"got {failures!r}")
+
+# The trace: one `advanced` or `refused` event, named by `advance`.
+trace = R.Reference(next(s for s in scenarios if s["id"] == S55), GENRES).trace_document()
+refusals = [e for e in trace["events"] if "advance" in e]
+check("a refused advance has one `refused` event, with a reason only for a refused document",
+      [(e["event"], e.get("reason")) for e in refusals]
+      == [("refused", None), ("refused", "unknown-reference")], f"got {refusals}")
+check("the reference trace of an advance validates against the trace schema",
+      not list(R.trace_validator().iter_errors(trace)))
+bad = copy.deepcopy(trace)
+bad["events"][refusals and trace["events"].index(refusals[0])]["save"] = "mid"
+check("an advance event names no save", bool(list(R.trace_validator().iter_errors(bad))))
+other = copy.deepcopy(trace)
+other["events"][trace["events"].index(refusals[1])]["advance"] = "back"
+check("a trace whose refusal names another advance differs",
+      any("is refused" in p for p in R.compare_traces(trace, other)), f"got {R.compare_traces(trace, other)}")
+
+# The round-trip pass leaves the advance scenarios to themselves.
+check("the round-trip pass skips a scenario that advances",
+      R.round_trip_plan(next(s for s in scenarios if s["id"] == S63))[2] == R.SKIP_PERSISTENCE)
+
+# The advance pass.
+plan = R.advance_plan({"world": {}, "timeline": [{"at": 0, "apply": "A", "remove_at": 3},
+                                                 {"at": 1, "apply": "B"}],
+                       "duration": 10, "expect": [{"check": "state", "at": t} for t in (0, 1, 2, 4, 5)]})
+check("the advance pass pairs each check with the last call before it, and skips a call's instant",
+      plan == ([(1, 2), (3, 4), (3, 5)], {R.SKIP_CALL_AT: 2}, None), f"got {plan}")
+check("a check at 0 with no call at 0 has no earlier instant",
+      R.advance_plan({"world": {}, "timeline": [{"at": 1, "apply": "A"}], "duration": 3,
+                      "expect": [{"check": "state", "at": 0}, {"check": "state", "at": 2}]})
+      == ([(1, 2)], {R.SKIP_NO_GAP: 1}, None))
+outcome = R.run_advance_pass(CORPUS, GENRES)
+check("the advance pass agrees with live play over the corpus",
+      outcome["failures"] == [] and outcome["comparisons"] > 100, f"got {outcome['failures'][:3]}")
+
+
+def pass_failing(name, replacement):
+    stored = vars(R)[name]
+    setattr(R, name, replacement(stored))
+    try:
+        return R.run_advance_pass(CORPUS, GENRES)["failures"]
+    finally:
+        setattr(R, name, stored)
+
+
+found = pass_failing("period_elapsed_after", lambda original: lambda last, elapsed, period: 0.0)
+check("an advance that restarts the period fails the advance pass",
+      any("PeriodElapsed" in f for f in found), f"got {found[:3]}")
+found = pass_failing("scheduled_count",
+                     lambda original: lambda *a: max(0, original(*a) - 1))
+check("an advance that lists one execution too few fails the advance pass",
+      any("live play made" in f for f in found), f"got {found[:3]}")
+found = pass_failing("drop_copies",
+                     lambda original: lambda document: document["ActiveEffects"].clear())
+check("an advance that drops records fails the advance pass",
+      any("ActiveEffects" in f for f in found), f"got {found[:3]}")
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)
