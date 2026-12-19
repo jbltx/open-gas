@@ -67,6 +67,7 @@
     "E65-a-load-ends-the-ability-and-keeps-the-streams-of-its-effects",
     "E66-a-region-effect-takes-its-seed-from-the-controller-it-lands-on",
     "E67-an-attempt-whose-commit-fails-draws-nothing",
-    "E68-the-clamps-of-a-base-value-write-follow-every-dependency"
+    "E68-the-clamps-of-a-base-value-write-follow-every-dependency",
+    "E69-a-saved-state-with-a-cycle-is-refused"
   ]
 }
