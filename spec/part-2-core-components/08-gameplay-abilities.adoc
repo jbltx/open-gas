@@ -519,7 +519,10 @@ attempt. For an activation a client requested, the attempt ID on the wire is the
 of its `PredictionKey` in that epoch (§13.8.1), and the request for a Base is one message
 (§13.4). IDs MUST NOT be reused within an epoch; stale messages cannot apply to a new attempt
 on the same grant. Ungrant, owner death/destruction, or disconnect MUST retire affected pending
-attempts and release their timers/reservations according to the adapter contract.
+attempts and release their timers/reservations according to the adapter contract. A restore of
+the owner (§14.4) and a world load that ends it (§14.6) do not retire its pending attempts: they
+drop them, with no outcome reported and no event. Their timers and reservations are released,
+and a result that arrives later for one of their IDs applies to nothing.
 
 An explicit `TimeoutMs` MUST be finite and greater than zero. If omitted, the adapter MUST
 supply and document a finite positive default. The server sets the deadline from its own

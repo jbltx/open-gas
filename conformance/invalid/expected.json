@@ -383,6 +383,10 @@
     "keyword": "minimum",
     "path": "Time"
   },
+  "world_save_rotation_without_position.json": {
+    "keyword": "dependencies",
+    "path": "Instances/0"
+  },
   "world_save_running_without_activation_order.json": {
     "keyword": "required",
     "path": "Instances/0/Snapshot/ActiveEffects/2"
