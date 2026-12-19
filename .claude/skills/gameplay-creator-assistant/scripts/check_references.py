@@ -80,7 +80,8 @@ EFFECT_TAG_FIELDS = (
 # keeps this list equal to that table.
 VECTOR_INPUTS = ("Mouse.Axis", "Gamepad.LeftStick", "Gamepad.RightStick")
 
-# Every $schema basename the checker knows how to read (the 11 entity schemas).
+# Every $schema basename the checker knows how to read: the 11 entity schemas and the
+# 2 save documents (§14), which a runtime writes and which no rule here reads yet.
 KNOWN_SCHEMAS = (
     "attribute_set",
     "gameplay_effect",
@@ -93,6 +94,8 @@ KNOWN_SCHEMAS = (
     "input_mapping",
     "input_modifier",
     "curve",
+    "gc_snapshot",
+    "world_save",
 )
 # Entity kinds whose Name must be unique within a set, in report order.
 NAMED_SCHEMAS = (

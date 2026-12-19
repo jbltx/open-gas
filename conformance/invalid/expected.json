@@ -159,6 +159,102 @@
     "keyword": "exclusiveMinimum",
     "path": "Period/Period"
   },
+  "gc_snapshot_ability_active_flag.json": {
+    "keyword": "additionalProperties",
+    "path": "GrantedAbilities/0"
+  },
+  "gc_snapshot_captured_attributes_flat.json": {
+    "keyword": "additionalProperties",
+    "path": "ActiveEffects/0/CapturedAttributes"
+  },
+  "gc_snapshot_content_version.json": {
+    "keyword": "additionalProperties",
+    "path": ""
+  },
+  "gc_snapshot_extensions.json": {
+    "keyword": "additionalProperties",
+    "path": ""
+  },
+  "gc_snapshot_handle_not_decimal.json": {
+    "keyword": "pattern",
+    "path": "ActiveEffects/0/Handle"
+  },
+  "gc_snapshot_has_duration_without_remaining.json": {
+    "keyword": "required",
+    "path": "ActiveEffects/1"
+  },
+  "gc_snapshot_infinite_with_remaining.json": {
+    "keyword": "not",
+    "path": "ActiveEffects/0"
+  },
+  "gc_snapshot_instance_count.json": {
+    "keyword": "additionalProperties",
+    "path": "ActiveEffects/0"
+  },
+  "gc_snapshot_missing_version.json": {
+    "keyword": "required",
+    "path": ""
+  },
+  "gc_snapshot_period_elapsed_negative.json": {
+    "keyword": "minimum",
+    "path": "ActiveEffects/1/PeriodicState/PeriodElapsed"
+  },
+  "gc_snapshot_region_without_applied_effects.json": {
+    "keyword": "required",
+    "path": "Regions/0"
+  },
+  "gc_snapshot_remaining_zero.json": {
+    "keyword": "exclusiveMinimum",
+    "path": "ActiveEffects/1/RemainingDuration"
+  },
+  "gc_snapshot_stream_by_reference.json": {
+    "keyword": "type",
+    "path": "ActiveEffects/0/Stream"
+  },
+  "gc_snapshot_stream_even_increment.json": {
+    "keyword": "pattern",
+    "path": "ActiveEffects/0/Stream/Increment"
+  },
+  "gc_snapshot_stream_state_as_number.json": {
+    "keyword": "type",
+    "path": "Stream/State"
+  },
+  "gc_snapshot_stream_state_not_decimal.json": {
+    "keyword": "pattern",
+    "path": "ActiveEffects/0/Stream/State"
+  },
+  "gc_snapshot_stream_table.json": {
+    "keyword": "additionalProperties",
+    "path": ""
+  },
+  "gc_snapshot_stream_without_draws.json": {
+    "keyword": "required",
+    "path": "ActiveEffects/0/Stream"
+  },
+  "gc_snapshot_tag_field.json": {
+    "keyword": "additionalProperties",
+    "path": ""
+  },
+  "gc_snapshot_version_as_string.json": {
+    "keyword": "type",
+    "path": "Version"
+  },
+  "gc_snapshot_waiting_execution_count.json": {
+    "keyword": "const",
+    "path": "ActiveEffects/2/PeriodicState/ExecutionCount"
+  },
+  "gc_snapshot_waiting_period_elapsed.json": {
+    "keyword": "const",
+    "path": "ActiveEffects/2/PeriodicState/PeriodElapsed"
+  },
+  "gc_snapshot_waiting_stream_with_draws.json": {
+    "keyword": "const",
+    "path": "ActiveEffects/2/Stream/Draws"
+  },
+  "gc_snapshot_waiting_with_activation_order.json": {
+    "keyword": "not",
+    "path": "ActiveEffects/4"
+  },
   "input_binding_inputs_and_composite.yaml": {
     "keyword": "oneOf",
     "path": "Bindings/0"
@@ -218,5 +314,17 @@
   "tag_registry_missing_tags.yaml": {
     "keyword": "required",
     "path": ""
+  },
+  "world_save_instance_without_snapshot.json": {
+    "keyword": "required",
+    "path": "Instances/1"
+  },
+  "world_save_missing_time.json": {
+    "keyword": "required",
+    "path": ""
+  },
+  "world_save_running_without_activation_order.json": {
+    "keyword": "required",
+    "path": "Instances/0/Snapshot/ActiveEffects/2"
   }
 }

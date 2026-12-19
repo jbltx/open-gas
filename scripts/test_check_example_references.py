@@ -718,6 +718,24 @@ def main() -> int:
             "$schema 'gameplay_efect' is not a UGAS entity schema",
         ),
         expect(
+            "a save document is a known kind, and no reference rule reads it yet (§14)",
+            run(snapshot=f"""
+                $schema: {BASE}gc_snapshot.json
+                Version: 1
+                OwnerActorID: hero
+                AttributeSets: []
+                ActiveEffects:
+                  - {{Handle: "1", EffectClass: GE_Nope, DurationPolicy: Infinite, Level: 1}}
+                GrantedAbilities: []
+            """, world=f"""
+                $schema: {BASE}world_save.json
+                Version: 1
+                Scene: Nowhere
+                Time: 0
+                Instances: []
+            """),
+        ),
+        expect(
             "a nonexistent directory fails",
             ["not a directory"] if main_exit(["/nonexistent/ugas-pack"]) == 1 else [],
             "not a directory",

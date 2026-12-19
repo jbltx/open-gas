@@ -59,7 +59,10 @@ const EFFECT_TAG_FIELDS = [
 /** The device inputs that report a vector, marked (2D) in §11.4; check_device_inputs.py keeps this list equal to that table. */
 const VECTOR_INPUTS: readonly string[] = ['Mouse.Axis', 'Gamepad.LeftStick', 'Gamepad.RightStick'];
 
-/** Every $schema basename the checker knows how to read (the 11 entity schemas). */
+/**
+ * Every $schema basename the checker knows how to read: the 11 entity schemas and the
+ * 2 save documents (§14), which a runtime writes and which no rule here reads yet.
+ */
 const KNOWN_SCHEMAS = new Set<string | null>([
   'attribute_set',
   'gameplay_effect',
@@ -72,6 +75,8 @@ const KNOWN_SCHEMAS = new Set<string | null>([
   'input_mapping',
   'input_modifier',
   'curve',
+  'gc_snapshot',
+  'world_save',
 ]);
 /** Entity kinds whose Name must be unique within a set, in report order. */
 const NAMED_SCHEMAS: [string, string][] = [

@@ -269,6 +269,24 @@ include::schemas/scene.yaml[]
 ----
 
 
+==== GC Snapshot Schema Definition
+
+
+[source,yaml]
+----
+include::schemas/gc_snapshot.yaml[]
+----
+
+
+==== World Save Schema Definition
+
+
+[source,yaml]
+----
+include::schemas/world_save.yaml[]
+----
+
+
 '''
 
 [appendix]
