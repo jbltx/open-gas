@@ -164,12 +164,13 @@ $defs:
           the snapshot. Not below any grant handle of the snapshot (§14.4.1; not checked by the schema)'
       GrantedAbilities:
         type: array
-        description: Granted abilities not sourced from an active effect
+        description: The grants no effect instance holds, in grant order (§8.1)
         items:
           type: object
           required:
           - AbilityClass
           - Level
+          - Handle
           additionalProperties: false
           properties:
             AbilityClass:
@@ -184,9 +185,7 @@ $defs:
               description: Input Action bound to the grant (§11.2), when it has one
             Handle:
               type: string
-              description: 'Grant handle, written like an effect handle: the decimal digits of a positive
-                integer. Preserved across save and load, when the runtime exposes grant handles. Unique
-                within the snapshot (§14.4.1; not checked by the schema)'
+              description: "Grant handle (§8.1), written like an effect handle: the decimal digits of a positive integer. Preserved across save and load. Unique within the snapshot, GrantHandles entries included (§14.4.1; not checked by the schema)"
               pattern: ^[1-9][0-9]*$
       Regions:
         type: array
@@ -316,9 +315,8 @@ $defs:
         description: SetByCaller magnitudes supplied at application time, keyed by data tag
       GrantHandles:
         type: array
-        description: Handles of the grants this instance made through its effect's GrantedAbilities, in
-          declaration order, when the runtime exposes grant handles. Each unique within the snapshot (§14.4.1;
-          not checked by the schema)
+        minItems: 1
+        description: "Handles of the grants this instance holds (§9.8): one for each entry of its effect's GrantedAbilities that was granted, in declaration order, skipping the entries whose ability the runtime refused. Present if and only if the instance is running and holds at least one grant; a waiting record carries none. Each unique within the snapshot, GrantedAbilities handles included (§14.4.1; not checked by the schema)"
         items:
           type: string
           pattern: ^[1-9][0-9]*$
@@ -347,8 +345,11 @@ $defs:
                 minimum: 1
       then:
         not:
-          required:
-          - ActivationOrder
+          anyOf:
+          - required:
+            - ActivationOrder
+          - required:
+            - GrantHandles
         properties:
           PeriodicState:
             properties:

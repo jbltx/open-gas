@@ -199,9 +199,17 @@
     "keyword": "pattern",
     "path": "GrantedAbilities/0/Handle"
   },
+  "gc_snapshot_grant_handles_empty.json": {
+    "keyword": "minItems",
+    "path": "ActiveEffects/0/GrantHandles"
+  },
   "gc_snapshot_grant_handles_not_decimal.json": {
     "keyword": "pattern",
     "path": "ActiveEffects/0/GrantHandles/0"
+  },
+  "gc_snapshot_grant_without_handle.json": {
+    "keyword": "required",
+    "path": "GrantedAbilities/0"
   },
   "gc_snapshot_handle_not_decimal.json": {
     "keyword": "pattern",
@@ -292,6 +300,10 @@
     "path": "ActiveEffects/2/Stream/Draws"
   },
   "gc_snapshot_waiting_with_activation_order.json": {
+    "keyword": "not",
+    "path": "ActiveEffects/4"
+  },
+  "gc_snapshot_waiting_with_grant_handles.json": {
     "keyword": "not",
     "path": "ActiveEffects/4"
   },
