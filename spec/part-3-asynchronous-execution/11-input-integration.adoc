@@ -264,7 +264,7 @@ Multiple mapping files MAY target the same Action Set with different platforms, 
 
 ===== Rebinding
 
-Bindings with `bIsRebindable: true` (the default) SHOULD be modifiable at runtime through the remapping interface (see §11.8). Bindings with `bIsRebindable: false` are fixed and MUST NOT appear in the player's controls settings screen.
+Bindings with `bIsRebindable: true` (the default) can be changed at runtime, per local player, through the remapping interface (§11.8). Bindings with `bIsRebindable: false` are fixed: `RemapBinding` never changes them, and they MUST NOT appear in the player's controls settings screen.
 
 ==== 11.6 Input Modifiers
 
@@ -421,31 +421,73 @@ Buffered inputs MUST only be processed if the Action Set recorded in their entry
 
 ==== 11.8 Remapping Support
 
-Input mappings SHOULD be externalizable and modifiable at runtime:
+Input mappings SHOULD be externalizable and modifiable at runtime. Each local player (§11.9) has its own mapper, so two players on one machine can bind differently:
 
 [source,typescript]
 ----
+/** How RemapBinding treats bindings of other Actions that use the new input */
+enum RemapConflictMode {
+  /** Apply the remap and list the conflicts (default) */
+  Report,
+  /** Each conflicting binding takes the old input in the slot that held the new one */
+  Swap,
+}
+
+/** Names one binding of one mapping */
+struct BindingRef {
+  ActionSet: ActionSetName;
+  /** The mapping's Platform; absent for the mapping that names no platform */
+  Platform?: string;
+  /** Position of the binding in the mapping's Bindings */
+  BindingIndex: number;
+  /** The slot: an index into Inputs, or a CompositeInputs key */
+  Slot: number | "Up" | "Down" | "Left" | "Right" | "Forward" | "Backward";
+}
+
+struct RemapResult {
+  /** False when the call was refused or matched no rebindable binding */
+  Applied: boolean;
+  /** Why the call changed nothing, when Applied is false */
+  Reason?: "NoMatch" | "ComponentMismatch" | "InvalidInput" | "SwapNotRebindable";
+  /** Slots whose input this call replaced, swapped slots included */
+  Changed: BindingRef[];
+  /** Slots of other Actions that use the new input (Report), or that were swapped (Swap) */
+  Conflicts: BindingRef[];
+}
+
+/** One per local player; every call reads and changes that player's bindings only */
 interface IInputMapper {
-  /** Get the active bindings for an action */
-  GetBindingsForAction(action: ActionName): Binding[];
+  readonly PlayerIndex: number;
 
-  /** Remap a binding to a new device input */
-  RemapBinding(action: ActionName, oldInput: DeviceInput, newInput: DeviceInput): void;
+  /** The player's current bindings for an action, remaps included, among the mappings that apply to the current platform */
+  GetBindingsForAction(action: ActionName, actionSet?: ActionSetName): Binding[];
 
-  /** Reset all bindings to defaults for an action set */
+  /** Replace oldInput with newInput in every rebindable binding of the action that uses it */
+  RemapBinding(
+    action: ActionName,
+    oldInput: DeviceInput,
+    newInput: DeviceInput,
+    mode?: RemapConflictMode,   // default Report
+    actionSet?: ActionSetName,  // default: every Action Set
+  ): RemapResult;
+
+  /** Drop this player's remaps for an action set */
   ResetToDefaults(actionSet: ActionSetName): void;
 
-  /** Save current mappings to persistent storage */
+  /** Save this player's remaps; where is the title's concern */
   SaveMappings(): void;
 
-  /** Load saved mappings from persistent storage */
+  /** Load this player's remaps, replacing the current ones */
   LoadMappings(): void;
 }
 ----
 
-Implementations MUST respect the `bIsRebindable` flag on bindings. Only bindings with `bIsRebindable: true` SHOULD be presented in the controls settings UI and accepted by `RemapBinding`.
-
-When a player remaps a binding, the runtime SHOULD check for conflicts (two bindings in the same Action Set using the same Device Input) and either warn the player or swap the conflicting binding.
+. *What a remap changes.* `RemapBinding` replaces `oldInput` with `newInput` in every rebindable binding of the Action that uses `oldInput`, in any slot: an entry of `Inputs` or a slot of `CompositeInputs`. It looks at the mappings that apply to the current platform, the platform's mapping and the mapping that names no platform (§11.5), in every Action Set, or only in `actionSet` when it is given. A call that matches several bindings changes them all: the player means "wherever this Action used this input". A call that matches no rebindable binding changes nothing and returns `Applied: false` with `Reason: "NoMatch"`.
+. *What `newInput` may be.* `newInput` is a whole `DeviceInput`: a remap may change the `Device`, and `CustomDeviceName` with it, so a keyboard key may become a gamepad button. It MUST be a valid Device Input (§11.4), or the call is refused with `"InvalidInput"`. It MUST report as many components as `oldInput`: a button or a single axis reports one, a stick two (§11.4). Otherwise the call is refused with `"ComponentMismatch"`. A refused call changes nothing.
+. *Conflicts.* A conflict is a binding of another Action, in the same Action Set and among the same applying mappings, that uses `newInput` in any slot. A chord or axis binding that uses it in one slot counts. With `Report`, the default, the remap applies and `Conflicts` lists them; the title decides whether to warn the player. With `Swap`, each conflicting binding takes `oldInput` in the slot that held `newInput`. If any conflicting binding has `bIsRebindable: false`, the whole call is refused with `"SwapNotRebindable"` and changes nothing.
+. *Fixed bindings.* A binding with `bIsRebindable: false` is never changed by `RemapBinding`, and SHOULD NOT be presented in the controls settings UI.
+. *A changed binding is released, then new.* A binding changed by `RemapBinding`, `ResetToDefaults` or `LoadMappings` turns off, as in rule _A set that stops being active_ (§11.10): if it was the last binding of its Action that was on, the Action turns off, `OnReleased` and taps do not trigger, and a `WaitInputRelease` on it completes (§10.8). A hold in progress on that binding is dropped. If its new input is already held, the binding stays off until that input is released, as in rule _A set that becomes active under a held input_; the next press turns it on. Buffered entries are kept (§11.7). A binding the call does not change is not affected.
+. *Remaps belong to the player.* `SaveMappings` and `LoadMappings` save and load the remaps of the mapper's player. Where they are stored is the title's concern; they are not GC state and are not saved with it (§14). `ResetToDefaults(actionSet)` drops that player's remaps for the set. A title that wants one table for everyone makes the same calls for each player.
 
 ==== 11.9 Input Routing
 
@@ -453,6 +495,7 @@ The sections above say what a device input becomes. This one says which GC recei
 
 . *Local players.* A runtime has zero or more _local players_, numbered from `0`. The number is the player's `PlayerIndex`. Each device feeds one local player; how devices are assigned to players is the runtime's concern.
 . *Controlled GC.* A local player controls at most one GC at a time, and a GC is controlled by at most one local player. A scene placement with `PlayerIndex: n` (§18.2) is the GC that player `n` controls once the scene is loaded. Title code MAY give a player another GC at any time: a respawn, a vehicle, a possessed creature.
+. *A player changes GC.* When title code gives a player another GC, or takes its GC away, every Action of that player that is on turns off: `OnReleased` and taps do not trigger, and a `WaitInputRelease` on the old GC completes (§10.8). Holds in progress are dropped. The player's input buffer is cleared, since its entries were meant for the old GC (§11.7). Then the player's Action Sets are activated from the new GC's tags (§11.3), and an input already held stays off until it is released (§11.10 rule _A set that becomes active under a held input_). Abilities already active on the old GC are not cancelled: the old GC just receives no more input.
 . *What control means.* The Action Sets of a player are activated from the tags of the GC it controls (§11.3). When one of the player's Actions triggers, that GC attempts to activate each of its grants whose `InputID` names the Action (§4.6).
 . *GCs nobody controls.* A GC that no local player controls receives no input. Its grants MAY still carry an `InputID`: its abilities are activated by code (AI, title logic), so one controller configuration serves a player and a bot.
 . *Not state.* Which GC a player controls is not GC state. It is not saved (§14), and it says nothing about affiliation (§17.2): a bot on the player's side is not controlled by the player.
@@ -474,6 +517,7 @@ The sections above describe input per frame. This one fixes how input meets tick
 . *Buffered retries.* Buffered entries are tried at updates, like `WhileHeld` repeats (§11.7). The update instants are inputs of a run in this respect: a buffered entry activates at the first update at or after the instant its requirements pass, if it has not expired by then.
 . *Hold thresholds.* A binding with a `HoldThreshold` turns on at its press time plus the threshold, if its value stays nonzero after modifiers without interruption until then. The press time is the tick time of the input call that delivered the press (rule _An input change is an outside call_): there is no earlier press instant, so a host that delivers input once per update presses at that update's tick time. The completion instant is exact: it is processed like a wait due at that instant (§10.7), whatever the update step. Outside calls made at that instant come first (rule _An input change is an outside call_; §17.4 rule _An evaluation is one instant_ for a region evaluation's applications and removals), and the hold completes after them, with the other waits due at that instant. So an input call at that exact instant is processed before the hold: a release in it stops the hold and nothing triggers. A change of the active Action Sets made at that instant is settled before any hold due at it may complete: a hold whose set has stopped being active does not complete. A hold is ordered like a wait that began waiting at its press: among waits and holds due at one instant, it completes in the order they began, two holds in the order of their presses, and holds started by one call in the order of rule _One call, several Actions_. A hold that completes is an edge: the binding turns on at that instant and `OnPressed` triggers then. A binding released earlier never turns on. The hold counts only while the binding is not hidden: being hidden interrupts it, and once hiding ends the input must return to zero first (rule _A hidden Action_).
 . *A hidden Action.* An Action that is on turns off because of hiding when its last binding that was on becomes hidden (§11.2). `OnReleased` does not trigger, since the player released nothing, but the Action is no longer held: a `WaitInputRelease` on it completes (§10.8). A binding that has been hidden stays off after it stops being hidden, until its own value after modifiers, or for a chord the value of every input, has returned to zero; the next press turns it on. So a binding whose input is pressed while it is hidden never turns on for that press. With `Shift+1` consuming: `1` then Shift turns plain `1` off without `OnReleased`; Shift+1 then releasing Shift first does not fire plain `1`.
+. *Several local players.* The input calls of all players keep one order, the order of the calls. Inside one update, what the runtime does per player, the buffer drain and the `WhileHeld` repeats, is done in ascending `PlayerIndex`, each step for all players before the next step. Holds of all players are ordered together, like waits: by due time, then in the order they began (§10.7).
 . *Equal priority.* When two active sets of equal `Priority` contain the same Action, the set whose `Name` comes first in ordinal string order wins for that Action (§11.3 rule 3). Authors SHOULD give such sets different priorities.
 
 '''
