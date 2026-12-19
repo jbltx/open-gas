@@ -197,7 +197,10 @@ When one step ends several attempts, the order of their entries is defined:
 - An `advance` that reaches several deadlines delivers the timeouts in deadline order, and in
   start order for equal deadlines. The trace is then the same however the elapsed time was
   split into calls.
-- `granted: false` retires the attempts in the order they were started.
+- `granted: false` retires the attempts in the order they were started, which is attempt
+  order (§8.6), not the order they committed: `A4-ungrant-retires-in-start-order-not-commit-order`
+  commits B before A and still ends A first. The same order holds when a GC is destroyed
+  (§4.3 step 1).
 
 `max_requests` bounds the attempt IDs the GC knows. The model has no operation that retires
 an identity, so every `start` with a new ID counts for the rest of the fixture, whatever its
