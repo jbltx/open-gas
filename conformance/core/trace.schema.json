@@ -140,6 +140,35 @@
           "items": {
             "type": "string"
           }
+        },
+        "grants": {
+          "description": "In a scenario whose world can hold a grant (an inline world with `grants`, an effect with GrantedAbilities or a `grant` entry): every grant of the controller in grant order (8.1). No handle: handle numbers are the runtime's.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "ability",
+              "level"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "ability": {
+                "type": "string"
+              },
+              "level": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "input": {
+                "type": "string"
+              },
+              "held_by": {
+                "description": "The position, from 0, of the timeline entry whose application created the effect instance that holds the grant (9.8). Absent for a grant no instance holds.",
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
         }
       }
     },
@@ -168,6 +197,8 @@
             "activated",
             "ended",
             "cancelled",
+            "granted",
+            "ungranted",
             "moved",
             "entered",
             "left",
@@ -182,7 +213,7 @@
           "type": "string"
         },
         "ability": {
-          "description": "The Name of the ability, for an ability event.",
+          "description": "The Name of the ability, for an ability event, and for `granted` and `ungranted`: a grant made by a `grant` entry (GrantAbility) and its removal (RemoveAbility). A grant an effect makes or removes has no event of its own (9.8).",
           "type": "string"
         },
         "region": {
@@ -209,7 +240,7 @@
           ]
         },
         "timeline": {
-          "description": "The position, from 0, of the timeline entry that directly caused the event: an application, an activation, a move, the evaluation an entry or exit belongs to, a save or a restore. Absent for anything that follows later and for the evaluation at load.",
+          "description": "The position, from 0, of the timeline entry that directly caused the event: an application, a grant, an activation, a move, the evaluation an entry or exit belongs to, a save or a restore. Absent for anything that follows later and for the evaluation at load.",
           "type": "integer",
           "minimum": 0
         },
@@ -321,7 +352,9 @@
                 "activated",
                 "rejected",
                 "ended",
-                "cancelled"
+                "cancelled",
+                "granted",
+                "ungranted"
               ]
             }
           }

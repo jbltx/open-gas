@@ -84,12 +84,13 @@ fifth execution lands — and 10 from `t = 10` on, after all ten executions. Arm
 | `application_required_tags` | no | The application fails unless every tag is held (§9.1). |
 | `application_blocked_tags` | no | The application fails if any tag is held (§9.1). |
 | `remove_at` | no | When the instance this application refers to is removed explicitly. Not allowed on `Instant`; must not precede `apply_at`. |
+| `granted_abilities` | no | Abilities a running instance grants (§9.8): a list of `{ability, level, input}`, `level` 1 when absent, `input` optional. One grant per entry, in order, made when the instance starts and removed when it ends; a merge or a waiting instance makes none. Not allowed on `Instant`. The CLI does not print grants; `run_trace` records them on each event. |
 
 Every key is lowercase snake_case and the modifier magnitude key is `value`. The full
 `GameplayEffect` schema and the genre packs use PascalCase (`DurationPolicy`,
 `Attribute`, `Magnitude`) and a magnitude *object*; copying one in is an error with a
 hint naming the difference. Fields of the full schema that this format does not model
-(`Executions`, `EffectTags`, `GrantedAbilities`, `GameplayCues`, `Area`) are reported as
+(`Executions`, `EffectTags`, `GameplayCues`, `Area`) are reported as
 unsupported rather than as typos.
 
 ## Operations
