@@ -28,6 +28,8 @@ Run from anywhere:
     python scripts/run_core_conformance.py --corpus conformance/engine --results observed.json
     python scripts/run_core_conformance.py --round-trip
     python scripts/run_core_conformance.py --advance
+    python scripts/run_core_conformance.py --advance-corpus DIR
+    python scripts/run_core_conformance.py --results observed.json --advance
 
 Without `--results` the scenarios are executed by the reference implementation,
 the simulator bundled with the `ugas-schema-author` skill. With `--results` the
@@ -2013,6 +2015,9 @@ def compare(expectation: dict, observed, rel_tol: float = REL_TOL,
         got = observed.get("grants")
         if not grants_equal(expectation["grants"], got):
             problems.append(f"grants: expected {expectation['grants']!r}, got {got!r}")
+    elif check == "executions" and expectation.get("report"):
+        if type(observed.get("count")) is not int or observed["count"] < 0:
+            problems.append(f"count: expected an integer, got {observed.get('count')!r}")
     elif check == "executions":
         if type(observed.get("count")) is not int or observed["count"] != expectation["count"]:
             problems.append(f"count: expected {expectation['count']!r}, got "
@@ -2066,6 +2071,8 @@ def compare(expectation: dict, observed, rel_tol: float = REL_TOL,
             problems.append(f"issues_grant_handles: expected "
                             f"{expectation['issues_grant_handles']!r}, got "
                             f"{observed.get('issues_grant_handles')!r}")
+    elif check == "missed" and expectation.get("report"):
+        problems += reported_missed_problems(observed.get("list"))
     elif check == "missed":
         problems += missed_problems(expectation["list"], observed.get("list"), rel_tol, abs_tol)
     return problems
@@ -2093,6 +2100,17 @@ def missed_problems(want: list, got, rel_tol: float, abs_tol: float) -> list:
                 problems.append(f"list[{number}] ({w['effect']}): {key} is {g[key]!r}, "
                                 f"expected {value!r}")
     return problems
+
+
+def reported_missed_problems(got) -> list:
+    """What makes a reported list of an advance (a `missed` check with `report`)
+    unreadable: each entry needs the `effect` and `count` the advance pass reads."""
+    if not isinstance(got, list):
+        return [f"list: expected a list, got {got!r}"]
+    return [f"list[{number}]: expected an `effect` and a positive integer `count`, got {g!r}"
+            for number, g in enumerate(got)
+            if not isinstance(g, dict) or not isinstance(g.get("effect"), str)
+            or type(g.get("count")) is not int or g["count"] < 1]
 
 
 def grants_equal(want: list, got) -> bool:
@@ -2641,7 +2659,8 @@ def structure(document: dict) -> dict:
     return strip(document)
 
 
-def structure_problems(want, have, path: str = "") -> list:
+def structure_problems(want, have, path: str = "", rel_tol: float = REL_TOL,
+                       abs_tol: float = ABS_TOL) -> list:
     """Where two stripped documents differ: numbers within the corpus tolerance,
     everything else exactly."""
     if isinstance(want, dict) and isinstance(have, dict):
@@ -2653,16 +2672,16 @@ def structure_problems(want, have, path: str = "") -> list:
             elif key not in want:
                 problems.append(f"{where}: is {have[key]!r}, live play has none")
             else:
-                problems += structure_problems(want[key], have[key], where)
+                problems += structure_problems(want[key], have[key], where, rel_tol, abs_tol)
         return problems
     if isinstance(want, list) and isinstance(have, list):
         if len(want) != len(have):
             return [f"{path}: {len(have)} item(s), live play has {len(want)}"]
         return [p for n, (w, h) in enumerate(zip(want, have))
-                for p in structure_problems(w, h, f"{path}/{n}")]
+                for p in structure_problems(w, h, f"{path}/{n}", rel_tol, abs_tol)]
     if isinstance(want, float) or isinstance(have, float):
         if not isinstance(want, bool) and not isinstance(have, bool) and \
-                numbers_equal(have, want):
+                numbers_equal(have, want, rel_tol, abs_tol):
             return []
     elif type(want) is type(have) and want == have:
         return []
@@ -2729,6 +2748,167 @@ def run_advance_pass(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None) 
                                 f"live play made {made}")
     return {"scenarios": ran, "comparisons": comparisons, "failures": failures,
             "skipped": skipped, "skipped_instants": skipped_instants}
+
+
+ADVANCE_AS = "{}-advanced"
+ADVANCE_APPLY = "advance-pass-apply-{}"
+ADVANCE_COMMENT = "advance pass (§14.5)"
+
+
+def advance_pass_scenario(scenario: dict, pairs: list, effects: list) -> tuple:
+    """`(rewritten scenario, [(t1, t2, save at t2, advance as)])`: the scenario an
+    adapter runs for the pass. At every `t2`, after its save, an `advance` of the save
+    at `t1` by `t2 - t1`; an `apply` entry with no `id` gets one, so a reported list
+    can name it. Appended to `expect`, each with `report` (it asserts nothing by
+    itself): a `saved` check of the live save at `t2` and of the advanced document,
+    an `advance` check, a `missed` check, and an `executions` check of every effect
+    `until` every instant of the pairs, from which the live executions in
+    `(t1, t2]` are counted."""
+    rewritten, names = advance_scenario(scenario, pairs)
+    used = {step["id"] for step in rewritten["timeline"] if "id" in step}
+    timeline, compared = [], []
+    for position, step in enumerate(rewritten["timeline"]):
+        if "apply" in step and "id" not in step:
+            name = ADVANCE_APPLY.format(position + 1)
+            if name in used:
+                raise CorpusError(f"{scenario['id']}: id {name!r} is the advance pass's own")
+            step = {**step, "id": name}
+        timeline.append(step)
+        for t1, t2 in pairs:
+            if step.get("save") == names[t2]:
+                name = ADVANCE_AS.format(names[t2])
+                timeline.append({"at": t2, "advance": names[t1], "by": t2 - t1, "as": name,
+                                 "comment": ADVANCE_COMMENT})
+                compared.append((t1, t2, names[t2], name))
+    rewritten["timeline"] = timeline
+    added = []
+    for _, _, live, name in compared:
+        added += [{"check": "saved", "save": live, "report": True},
+                  {"check": "saved", "save": name, "report": True},
+                  {"check": "advance", "as": name, "outcome": "advanced"},
+                  {"check": "missed", "as": name, "report": True}]
+    for t in sorted(names):
+        added += [{"check": "executions", "effect": effect, "until": t, "report": True}
+                  for effect in effects]
+    rewritten["expect"] = rewritten["expect"] + [dict(e, comment=ADVANCE_COMMENT) for e in added]
+    return rewritten, compared
+
+
+def advance_corpus(scenarios: list, genres: Path) -> dict:
+    """The pass over a corpus, as an adapter runs it: `{"runs": [(original,
+    rewritten, compared)], "skipped", "skipped_instants"}`."""
+    runs, skipped, skipped_instants = [], {}, {}
+    for scenario in scenarios:
+        pairs, lost, reason = advance_plan(scenario)
+        for key, count in lost.items():
+            skipped_instants[key] = skipped_instants.get(key, 0) + count
+        if reason is not None:
+            skipped[reason] = skipped.get(reason, 0) + 1
+            continue
+        effects = sorted(effect_definitions(scenario, neutral_world(scenario, genres)))
+        rewritten, compared = advance_pass_scenario(scenario, pairs, effects)
+        problems = persistence_problems(rewritten)
+        if problems:
+            raise CorpusError(f"{scenario['id']}: the advance pass breaks a writing rule: "
+                              f"{problems[0]}")
+        runs.append((scenario, rewritten, compared))
+    return {"runs": runs, "skipped": skipped, "skipped_instants": skipped_instants}
+
+
+def write_advance(out: Path, corpus: Path = DEFAULT_CORPUS, genres: Path | None = None) -> int:
+    """Write the rewritten scenario of every run of the advance pass to
+    `out/<id>.json`: what a runtime's adapter executes for `--results ... --advance`."""
+    genres = genres or corpus.parent.parent / "genres"
+    out.mkdir(parents=True, exist_ok=True)
+    runs = advance_corpus(load_corpus(corpus, genres), genres)["runs"]
+    for _, rewritten, _ in runs:
+        (out / f"{rewritten['id']}.json").write_text(
+            json.dumps(rewritten, indent=2) + "\n", encoding="utf-8")
+    return len(runs)
+
+
+def check_advance_results(results: dict, corpus: Path = DEFAULT_CORPUS,
+                          genres: Path | None = None, rel_tol: float = REL_TOL,
+                          abs_tol: float = ABS_TOL) -> dict:
+    """The advance pass on a runtime's observations of the rewritten scenarios
+    (`--advance-corpus`). Every expectation is compared as in the plain run; then,
+    for each pair, the advanced document against the live save at `t2` on every
+    field but `ADVANCE_UNEQUAL`, the load check of the advanced document, and the
+    list against the live executions in `(t1, t2]`, counted from the runtime's own
+    `executions` observations at `t2` and `t1`. Nothing here is the reference's run."""
+    genres = genres or corpus.parent.parent / "genres"
+    plan = advance_corpus(load_corpus(corpus, genres), genres)
+    failures, checks, comparisons = [], 0, 0
+    unknown = sorted(set(results) - {original["id"] for original, *_ in plan["runs"]})
+    if unknown:
+        failures.append(f"results name scenario(s) not in the advance pass {unknown}")
+    for original, rewritten, compared in plan["runs"]:
+        sid = original["id"]
+        observations = results.get(sid)
+        if not isinstance(observations, list) or len(observations) != len(rewritten["expect"]):
+            failures.append(f"{sid}: results must hold one observation per "
+                            f"expectation ({len(rewritten['expect'])})")
+            continue
+        world = neutral_world(rewritten, genres)
+        definitions = effect_definitions(rewritten, world)
+        broken = set()
+        for number, (expectation, observed) in enumerate(
+                zip(rewritten["expect"], observations), start=1):
+            checks += 1
+            problems = compare(expectation, observed, rel_tol, abs_tol, world["sets"])
+            if problems:
+                broken.add(number - 1)
+            for problem in problems:
+                failures.append(f"{sid}: advance pass: expect[{number}] "
+                                f"({where_of(expectation)}): {problem}")
+        found = {}
+        for index, expectation in enumerate(rewritten["expect"]):
+            if expectation.get("report") or expectation.get("comment") == ADVANCE_COMMENT:
+                key = (expectation["check"], expectation.get("save", expectation.get("as")),
+                       expectation.get("effect"), expectation.get("until"))
+                found[key] = index
+
+        def observed(key):
+            index = found[key]
+            return None if index in broken else observations[index]
+
+        for t1, t2, live_name, name in compared:
+            comparisons += 1
+            label = f"{sid}: advance pass {t1:g} -> {t2:g}"
+            live = observed(("saved", live_name, None, None))
+            advanced = observed(("saved", name, None, None))
+            outcome = observed(("advance", name, None, None))
+            listed = observed(("missed", name, None, None))
+            if None in (live, advanced, outcome, listed):
+                failures.append(f"{label}: not compared: an observation it needs failed above")
+                continue
+            live, advanced = live["document"], advanced["document"]
+            failures += [f"{label}: {p}" for p in structure_problems(
+                structure(live), structure(advanced), rel_tol=rel_tol, abs_tol=abs_tol)]
+            refused = load_refusal(advanced, world["data_sets"], definitions, world["curves"],
+                                   world["abilities"], world.get("late_source"), advance=True)
+            if refused is not None:
+                failures.append(f"{label}: the advanced document is refused: {refused}")
+            counts, made = {}, {}
+            for entry in listed["list"]:
+                counts[entry["effect"]] = counts.get(entry["effect"], 0) + entry["count"]
+            for effect in definitions:
+                before = observed(("executions", None, effect, t1))
+                after = observed(("executions", None, effect, t2))
+                if before is None or after is None:
+                    made = None
+                    break
+                if after["count"] != before["count"]:
+                    made[effect] = after["count"] - before["count"]
+            if made is None:
+                failures.append(f"{label}: the list is not compared: an `executions` "
+                                f"observation it needs failed above")
+            elif counts != made:
+                failures.append(f"{label}: the list holds {counts} execution(s) by effect, "
+                                f"live play made {made}")
+    return {"scenarios": len(plan["runs"]), "comparisons": comparisons, "checks": checks,
+            "failures": failures, "skipped": plan["skipped"],
+            "skipped_instants": plan["skipped_instants"]}
 
 
 def advance_summary(outcome: dict) -> list:
@@ -2848,14 +3028,44 @@ def main(argv=None) -> int:
                         help="the advance pass (§14.5): advance a save of every eligible "
                              "scenario to the instant of a later state check and require "
                              "the save made live there, on every field an advance keeps "
-                             "exact (reference only)")
+                             "exact; with --results, check a runtime's run of the "
+                             "rewritten scenarios")
+    parser.add_argument("--advance-corpus", type=Path, metavar="DIR",
+                        help="write the rewritten scenario of every run of the advance "
+                             "pass to DIR/<id>.json, for a runtime's adapter")
     args = parser.parse_args(argv)
-    if args.advance:
-        if args.results or args.traces or args.trace or args.round_trip or args.round_trip_corpus:
-            parser.error("--advance is a pass of the reference implementation: it cannot be "
-                         "combined with another mode")
+    if args.advance_corpus:
+        if args.traces or args.trace or args.round_trip or args.round_trip_corpus or \
+                (args.results and not args.advance):
+            parser.error("--advance-corpus combines with --advance only")
         try:
-            outcome = run_advance_pass(args.corpus, args.genres)
+            written = write_advance(args.advance_corpus, args.corpus, args.genres)
+        except CorpusError as exc:
+            for line in str(exc).splitlines():
+                print(f"FAIL {line}")
+            print("core conformance: FAILED — the corpus could not be loaded")
+            return 1
+        print(f"wrote {written} advance-pass scenario(s) to {args.advance_corpus}")
+        if not args.advance:
+            return 0
+    if args.advance:
+        if args.traces or args.trace or args.round_trip or args.round_trip_corpus:
+            parser.error("--advance cannot be combined with --traces, --trace or the "
+                         "round-trip pass")
+        loosened = (args.rel_tol, args.abs_tol) != (REL_TOL, ABS_TOL)
+        if loosened and not args.results:
+            parser.error("--rel-tol and --abs-tol apply to --results only: the reference "
+                         "implementation is held to the corpus's own tolerance")
+        try:
+            if args.results:
+                results = load_json(args.results)
+                if not isinstance(results, dict):
+                    raise CorpusError(f"{args.results.name}: expected an object keyed by "
+                                      f"scenario id")
+                outcome = check_advance_results(results, args.corpus, args.genres,
+                                                args.rel_tol, args.abs_tol)
+            else:
+                outcome = run_advance_pass(args.corpus, args.genres)
         except CorpusError as exc:
             for line in str(exc).splitlines():
                 print(f"FAIL {line}")
@@ -2867,6 +3077,14 @@ def main(argv=None) -> int:
             print(line)
         status = "FAILED" if outcome["failures"] else "ok"
         skipped = sum(outcome["skipped"].values())
+        if args.results:
+            mode = "advance, results"
+            if loosened:
+                mode += f", rel-tol {args.rel_tol:g}, abs-tol {args.abs_tol:g}"
+            print(f"core conformance ({mode}): {status} — {outcome['scenarios']} scenarios, "
+                  f"{outcome['comparisons']} comparisons, {outcome['checks']} checks, "
+                  f"{skipped} scenarios skipped, {len(outcome['failures'])} failure(s)")
+            return 1 if outcome["failures"] else 0
         print(f"core conformance (advance, reference): {status} — {outcome['scenarios']} "
               f"scenarios, {outcome['comparisons']} comparisons, {skipped} scenarios skipped, "
               f"{len(outcome['failures'])} failure(s)")

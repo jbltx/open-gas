@@ -318,6 +318,13 @@ Each entry of `expect` has a `check`:
 | `missed` | `as`, `list` | The list an advance returned (`MissedExecutions`, §14.5), in order: one entry per instance with at least one listed execution, in the order the instances became active. Each entry is `effect` (the `EffectClass` of its `Record`), `apply` (the `id` of the `apply` entry whose application made the instance, as `held_by` names one; `null` for an instance no timeline entry applied, a startup effect's or a record of a written document), `first_at` (`FirstAt`: tick time after the capture, not scenario time), `period`, `count` (`Count`, the execution on application included) and `on_application`. `first_at` and `period` are compared within the tolerance, the rest exactly. An entry of the timeline whose instance an entry lists has an `id`. |
 | `load` | `id`, `outcome`, `reason` when refused | What a `load` entry did: `loaded` (the document replaced the state), or `refused` with the reason of §14.4.1 the runtime reported: `unsupported-version`, `malformed`, `unknown-reference`, `content-mismatch`, `dependency-cycle` or `value-mismatch`. |
 
+An `executions`, `saved` or `missed` check may hold `"report": true` in place of its
+asserted values (`count`, the keys of `saved`, `list`): it asserts nothing by itself,
+and the runner compares its observation with other observations of the run. Only the
+advance pass writes it ([The advance pass](#the-advance-pass)). A reported `saved`
+document is still checked as any saved document is, and each entry of a reported list
+needs its `effect` and a positive `count`.
+
 Handle numbers are the runtime's: an expected record has no `Handle`, and a snapshot
 is not compared on its numbers, only on what they do. The same holds for grant
 handles: a `grants` check never lists one, and only their order is observed.
@@ -1033,13 +1040,32 @@ second, live, save. It adds no expected value.
   scenarios and instants it skipped, by reason.
 
 ```sh
-python scripts/run_core_conformance.py --advance
+python scripts/run_core_conformance.py --advance                            # the reference
+python scripts/run_core_conformance.py --advance-corpus rewritten/          # what an adapter runs
+python scripts/run_core_conformance.py --results observed.json --advance    # a runtime's observations
 ```
 
-The pass runs on the reference only. A runtime checks its own advance the same way
-(advance its save at `t1`, compare with its save at `t2` on the fields above); the
-runner does not compare two documents of a runtime with each other, so there is no
-`--results` form of the pass.
+A runtime's adapter takes part on rewritten scenarios, as in the round-trip pass, and
+the runner compares the runtime's documents with each other. `--advance-corpus DIR`
+writes `DIR/<id>.json` for every scenario of the pass: an ordinary scenario with the
+saves above and, at each `t2` right after its save, `{"advance": <save at t1>, "by":
+t2 − t1, "as": "<save at t2>-advanced"}`. An `apply` entry with no `id` gets one
+(`advance-pass-apply-<position>`), so that a list can name it; ids, expectations and
+`duration` are otherwise unchanged. Appended to `expect`, for each pair: a `saved`
+check of the save at `t2` and one of the advanced document, an `advance` check
+(`advanced`) and a `missed` check of it; and, for every effect of the world, an
+`executions` check `until` each instant of the pairs. Every added check but the
+`advance` one has `"report": true`: it asserts no value of its own, and its
+observation is the usual one (`{"document": …}`, `{"list": […]}`, `{"count": …}`).
+
+The adapter runs them as any scenario that saves and advances, and reports
+`{scenario id: [observation, …]}` for exactly the scenarios of the pass. The runner
+compares every expectation as in the plain run, then makes each comparison above on
+the runtime's own observations: its advanced document against its save at `t2`, the
+load check of its advanced document, and its list against the executions it reports,
+`executions` `until` `t2` less `until` `t1`, effect by effect. No count comes from
+the reference. `--rel-tol` and `--abs-tol` apply as in the plain run. A trace form of
+the pass does not exist: the comparison is of documents, which a trace does not hold.
 
 ## Reference implementation
 
