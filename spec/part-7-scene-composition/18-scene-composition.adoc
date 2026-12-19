@@ -213,7 +213,7 @@ the same world state the authoritative load produced.
 
 Persistence composes directly: a loaded scene's runtime state is a world save (§14.6): one §14 snapshot
 per instance, the clock, and the order the instances were created in. Capturing the scene captures each instance's base values, active effects,
-granted abilities and region memberships; restoring re-instantiates the scene, then applies each snapshot. Derived state —
+granted abilities and region memberships; restoring creates the listed instances and applies each snapshot (§14.6). Derived state —
 current values, region-granted tags (§17.4), startup tags (§18.2), perception (§17.5) — is recomputed, never serialised
 (§14.2), so a scene reloaded from a save is indistinguishable from one freshly composed and advanced to
 the same point.

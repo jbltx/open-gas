@@ -363,7 +363,7 @@ The next word depends on `State` and `Increment` alone. `Draws` is a count for c
 Restoring a GC from a snapshot MUST follow this sequence:
 
 [start=0]
-0. **Check.** Check the document as a whole (§14.4.1). Nothing below runs for a document that is refused.
+0. **Check.** Check the document as a whole (§14.4.1). A document that is refused leaves the GC exactly as it was, whatever of the steps below ran to find the fault.
 
 1. **Restore Attribute Base Values.** For each `SerializedAttributeSet`, set each attribute's stored Base Value to the serialized `BaseValue`, verbatim. The value MUST NOT be clamped on load: bounds can depend on modifiers that are not restored yet, and a stored Base is only ever clamped by the Base Value write rule of §5.4. Do NOT recompute Current Values yet. Install the controller stream from `Stream`, when the snapshot has one (§14.3.6).
 
@@ -436,7 +436,7 @@ function RestoreGC(gc: GameplayController, snapshot: GCSnapshot): void {
 
 ===== 14.4.1 Invalid Saved State
 
-A load is all or nothing. It checks the whole document before it changes anything. A document that fails a check is an _invalid saved state_. The load is refused, the target is left exactly as it was, and the runtime reports a reason from the table below that applies to the document. A world load (§14.6) is refused as a whole when any part of it is. A runtime SHOULD make the checks in the order of the table and report the first that fails; when several fail, any one of their reasons is a correct report. For a world save the order of the table is over the whole document, not instance by instance.
+A load is all or nothing. A refused load leaves the target exactly as it was, whatever the runtime did to find the fault, and nothing of it can be observed: no event, no notification, no handle or stream word consumed. A document that fails a check is an _invalid saved state_. The load is refused, the target is left exactly as it was, and the runtime reports a reason from the table below that applies to the document. A world load (§14.6) is refused as a whole when any part of it is. A runtime SHOULD make the checks in the order of the table and report the first that fails; when several fail, any one of their reasons is a correct report. For a world save the order of the table is over the whole document, not instance by instance.
 
 [cols="1,3"]
 |===
