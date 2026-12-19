@@ -157,9 +157,9 @@ Loading a Scene MUST follow this order so that dependencies are satisfied as eac
 . *Spawn points.* Register each `SpawnPoint` (§18.4); they instantiate nothing at load.
 . *First evaluation.* Evaluate region membership once (§17.4), at the load instant, after the last
   placement is instantiated. An instance placed inside a region has the region's effects before the
-  world first advances, applied after its own startup state (§18.2 rule 3). A scene loaded to
-  restore a save makes no first evaluation: each restored instance takes its memberships from its
-  snapshot (§14.4, §14.6).
+  world first advances, applied after its own startup state (§18.2 rule 3). A scene a world load
+  brings inside its call (§14.6) makes no first evaluation: each restored instance takes its
+  memberships from its snapshot (§14.4).
 
 Unloading a Scene reverses this: its placed instances are destroyed as §4.3 says, in creation order
 (§17.2), one whole cleanup after another, then its regions are torn down. An instance's persistable state MAY be captured (§14) before unload so a

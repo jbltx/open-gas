@@ -405,7 +405,7 @@ _Attempt order_ is the order in which the attempts of a GC were started. An atte
 passes the checks of §8.3: it commits at once, or it enters `PendingConfirmation` (§8.8.1), and then
 it keeps the place it took when it commits later. Wherever several attempts are ended together they
 are ended in attempt order, each in its own way: an active attempt is cancelled, a pending one is
-retired with outcome `Cancelled` (§8.8.2). A restore and a world load are the exception: they drop the pending attempts (§8.8.1, §14.4, §14.6).
+retired with outcome `Cancelled` (§8.8.2). A restore and a world load are the exception: they end the active attempts with no event and no task, and drop the pending ones (§8.8.1, §14.4, §14.6).
 
 `CancelAbility` names a grant. With `Instancing: Multiple` it cancels every active attempt of that
 grant, in attempt order.
@@ -522,7 +522,7 @@ on the same grant. Ungrant, owner death/destruction, or disconnect MUST retire a
 attempts and release their timers/reservations according to the adapter contract. A restore of
 the owner (§14.4) and a world load that ends it (§14.6) do not retire its pending attempts: they
 drop them, with no outcome reported and no event. Their timers and reservations are released,
-and a result that arrives later for one of their IDs applies to nothing. A drop is not an exit of §8.8.2 and has no terminal result. The IDs stay used: a GC created later with the same identity does not issue one of them in that epoch. An authority that restores a GC or loads a world retires the epoch of each client with a request pending on it, as a disconnect does, and the client predicts again only from a new epoch and a fresh checkpoint (§13.8.6).
+and a result that arrives later for one of their IDs applies to nothing. A drop is not an exit of §8.8.2 and has no terminal result. The IDs stay used: a GC created later with the same identity does not issue one of them in that epoch, or, for an ID the runtime allocated itself (§13.4), for as long as a result for it can arrive. An authority that restores a GC or loads a world retires the epoch of each client with a request pending on it, as a disconnect does, and the client predicts again only from a new epoch and a fresh checkpoint (§13.8.6).
 
 An explicit `TimeoutMs` MUST be finite and greater than zero. If omitted, the adapter MUST
 supply and document a finite positive default. The server sets the deadline from its own
