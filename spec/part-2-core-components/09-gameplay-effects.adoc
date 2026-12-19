@@ -941,9 +941,12 @@ An *Instant* effect is never active, so it cannot grant an Ability: `GrantedAbil
   target GC for each entry of `GrantedAbilities`, in declaration order. Each is an ordinary grant
   (§8.1) with its own handle and its own attempts; the instance _holds_ it. An application is made
   in this order: its tests pass (§9.1); the instance becomes active, with its modifiers and granted
-  tags, then its grants; its execution on application runs (§9.3 rule 1); then the events and cue
-  notifications of the application are dispatched (§9.7, §12.4). A host that reads
-  `GetGrantedAbilities` (§4.5) from the applied event sees the grants. A failed application makes
+  tags, then its grants; its execution on application runs (§9.3 rule 1). The events and cue
+  notifications (§9.7, §12.4) are dispatched after the whole application, in the order of its
+  steps: the notification of the application first, then that of its execution on application.
+  A handler of any of them reads the state after the whole application: the applied handler of a
+  periodic effect with `ExecuteOnApplication: true` already sees the Base Value its first
+  execution wrote, and a host that reads `GetGrantedAbilities` (§4.5) there sees the grants. A failed application makes
   no grant (§9.1).
 . *One set of grants per running instance.* Under `RunInParallel` every instance holds its own
   grants: N instances of an effect that grants one ability are N grants of it. A `RunInMerge`
