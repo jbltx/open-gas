@@ -60,6 +60,13 @@
     "E58-an-effect-outlives-its-destroyed-instigator",
     "E59-a-record-without-the-kept-source-value-is-refused",
     "E60-a-loaded-record-reads-the-kept-source-value",
-    "E61-an-advance-refuses-a-record-without-the-kept-source-value"
+    "E61-an-advance-refuses-a-record-without-the-kept-source-value",
+    "E62-an-activation-seeds-its-effects",
+    "E63-an-activation-without-a-seed-takes-one-from-its-controller",
+    "E64-an-effect-on-another-controller-takes-its-seed-from-the-activation",
+    "E65-a-load-ends-the-ability-and-keeps-the-streams-of-its-effects",
+    "E66-a-region-effect-takes-its-seed-from-the-controller-it-lands-on",
+    "E67-an-attempt-whose-commit-fails-draws-nothing",
+    "E68-the-clamps-of-a-base-value-write-follow-every-dependency"
   ]
 }

@@ -575,8 +575,10 @@ check("the engine scenarios cover every engine part",
                      "ability activation", "an `active` check",
                      "an AttributeBased Duration written inline", "a scene", "a `move` entry",
                      "a region evaluation", "abilities written inline", "an input trigger",
-                     "an `ungrant` entry", "an `ungrant` check", "a `destroy` entry"},
+                     "an `ungrant` entry", "an `ungrant` check", "a `destroy` entry",
+                     "a controller `seed`", "a `seed` on an `activate` entry"},
       f"got {sorted(parts_seen)}")
+by_id_engine = {s["id"]: s for s in engine}
 check("an AttributeBased Duration written inline is an engine part, a curve Duration is not",
       R.engine_parts({"world": {"effects": [{"Duration": {"Type": "AttributeBased",
                                                           "BackingAttribute": "Focus"}}]},
@@ -701,6 +703,43 @@ expect_engine_failure("pack controllers replace the single controller",
 expect_engine_failure("a position is x, y, z",
                       DUEL, lambda s: s["pack"]["controllers"][0].update({"position": [0, 0]}),
                       "pack/controllers/0/position")
+# Seeds of several controllers and of an activation (9.5 rules 3 and 5).
+BARRAGE = "E62-an-activation-seeds-its-effects"
+HAILSTORM = "E64-an-effect-on-another-controller-takes-its-seed-from-the-activation"
+MOOR = "E66-a-region-effect-takes-its-seed-from-the-controller-it-lands-on"
+check("a controller `seed` and a `seed` on an `activate` entry are engine parts, named",
+      "a controller `seed`" in R.engine_parts(by_id_engine[HAILSTORM])
+      and "a `seed` on an `activate` entry" in R.engine_parts(by_id_engine[HAILSTORM])
+      and "a controller `seed`" in R.engine_parts(by_id_engine[MOOR])
+      and "a `seed` on an `activate` entry" in R.engine_parts(by_id_engine[BARRAGE]))
+check("the reference refuses them by name",
+      any(HAILSTORM in f and "a controller `seed`" in f and "a `seed` on an `activate` entry" in f
+          for f in refused["failures"])
+      and any(MOOR in f and "a controller `seed`" in f for f in refused["failures"]))
+check("a `seed` on a pack controller is a controller `seed` too",
+      R.engine_parts({"pack": {"controllers": [{"id": "a", "seed": "1"}]}, "timeline": [], "expect": []})
+      == ["several controllers", "a controller `seed`"])
+expect_engine_failure("with Executions every controller entry has a seed",
+                      HAILSTORM, lambda s: s["world"]["controllers"][1].pop("seed"),
+                      "world", "'seed' is a required property")
+expect_engine_failure("and every configuration of a scene",
+                      MOOR, lambda s: s["world"]["configurations"][0].pop("seed"),
+                      "world", "'seed' is a required property")
+expect_engine_failure("a controller seed is decimal text",
+                      HAILSTORM, lambda s: s["world"]["controllers"][0].update(seed="0x2a"),
+                      "world/controllers/0/seed")
+expect_engine_failure("a world with controllers has no world seed",
+                      HAILSTORM, lambda s: s["world"].update(seed="1"), "world")
+expect_engine_failure("an activation seed is decimal text",
+                      BARRAGE, lambda s: s["timeline"][0].update(seed=42), "timeline/0")
+expect_engine_failure("a seed belongs to an activation, not to an application",
+                      HAILSTORM, lambda s: s["timeline"][2].update(seed="1"), "timeline/2")
+expect_engine_failure("a controller seed above 2^64 - 1 is refused",
+                      HAILSTORM, lambda s: s["world"]["controllers"][0].update(seed="18446744073709551616"),
+                      "controller 'hero': seed 18446744073709551616 is above 2^64 - 1")
+expect_engine_failure("and so is an activation seed",
+                      BARRAGE, lambda s: s["timeline"][0].update(seed="99999999999999999999"),
+                      "timeline[0]: seed 99999999999999999999 is above 2^64 - 1")
 def not_engine(scenario):
     scenario["timeline"] = [e for e in scenario["timeline"] if "apply" in e]
     scenario["expect"] = [e for e in scenario["expect"] if e["check"] in ("affordable", "events")]

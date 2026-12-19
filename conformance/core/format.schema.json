@@ -159,6 +159,15 @@
     }
   },
   "definitions": {
+    "seed": {
+      "description": "A Seed of the ugas-pcg32-v1 profile (9.5.1), as unsigned 64-bit decimal text.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "controller_seed": {
+      "description": "The Seed this controller is given when it is created (9.5 rule 5): its controller stream is the stream of this Seed and Sub 0 (9.5 rule 3). Every controller has one when an effect of the world has Executions; placements of one configuration share its Seed. Engine part.",
+      "$ref": "#/definitions/seed"
+    },
     "tag": {
       "type": "string",
       "pattern": "^[A-Z][A-Za-z0-9]*(\\.[A-Z][A-Za-z0-9]*)*$"
@@ -176,12 +185,18 @@
       "if": {"required": ["scene"]},
       "then": {
         "required": ["configurations"],
-        "not": {"anyOf": [{"required": ["attributes"]}, {"required": ["owned_tags"]}, {"required": ["controllers"]}, {"required": ["grants"]}, {"required": ["seed"]}]}
+        "not": {"anyOf": [{"required": ["attributes"]}, {"required": ["owned_tags"]}, {"required": ["controllers"]}, {"required": ["grants"]}, {"required": ["seed"]}]},
+        "if": {"required": ["effects"], "properties": {"effects": {"contains": {"required": ["Executions"]}}}},
+        "then": {"properties": {"configurations": {"items": {"required": ["seed"]}}}}
       },
       "else": {
         "not": {"required": ["configurations"]},
         "if": {"required": ["controllers"]},
-        "then": {"not": {"anyOf": [{"required": ["attributes"]}, {"required": ["owned_tags"]}, {"required": ["grants"]}, {"required": ["seed"]}]}},
+        "then": {
+          "not": {"anyOf": [{"required": ["attributes"]}, {"required": ["owned_tags"]}, {"required": ["grants"]}, {"required": ["seed"]}]},
+          "if": {"required": ["effects"], "properties": {"effects": {"contains": {"required": ["Executions"]}}}},
+          "then": {"properties": {"controllers": {"items": {"required": ["seed"]}}}}
+        },
         "else": {
           "required": ["attributes"],
           "if": {"required": ["effects"], "properties": {"effects": {"contains": {"required": ["Executions"]}}}},
@@ -190,9 +205,8 @@
       },
       "properties": {
         "seed": {
-          "description": "The Seed the controller is given when it is created (9.5 rule 5), as unsigned 64-bit decimal text: its controller stream is the stream of this Seed and Sub 0 (9.5 rule 3). Required when an effect of the world has Executions. One controller only.",
-          "type": "string",
-          "pattern": "^(0|[1-9][0-9]{0,19})$"
+          "description": "The Seed the controller is given when it is created (9.5 rule 5), as unsigned 64-bit decimal text: its controller stream is the stream of this Seed and Sub 0 (9.5 rule 3). Required when an effect of the world has Executions. One controller only: with `controllers` or a `scene`, each controller entry or configuration has its own `seed`.",
+          "$ref": "#/definitions/seed"
         },
         "attributes": {"$ref": "#/definitions/attributes"},
         "effects": {"type": "array", "items": {"$ref": "#/definitions/effect"}},
@@ -223,6 +237,7 @@
             "required": ["id", "attributes"],
             "properties": {
               "id": {"$ref": "#/definitions/id"},
+              "seed": {"$ref": "#/definitions/controller_seed"},
               "attributes": {"$ref": "#/definitions/attributes"},
               "owned_tags": {"$ref": "#/definitions/owned_tags"}
             }
@@ -261,6 +276,7 @@
       "required": ["name", "attributes"],
       "properties": {
         "name": {"$ref": "#/definitions/name"},
+        "seed": {"$ref": "#/definitions/controller_seed"},
         "attributes": {"$ref": "#/definitions/attributes"},
         "owned_tags": {"$ref": "#/definitions/owned_tags"},
         "startup_effects": {"type": "array", "items": {"$ref": "#/definitions/name"}},
@@ -627,6 +643,7 @@
             "required": ["id", "controller"],
             "properties": {
               "id": {"$ref": "#/definitions/id"},
+              "seed": {"$ref": "#/definitions/controller_seed"},
               "controller": {"$ref": "#/definitions/pack_controller"},
               "attributes": {"$ref": "#/definitions/pack_attributes"},
               "base_values": {"$ref": "#/definitions/pack_base_values"},
@@ -692,6 +709,11 @@
               ]
             }
           }
+        },
+        {
+          "description": "`seed` belongs to an `activate` entry.",
+          "if": {"required": ["seed"]},
+          "then": {"required": ["activate"]}
         },
         {
           "description": "A `destroy` entry is the destruction and nothing else.",
@@ -894,6 +916,10 @@
         "controller": {
           "description": "With `activate` or `trigger` and several controllers: the controller that activates, or on which the Input Action triggers.",
           "$ref": "#/definitions/id"
+        },
+        "seed": {
+          "description": "With `activate`: the PredictionKey Seed of the attempt (13.8.1), with Sub 0. Its activation stream is the stream of (Seed, 0) (9.5 rule 3). Omitted: the attempt takes a derived seed from its controller's stream at the start of Commit. Engine part.",
+          "$ref": "#/definitions/seed"
         },
         "cancel_at": {
           "description": "When the activation this entry started is cancelled (CancelAbility).",

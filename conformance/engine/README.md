@@ -88,6 +88,16 @@ scenario is wrong, and the specification decides which.
 | `E56` | A destroyed controller reads its Base Values; an application to it or in its name, and an activation on it, are rejected | §4.3, §8.3, §9.1 |
 | `E57` | Destroying the first of three equally near targets leaves the others in creation order | §4.3, §10.8, §17.2 |
 | `E58` | Instances a destroyed controller instigated on another go on with no instigator, and execute, expire and start on schedule | §4.3, §9.6, §9.9 |
+| `E59` | A record whose instigator is another GC and whose live `Source` magnitude has no `SourceLastValues` entry: the load is refused as `content-mismatch` | §9.4.2, §14.3.2, §14.4.1 |
+| `E60` | A record whose instigator no longer exists reads its `SourceLastValues` entry, and a key its effect does not read is ignored | §9.4.2, §14.3.2, §14.4.1 |
+| `E61` | The document of `E59` given to an advance is refused as `content-mismatch` | §9.4.2, §14.3.2, §14.4.1, §14.5 |
+| `E62` | An activation with a `seed` gives each effect its tasks apply a derived seed of its activation stream, in task order; the controller stream gives nothing | §9.5, §9.5.1, §10.7 |
+| `E63` | An activation without a `seed` takes a derived seed from its controller's stream at the start of Commit, and its effects descend from it | §8.4, §9.5, §9.5.1 |
+| `E64` | An effect an activation applies to another controller takes its seed from the activation stream; that controller's own stream does not move | §9.5, §10.8 |
+| `E65` | A save holds no ability in progress: after the restore the ability is not active, the effect it applied goes on with its own stream, and the controller stream was not drawn | §9.5, §14.2, §14.3.6, §14.4 |
+| `E66` | A region's application takes its seed from the stream of the controller it is applied to | §9.5, §17.4 |
+| `E67` | An attempt whose Commit fails gives back the seed it took: the next application takes the first derived seed | §8.4, §9.1, §9.5 |
+| `E68` | The clamps of one Base Value write follow every dependency (a bound, then a live magnitude), whatever the authored order | §5.2, §5.4, §9.4.2 |
 
 `E05`, `E06` and `E28` only tell a runtime apart when the clock is advanced in large
 steps as well as small ones. Run them, like the core corpus, at several step sizes.
@@ -123,6 +133,15 @@ waiting-then-running order of `E53`'s removals and the cancellation before them 
 a trace only. A request made from inside an operation has no entry, and the grants of a
 destroyed controller are seen only through a rejected activation (`E56`): a `grants`
 check is written with one controller.
+
+`E62` to `E67` give Seeds with a `seed` per controller and a `seed` on an `activate`
+entry: see "Random streams of several controllers and of activations" in the core
+README. A runtime's driver adds two things for them: it gives each controller the Seed
+its entry or configuration names when it creates it, and it starts an attempt whose
+entry has a `seed` with the `PredictionKey` (`Seed`, 0), and one without with no
+`PredictionKey`. Each scenario's `comment` gives the chain: which stream gives each
+seed, the derived seed, its rolls and the values. `E65` is the only engine scenario
+that saves; it has one controller, as every save of the format does.
 
 `manifest.json` lists every scenario id, and the directory holds exactly those files
 plus this README and the manifest.
