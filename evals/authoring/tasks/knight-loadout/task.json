@@ -20,7 +20,7 @@
       "kind": "gameplay_controller",
       "Name": "GC_Knight",
       "contains": {
-        "ActiveEffects": {
+        "StartupEffects": {
           "EffectClass": "GE_PlateArmor"
         }
       }

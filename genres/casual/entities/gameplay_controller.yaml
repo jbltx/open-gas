@@ -57,7 +57,7 @@ GrantedAbilities:
   - AbilityClass: GA_Boost
     Level: 1
     InputID: Boost
-ActiveEffects:
+StartupEffects:
   - EffectClass: GE_PassiveIncome
   - EffectClass: GE_EnergyRegen
   - EffectClass: GE_Generator_Mine

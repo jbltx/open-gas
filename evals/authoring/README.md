@@ -32,7 +32,7 @@ choosing `RunInMerge`, a `Channel` or an attribute-referenced `Max` is the task.
 | Task | What it asks for | The decision it tests |
 |---|---|---|
 | `poison-dot` | Damage over time that stacks | `Period` without an execution on application; `RunInParallel` |
-| `regen-and-cap` | Regeneration the hero starts with | Startup `ActiveEffects`; clamping a periodic write |
+| `regen-and-cap` | Regeneration the hero starts with | Startup `StartupEffects`; clamping a periodic write |
 | `haste-and-chill` | Percentages that add within a kind and multiply across kinds | `Multiply` with a shared `Channel` |
 | `petrify` | A state that forces a value | `Override` on a durational effect |
 | `vigor` | A resource bounded by an attribute a buff raises | `Clamping.Max` naming an attribute |

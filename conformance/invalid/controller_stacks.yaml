@@ -5,6 +5,6 @@ OwnerActor:
   ActorType: Vehicle
 AttributeSets:
   - Name: VehicleSet
-ActiveEffects:
+StartupEffects:
   - EffectClass: GE_Tuning
     Stacks: 2

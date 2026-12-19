@@ -21,7 +21,7 @@
         "owned_tags": [
           "Unit"
         ],
-        "active_effects": [
+        "startup_effects": [
           "Recruit"
         ]
       }
@@ -72,7 +72,9 @@
             "Unit"
           ],
           "StartupEffects": [
-            "EliteArmor"
+            {
+              "EffectClass": "EliteArmor"
+            }
           ]
         }
       ]

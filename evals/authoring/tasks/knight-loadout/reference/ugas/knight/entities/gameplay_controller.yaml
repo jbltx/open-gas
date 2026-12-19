@@ -14,7 +14,7 @@ AttributeSets:
         BaseValue: 10.0
       - Name: MoveSpeed
         BaseValue: 500.0
-ActiveEffects:
+StartupEffects:
   - EffectClass: GE_PlateArmor
 OwnedTags:
   - Class.Knight

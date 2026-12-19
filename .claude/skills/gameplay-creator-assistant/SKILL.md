@@ -247,7 +247,7 @@ Use this as the completeness checklist:
    engine seam), not a static modifier.
 5. **Gameplay Controller** — the actor that ties it together. It is a *configuration*
    (§4.6): a required `Name` (what a scene placement refers to), its `AttributeSets` with Base
-   Values, `GrantedAbilities`, startup effects under `ActiveEffects` (`EffectClass` and
+   Values, `GrantedAbilities`, startup effects under `StartupEffects` (`EffectClass` and
    optionally `Level` only), and `OwnedTags`. It holds no saved state (no `CurrentValue`,
    `Handle` or `RemainingDuration`): a save is a `gc_snapshot` document (§14). Provide at least the
    player; add enemies/NPCs when the brief calls for combat targets.
@@ -256,7 +256,8 @@ Use this as the completeness checklist:
 
 Cross-consistency rules (verify before validating):
 - Every ability's `Cost`/`Cooldown`, every task `EffectClass` and every controller
-  `ActiveEffects` entry names an effect that exists in the set.
+  `StartupEffects` entry (and every scene placement `StartupEffects` entry) names an effect that
+  exists in the set.
 - Every effect modifies an attribute defined in an Attribute Set, and every controller
   `AttributeSets` entry names a set that exists.
 - Every tag referenced by an ability/effect/controller is declared in your tag registry.

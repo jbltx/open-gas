@@ -41,7 +41,7 @@ GrantedAbilities:
   - AbilityClass: GA_GroundPound
     Level: 1
     InputID: GroundPound
-ActiveEffects:
+StartupEffects:
   - EffectClass: GE_SuperMushroom
 OwnedTags:
   - State.Alive

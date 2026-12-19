@@ -65,7 +65,7 @@ def main() -> int:
                 Placements:
                   - Controller: Goblin
                     StartupTags: [Faction.Player]
-                    StartupEffects: [Missing_GE]
+                    StartupEffects: [{{EffectClass: Missing_GE}}]
                     AttributeOverrides: {{Mana: 10}}
                 Regions:
                   - Name: Pit
@@ -377,14 +377,14 @@ def main() -> int:
                 GrantedAbilities:
                   - AbilityClass: GA_MissingGrant
                     InputID: MissingGrantInput
-                ActiveEffects:
+                StartupEffects:
                   - EffectClass: GE_MissingActive
                 OwnedTags: [State.MissingOwned]
             """),
             "AttributeSets.Name 'MissingSet'", "AttributeSets.Attributes.Name 'MissingAttr'",
             "'AttackPower' is not in attribute set 'Vitals'",
             "GrantedAbilities.AbilityClass 'GA_MissingGrant'", "GrantedAbilities.InputID 'MissingGrantInput'",
-            "ActiveEffects.EffectClass 'GE_MissingActive'", "OwnedTags tag 'State.MissingOwned'",
+            "StartupEffects.EffectClass 'GE_MissingActive'", "OwnedTags tag 'State.MissingOwned'",
         ),
         expect(
             "scene controllers, parents, region effects and filters are checked",

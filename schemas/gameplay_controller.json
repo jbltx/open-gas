@@ -107,7 +107,7 @@
       },
       "description": "All abilities granted to this GC"
     },
-    "ActiveEffects": {
+    "StartupEffects": {
       "type": "array",
       "items": {
         "type": "object",
@@ -127,7 +127,7 @@
           }
         }
       },
-      "description": "Startup effects, applied in order at initialisation step 6 (§4.6)"
+      "description": "Startup effects, applied in listed order at initialisation step 6 (§4.3, §4.6); a placement's StartupEffects follow them (§18.2)"
     },
     "OwnedTags": {
       "type": "array",

@@ -23,7 +23,7 @@ GrantedAbilities:
     Level: 1
   - AbilityClass: GA_Mend
     Level: 1
-ActiveEffects:
+StartupEffects:
   - EffectClass: GE_ManaRegen
 OwnedTags:
   - Class.Mage

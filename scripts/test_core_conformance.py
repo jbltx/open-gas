@@ -1035,13 +1035,13 @@ expect_engine_failure("a placement names a configuration of the world",
                       SWAMP, lambda s: s["world"]["scene"]["Placements"][0].update({"Controller": "Runner"}),
                       "placement 'inside' names unknown configuration 'Runner'")
 expect_engine_failure("a startup effect names an effect of the world",
-                      SWAMP, lambda s: s["world"]["scene"]["Placements"][0].update({"StartupEffects": ["Haste"]}),
+                      SWAMP, lambda s: s["world"]["scene"]["Placements"][0].update({"StartupEffects": [{"EffectClass": "Haste"}]}),
                       "placement 'inside' names unknown effect 'Haste'")
 expect_engine_failure("a region names effects of the world",
                       SWAMP, lambda s: s["world"]["scene"]["Regions"][0].update({"AppliedEffects": ["Mire"]}),
                       "region 'Swamp' names unknown effect 'Mire'")
 expect_engine_failure("a configuration names effects of the world",
-                      SWAMP, lambda s: s["world"]["configurations"][0].update({"active_effects": ["Mire"]}),
+                      SWAMP, lambda s: s["world"]["configurations"][0].update({"startup_effects": ["Mire"]}),
                       "configuration 'Walker' names unknown effect 'Mire'")
 expect_engine_failure("a pack scene's placement names a configuration of the pack",
                       DUELSCENE, lambda s: s["pack"]["scene"]["Placements"][0].update({"Controller": "GC_Nobody"}),

@@ -21,7 +21,7 @@ test('scene references are checked', () => {
   expectIssues(
     run(ATTRIBUTE, REGISTRY, e('scene', {
       Name: 'Arena',
-      Placements: [{ Controller: 'Goblin', StartupTags: ['Faction.Player'], StartupEffects: ['Missing_GE'], AttributeOverrides: { Mana: 10 } }],
+      Placements: [{ Controller: 'Goblin', StartupTags: ['Faction.Player'], StartupEffects: [{ EffectClass: 'Missing_GE' }], AttributeOverrides: { Mana: 10 } }],
       Regions: [{
         Name: 'Pit', Shape: 'Sphere', Origin: [0, 0, 0], Radius: 4,
         Filter: { ExcludeTags: ['State.Immune'] }, GrantedTags: ['Zone.Hazard.Fire'],

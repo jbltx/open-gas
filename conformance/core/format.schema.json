@@ -195,7 +195,7 @@
       "items": {"type": "number"}
     },
     "configuration": {
-      "description": "A controller configuration that a placement names, in the format's own keys: its attributes, its OwnedTags, its startup effects (`active_effects`, applied by itself to itself at level 1 in listed order, 4.3 step 6) and its Team.",
+      "description": "A controller configuration that a placement names, in the format's own keys: its attributes, its OwnedTags, its startup effects (`startup_effects`, applied by itself to itself at level 1 in listed order, 4.3 step 6) and its Team.",
       "type": "object",
       "additionalProperties": false,
       "required": ["name", "attributes"],
@@ -203,7 +203,7 @@
         "name": {"$ref": "#/definitions/name"},
         "attributes": {"$ref": "#/definitions/attributes"},
         "owned_tags": {"$ref": "#/definitions/owned_tags"},
-        "active_effects": {"type": "array", "items": {"$ref": "#/definitions/name"}},
+        "startup_effects": {"type": "array", "items": {"$ref": "#/definitions/name"}},
         "team": {"type": "string", "minLength": 1}
       }
     },
@@ -229,7 +229,19 @@
         "Position": {"$ref": "#/definitions/vec3"},
         "Team": {"type": "string", "minLength": 1},
         "StartupTags": {"$ref": "#/definitions/tags"},
-        "StartupEffects": {"type": "array", "items": {"$ref": "#/definitions/name"}},
+        "StartupEffects": {
+          "description": "The placement's startup effects (18.2): an EffectClass and a Level, 1 when absent, as a configuration's StartupEffects (4.6).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["EffectClass"],
+            "properties": {
+              "EffectClass": {"$ref": "#/definitions/name"},
+              "Level": {"type": "integer", "minimum": 1}
+            }
+          }
+        },
         "AttributeOverrides": {"type": "object", "additionalProperties": {"type": "number"}}
       }
     },
@@ -499,7 +511,7 @@
       "additionalProperties": {"type": "number"}
     },
     "pack_startup_effects": {
-      "description": "Apply the controller's ActiveEffects at t = 0, in declared order (default true).",
+      "description": "Apply the controller's StartupEffects at t = 0, in declared order (default true).",
       "type": "boolean"
     },
     "step": {

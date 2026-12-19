@@ -30,7 +30,7 @@ GrantedAbilities:
   - AbilityClass: GA_Aim
     Level: 1
     InputID: Aim
-ActiveEffects:
+StartupEffects:
   - EffectClass: GE_EquipRifle
   - EffectClass: GE_AttachmentBarrel
   - EffectClass: GE_ShieldRegen
