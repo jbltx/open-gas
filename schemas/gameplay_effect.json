@@ -39,8 +39,17 @@
       },
       "then": {
         "not": {
-          "required": [
-            "GrantedTags"
+          "anyOf": [
+            {
+              "required": [
+                "GrantedTags"
+              ]
+            },
+            {
+              "required": [
+                "GrantedAbilities"
+              ]
+            }
           ]
         }
       }
@@ -183,24 +192,21 @@
         "properties": {
           "AbilityClass": {
             "type": "string",
-            "description": "Ability class to grant"
+            "description": "Name of the ability to grant"
           },
           "Level": {
             "type": "integer",
             "default": 1,
-            "description": "Level of the granted ability"
+            "minimum": 1,
+            "description": "Level of the grant. The level the effect was applied at plays no part (§9.8)"
           },
           "InputID": {
             "type": "string",
-            "description": "Optional input binding"
-          },
-          "RemoveOnEffectRemoval": {
-            "type": "boolean",
-            "default": true,
-            "description": "Remove ability when effect expires"
+            "description": "Optional input binding. References an Action Name from the input layer (§11.2)"
           }
         }
-      }
+      },
+      "description": "Abilities granted to the target while an instance of this effect runs: the running instance holds one grant per entry, and the grants go when the instance ends. Not permitted on an Instant effect (§9.8)"
     },
     "GameplayCues": {
       "type": "array",

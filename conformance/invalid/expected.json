@@ -119,12 +119,24 @@
     "keyword": "required",
     "path": "Area"
   },
+  "effect_granted_ability_level_zero.yaml": {
+    "keyword": "minimum",
+    "path": "GrantedAbilities/0/Level"
+  },
   "effect_granted_ability_missing_class.yaml": {
     "keyword": "required",
     "path": "GrantedAbilities/0"
   },
+  "effect_granted_ability_remove_on_effect_removal.yaml": {
+    "keyword": "additionalProperties",
+    "path": "GrantedAbilities/0"
+  },
   "effect_has_duration_missing_duration.yaml": {
     "keyword": "required",
+    "path": ""
+  },
+  "effect_instant_granted_abilities.yaml": {
+    "keyword": "not",
     "path": ""
   },
   "effect_instant_granted_tags.yaml": {
