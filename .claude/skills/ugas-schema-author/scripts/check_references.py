@@ -37,7 +37,8 @@ under the set that declares it; an ability's Cost is Instant and its Cooldown is
 durational and grants a Cooldown.* tag (§8.3); a curve's Points are in strictly
 ascending In (§9.4.2); no two input mappings share an ActionSet and Platform, an
 absent Platform counting as its own value (§11.5); a composite binding of an
-Axis2D action sets no Forward or Backward (§11.5); no two CurvePoints of an input
+Axis2D action sets no Forward or Backward (§11.5); a Digital or Axis1D binding
+names no vector device input in Inputs (§11.5); no two CurvePoints of an input
 modifier share an In (§11.6); a document's $schema names one of the entity schemas; and
 every directory argument exists.
 
@@ -75,6 +76,10 @@ EFFECT_TAG_FIELDS = (
     "ApplicationBlockedTags",
     "GameplayCues",
 )
+# The device inputs that report a vector, marked (2D) in §11.4; check_device_inputs.py
+# keeps this list equal to that table.
+VECTOR_INPUTS = ("Mouse.Axis", "Gamepad.LeftStick", "Gamepad.RightStick")
+
 # Every $schema basename the checker knows how to read (the 11 entity schemas).
 KNOWN_SCHEMAS = (
     "attribute_set",
@@ -387,6 +392,12 @@ def check_entities(entities: dict, scope: str) -> list[str]:
                 for slot in ("Forward", "Backward"):
                     if slot in mapping(binding.get("CompositeInputs")):
                         errors.append(f"{src}: Bindings.CompositeInputs.{slot} is set for Axis2D action '{action}' (§11.5)")
+            # §11.5: a Digital or Axis1D binding takes one-component inputs; it does not read a vector's length.
+            if action_types.get(action) in ("Digital", "Axis1D"):
+                for entry in items(binding.get("Inputs")):
+                    name = mapping(entry).get("Input")
+                    if name in VECTOR_INPUTS:
+                        errors.append(f"{src}: Bindings.Inputs names vector input '{name}' for {action_types.get(action)} action '{action}' (§11.5)")
 
     # §11.5: at most one mapping per pair of ActionSet and Platform, an absent Platform
     # counting as its own value; a runtime refuses every mapping of a repeated pair.

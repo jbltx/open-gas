@@ -171,6 +171,29 @@ test('Forward and Backward on an Axis3D composite are fine', () => {
   expectIssues(run(...MOVE('Axis3D')));
 });
 
+test('a vector input on a Digital or Axis1D binding is reported (§11.5)', () => {
+  const input = (Device, Input) => [{ Device, Input }];
+  expectIssues(
+    run(
+      e('input_action', { Name: 'Fire', ValueType: 'Digital' }),
+      e('input_action', { Name: 'Steer', ValueType: 'Axis1D' }),
+      e('input_action', { Name: 'Move', ValueType: 'Axis2D' }),
+      e('input_action_set', { Name: 'OnFoot', Actions: ['Fire', 'Steer', 'Move'] }),
+      e('input_mapping', {
+        ActionSet: 'OnFoot',
+        Bindings: [
+          { Action: 'Fire', Inputs: input('Mouse', 'Mouse.Axis') },
+          { Action: 'Steer', Inputs: input('Gamepad', 'Gamepad.LeftStick') },
+          { Action: 'Steer', Inputs: input('Gamepad', 'Gamepad.LeftStick.X') },
+          { Action: 'Move', Inputs: input('Gamepad', 'Gamepad.RightStick') },
+        ],
+      }),
+    ),
+    "e4.yaml: Bindings.Inputs names vector input 'Mouse.Axis' for Digital action 'Fire' (§11.5)",
+    "e4.yaml: Bindings.Inputs names vector input 'Gamepad.LeftStick' for Axis1D action 'Steer' (§11.5)",
+  );
+});
+
 test("an input modifier's CurvePoints share no In (§11.6)", () => {
   const curve = (Name, CurvePoints) =>
     e('input_modifier', { Name, Type: 'ResponseCurve', Params: { CurveType: 'Custom', CurvePoints } });
