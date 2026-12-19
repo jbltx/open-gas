@@ -61,7 +61,7 @@ SCHEMAS: dict[str, tuple[str, str, str, str | None]] = {
     ),
     "gameplay_controller": (
         "Gameplay Controller", "§4",
-        "An actor's configuration (or a snapshot of its running state, §4.6).",
+        "An actor's configuration: what a GC is created from (§4.6). A save is a gc_snapshot.",
         "arena_controllers.yaml",
     ),
     "input_action": (

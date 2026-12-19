@@ -2,8 +2,8 @@
 # Based on UGAS Specification %%UGAS_VERSION%% - Section 4
 
 type: object
-# One schema serves two roles (§4.6): a controller CONFIGURATION (what a GC is created from)
-# and a SNAPSHOT of a running GC (§14). Field descriptions say which role each field belongs to.
+# A controller CONFIGURATION (§4.6): what a GC is created from. It holds no saved state; a save is
+# a gc_snapshot or world_save document (§14).
 
 required:
   - Name
@@ -16,7 +16,7 @@ properties:
     description: Schema URL this document declares; ignored by runtimes
   Name:
     type: string
-    description: "Config: unique identifier of this controller configuration; scene placements reference it (§18.2)"
+    description: "Unique identifier of this controller configuration; scene placements reference it (§18.2)"
   OwnerActor:
     type: object
     description: Logical owner of the GC (responsible for lifecycle, network authority, persistence)
@@ -60,10 +60,7 @@ properties:
                 type: string
               BaseValue:
                 type: number
-                description: "Config: overrides the attribute's DefaultBaseValue. Snapshot: the persisted Base Value"
-              CurrentValue:
-                type: number
-                description: "Snapshot only, informative: derived by the pipeline (§5.3), never restored"
+                description: Overrides the attribute's DefaultBaseValue
     minItems: 1
     description: Registered attribute containers
 
@@ -89,13 +86,6 @@ properties:
             Input binding identifier. References an Action Name from the input
             layer. When the bound Action triggers, the GC calls TryActivateAbility
             for this grant.
-        Handle:
-          type: string
-          description: "Snapshot only: unique handle for this granted ability instance"
-        bIsActive:
-          type: boolean
-          default: false
-          description: "Snapshot only: whether the ability is currently active"
     description: All abilities granted to this GC
 
   ActiveEffects:
@@ -106,109 +96,32 @@ properties:
         - EffectClass
       additionalProperties: false
       properties:
-        Handle:
-          type: string
-          description: "Snapshot only: unique identifier for this effect instance"
         EffectClass:
           type: string
           description: GameplayEffect class reference
-        DurationPolicy:
-          type: string
-          enum: [HasDuration, Infinite]
-          description: Duration policy of the originating effect (§14.3)
-        RemainingDuration:
-          type: number
-          exclusiveMinimum: 0
-          description: >-
-            Snapshot only: remaining duration in tick-time units (§9.2).
-            Present only for HasDuration effects (§14.3.1)
-        InstanceCount:
-          type: integer
-          minimum: 1
-          default: 1
-          description: >-
-            Snapshot only: number of identical instances this record stands
-            for (§9.6, §14.3)
-        ExecutionPolicyState:
-          type: object
-          additionalProperties: false
-          required:
-            - QueueIndex
-          description: "Snapshot only: present for RunInSequence instances (§14.3)"
-          properties:
-            QueueIndex:
-              type: integer
-              minimum: 0
-              description: Position in the sequence queue; 0 is the running instance
         Level:
           type: integer
           minimum: 1
           default: 1
-        InstigatorGC:
-          type: string
-          description: Reference to the GC that caused this effect
-        SourceAbility:
-          type: string
-          description: >-
-            Ability that applied this effect (for provenance tracking,
-            §14.3.2)
-        PeriodicState:
-          type: object
-          description: >-
-            Periodic execution state for effects with Period settings
-            (§14.3.3)
-          additionalProperties: false
-          properties:
-            PeriodElapsed:
-              type: number
-              description: Tick-time elapsed since the last periodic execution
-            ExecutionCount:
-              type: integer
-              minimum: 0
-              description: Total periodic executions fired
-        CapturedAttributes:
-          type: object
-          additionalProperties:
-            type: number
-          description: >-
-            Attribute values captured OnApplication, keyed by attribute
-            name (§14.3)
-        SetByCallerMagnitudes:
-          type: object
-          additionalProperties:
-            type: number
-          description: >-
-            Runtime-provided magnitudes, keyed by data tag (§14.3)
-    description: "Config: startup effects, applied at initialisation; an entry needs only EffectClass and optionally Level (§4.6). Snapshot: the active effect instances (serialization protocol §14)"
-
-  ActiveActionSets:
-    type: array
-    items:
-      type: string
-    description: "Snapshot only: currently active ActionSet names (derived from tag evaluation at runtime)"
+    description: Startup effects, applied in order at initialisation step 6 (§4.6)
 
   OwnedTags:
     type: array
     items:
       type: string
       pattern: "^[A-Z][a-zA-Z0-9]*(\\.[A-Z][a-zA-Z0-9]*)*$"
-    description: "Config: tags this GC always has, granted through one runtime-generated Infinite effect at initialisation (§4.3). Never part of a snapshot (§14)"
+    description: "Tags this GC always has, granted through one runtime-generated Infinite effect at initialisation (§4.3). Never part of a save (§14)"
 
   Team:
     type: string
     minLength: 1
-    description: "Config: the team every GC created from this configuration is on, unless a scene placement names another (§17.2). Two GCs of one team are Allied, of two teams Hostile; a GC without a team is Neutral to every other. Never part of a snapshot"
+    description: "The team every GC created from this configuration is on, unless a scene placement names another (§17.2). Two GCs of one team are Allied, of two teams Hostile; a GC without a team is Neutral to every other. Never part of a save"
 
   ReplicationMode:
     type: string
     enum: [Minimal, Mixed, Full, None]
     default: Mixed
     description: "Replication strategy: Minimal (only cues & tags for AI), Mixed (full to owner, minimal to others for players), Full (complete to all for single-player/spectators), None (the GC does not replicate at all: server-only or single-player; the §13.2 modes do not apply)"
-
-  bIsActive:
-    type: boolean
-    default: true
-    description: "Snapshot only: whether this GC is currently active"
 
   Metadata:
     type: object

@@ -13,10 +13,9 @@ same directory:
   input action
 - ability: Cost / Cooldown and task Params.EffectClass -> effect (§8.5), task
   Params.InputID (WaitInputRelease, WaitInputPressed) -> input action (§10.3)
-- controller: AttributeSets[] Name -> attribute set, Attributes[].Name and
-  CapturedAttributes keys -> attribute, GrantedAbilities[].AbilityClass and
-  ActiveEffects[].SourceAbility -> ability, ActiveEffects[].EffectClass -> effect,
-  InputID -> input action, ActiveActionSets -> input action set (§4, §14)
+- controller: AttributeSets[] Name -> attribute set, Attributes[].Name ->
+  attribute, GrantedAbilities[].AbilityClass -> ability, ActiveEffects[].EffectClass
+  -> effect, InputID -> input action (§4)
 - scene: Extends -> scene, StartupEffects -> effect, AttributeOverrides keys
   -> attribute (§18)
 - input: action set Actions and mapping Bindings[].Action -> input action,
@@ -25,7 +24,7 @@ same directory:
 - every tag any of them uses -> the tag registry (§7): ability Tags.*, task
   Params *Tag / *Tags, effect GrantedTags, ApplicationRequiredTags,
   GameplayCues, Area.RequireTags / ExcludeTags and SetByCaller DataTag,
-  controller OwnedTags and SetByCallerMagnitudes keys, scene StartupTags,
+  controller OwnedTags, scene StartupTags,
   Regions[].GrantedTags and Filter.RequireTags / ExcludeTags, SpawnPoints[].Tags, input ActionTags,
   ActivationTags and binding RequiredTags
 
@@ -40,8 +39,7 @@ modifier share an In (§11.6); a document's $schema names one of the entity sche
 every directory argument exists.
 
 Not checked, because UGAS defines no named entity for them: CalculatorClass,
-and instance ids such as Handle and InstigatorGC, nor task Params that name
-engine assets (MontageToPlay, ProjectileClass).
+and task Params that name engine assets (MontageToPlay, ProjectileClass).
 
 Schema validation cannot catch these: each file is valid on its own. Consumers
 vendor the examples as one set, so a dangling name is a broken example.
@@ -328,13 +326,6 @@ def check_entities(entities: dict, scope: str) -> list[str]:
         grants(src, "GrantedAbilities", gc.get("GrantedAbilities"))
         for active in items(gc.get("ActiveEffects")):
             expect(src, "ActiveEffects.EffectClass", active.get("EffectClass"), "effect")
-            if active.get("SourceAbility") is not None:
-                expect(src, "ActiveEffects.SourceAbility", active["SourceAbility"], "ability")
-            expect_all(src, "ActiveEffects.CapturedAttributes",
-                       list(mapping(active.get("CapturedAttributes"))), "attribute")
-            tags(src, "ActiveEffects.SetByCallerMagnitudes",
-                 list(mapping(active.get("SetByCallerMagnitudes"))))
-        expect_all(src, "ActiveActionSets", gc.get("ActiveActionSets"), "input action set")
         tags(src, "OwnedTags", gc.get("OwnedTags"))
 
     for src, scene in entities.get("scene", []):

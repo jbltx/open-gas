@@ -248,9 +248,8 @@ Use this as the completeness checklist:
 5. **Gameplay Controller** — the actor that ties it together. It is a *configuration*
    (§4.6): a required `Name` (what a scene placement refers to), its `AttributeSets` with Base
    Values, `GrantedAbilities`, startup effects under `ActiveEffects` (`EffectClass` and
-   optionally `Level` only), and `OwnedTags`. Leave out snapshot fields (`Handle`, `bIsActive`,
-   `RemainingDuration`, `InstanceCount`, …); include a `CurrentValue` only when it is exactly
-   what the pipeline produces from the Base Values and startup effects. Provide at least the
+   optionally `Level` only), and `OwnedTags`. It holds no saved state (no `CurrentValue`,
+   `Handle` or `RemainingDuration`): a save is a `gc_snapshot` document (§14). Provide at least the
    player; add enemies/NPCs when the brief calls for combat targets.
 6. **Engine seams** — the list of what the engine must supply for the data to play (§15.5).
    See *Name the engine seams* below.

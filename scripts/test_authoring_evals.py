@@ -156,19 +156,23 @@ class AuthoringEvalTests(unittest.TestCase):
     def test_a_startup_effect_entry_is_read_for_its_effect_class_only(self):
         """Seen in agent runs: `Level: 1`, and `DurationPolicy: Infinite`, on a startup effect.
 
-        §4.2: a configuration entry needs only EffectClass; snapshot fields are ignored when
-        a controller is created from a configuration. So these change nothing.
+        §4.6: a startup effect entry is EffectClass and optionally Level. `Level: 1` changes
+        nothing. A configuration holds no saved state (a save is a gc_snapshot, §14), so a
+        saved-state field such as `DurationPolicy` or `Handle` fails the schema stage only.
         """
         outputs = self.outputs()
         path = self.entity_file(outputs, "knight-loadout", "gameplay_controller.yaml")
         entry = "  - EffectClass: GE_PlateArmor\n"
         original = path.read_text()
         self.assertEqual(original.count(entry), 1)
-        for extra in ("    Level: 1\n", "    DurationPolicy: Infinite\n    Level: 1\n", "    Handle: h1\n"):
+        path.write_text(original.replace(entry, entry + "    Level: 1\n"))
+        result = run(outputs=outputs, only=["knight-loadout"])["tasks"][0]
+        self.assertTrue(result["passed"], result["stages"])
+        for extra in ("    DurationPolicy: Infinite\n    Level: 1\n", "    Handle: h1\n"):
             with self.subTest(extra=extra.strip()):
                 path.write_text(original.replace(entry, entry + extra))
                 result = run(outputs=outputs, only=["knight-loadout"])["tasks"][0]
-                self.assertTrue(result["passed"], result["stages"])
+                self.assertEqual(failed_stages(result), {"schema"})
         # An entry that names another effect is still a different answer.
         path.write_text(original.replace(entry, "  - EffectClass: GE_Missing\n"))
         result = run(outputs=outputs, only=["knight-loadout"])["tasks"][0]

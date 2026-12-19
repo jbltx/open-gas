@@ -352,13 +352,7 @@ export function checkReferences(
     grants(src, 'GrantedAbilities', get(gc, 'GrantedAbilities'));
     for (const active of items(get(gc, 'ActiveEffects'))) {
       expect(src, 'ActiveEffects.EffectClass', get(active, 'EffectClass'), 'effect');
-      if (get(active, 'SourceAbility') !== null) {
-        expect(src, 'ActiveEffects.SourceAbility', get(active, 'SourceAbility'), 'ability');
-      }
-      expectAll(src, 'ActiveEffects.CapturedAttributes', Object.keys(mapping(get(active, 'CapturedAttributes'))), 'attribute');
-      tags(src, 'ActiveEffects.SetByCallerMagnitudes', Object.keys(mapping(get(active, 'SetByCallerMagnitudes'))));
     }
-    expectAll(src, 'ActiveActionSets', get(gc, 'ActiveActionSets'), 'input action set');
     tags(src, 'OwnedTags', get(gc, 'OwnedTags'));
   }
 

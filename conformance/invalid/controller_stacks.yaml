@@ -1,4 +1,4 @@
-# label: invalid — the count is InstanceCount; Stacks was removed (§9.6)
+# label: invalid — Stacks was removed (§9.6); a configuration counts no instances
 $schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/gameplay_controller.json
 Name: GC_Car
 OwnerActor:
