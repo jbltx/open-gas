@@ -219,7 +219,7 @@ $defs:
       SourceLastValues:
         type: object
         additionalProperties: *id001
-        description: 'Value of each Attribute the instance reads from an instigator that is another GC by a late Source read (live or execution-time Source magnitude, OnExecution Source capture), keyed by attribute name (§9.4.2, §14.3.2)'
+        description: 'Value of each Attribute the instance reads from an instigator that is another GC by a late Source read (live or execution-time Source magnitude, OnExecution Source capture), keyed by attribute name. Required, for every Attribute those reads read, on a record whose instigator is another GC; a load refuses a record that lacks one (§9.4.2, §14.3.2, §14.4.1)'
       SetByCallerMagnitudes:
         type: object
         additionalProperties: *id001

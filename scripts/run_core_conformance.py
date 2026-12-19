@@ -713,15 +713,33 @@ def form_problems(document) -> list:
     return problems
 
 
+def late_source_attributes(effect: dict) -> set:
+    """The Attributes an effect reads from its instigator by a late `Source` read
+    (§9.4.2): the backing attribute of each `AttributeBased` `Source` magnitude of a
+    modifier of a durational effect that is not a `Snapshot`. Such a magnitude is
+    live, or evaluated at each periodic execution. A `Duration` is evaluated once,
+    at application, and an Instant effect reads once: neither is a late read. The
+    corpus models no `Executions`, so no `OnExecution` capture is found here."""
+    if effect.get("DurationPolicy") == "Instant":
+        return set()
+    return {m["Magnitude"]["BackingAttribute"] for m in effect.get("Modifiers", [])
+            if isinstance(m.get("Magnitude"), dict)
+            and m["Magnitude"].get("Type") == "AttributeBased"
+            and m["Magnitude"].get("Source", "Source") == "Source"
+            and not m["Magnitude"].get("Snapshot", False)}
+
+
 def load_refusal(document, sets: list, definitions: dict, curves: dict,
-                 abilities: frozenset = frozenset()):
+                 abilities: frozenset = frozenset(), late_source: dict | None = None):
     """§14.4 step 0: `(reason, detail)` when the document must be refused, None
     when it passes every check that changes nothing. `value-mismatch` needs the
     restored state and is checked by the caller (`Reference.load`).
 
     `sets` is `[(set name, [attribute names])]` the controller registers,
     `definitions` the world's effects by name, `abilities` the abilities the world
-    knows (`world_abilities`). The world of a scenario has no region and no
+    knows (`world_abilities`), `late_source` the Attributes each effect reads by a
+    late `Source` read (`late_source_attributes`), computed from `definitions` when
+    not given (a pack world gives it: its magnitudes are already resolved). The world of a scenario has no region and no
     `Executions`, so every document that names one of them is refused, and there
     is never a cycle to find (`dependency-cycle` needs live magnitudes, which only
     a runtime has)."""
@@ -788,6 +806,17 @@ def load_refusal(document, sets: list, definitions: dict, curves: dict,
             magnitude_at(effect.get("Duration"), record["Level"], curves)
         except UnresolvedCurve:
             return "content-mismatch", f"{name}: a magnitude cannot be evaluated"
+        # §14.3.2: a record whose instigator is another GC holds the kept value of
+        # every Attribute its late Source reads read. Other keys are ignored.
+        instigator = record.get("InstigatorGC")
+        if instigator is not None and instigator != document["OwnerActorID"]:
+            reads = (late_source[name] if late_source is not None and name in late_source
+                     else late_source_attributes(effect))
+            kept = record.get("SourceLastValues", {})
+            for attribute in sorted(reads):
+                if attribute not in kept:
+                    return "content-mismatch", (f"{name}: no SourceLastValues entry "
+                                                f"for {attribute!r}")
     given = {a["Name"] for s in document["AttributeSets"] for a in s["Attributes"]}
     for _, names in sets:
         for attribute in names:
@@ -1254,6 +1283,9 @@ def pack_world(scenario: dict, genres: Path) -> dict:
             raise CorpusError(f"{where}: no effect named {name!r}")
         effects.append(neutral_effect(document, where))
 
+    # The late Source reads of each effect, read before its magnitudes are resolved
+    # to numbers below: a load checks a record against them (§14.3.2).
+    late_source = {e["Name"]: late_source_attributes(e) for e in effects}
     # Modifiers on attributes outside the scenario's scope are dropped: they
     # cannot reach an in-scope attribute (bounds are closed over the scope above,
     # backing attributes below).
@@ -1292,6 +1324,7 @@ def pack_world(scenario: dict, genres: Path) -> dict:
         "curves": usable_curves(pack.get("curve", {}).values()),
         "grants": grants,
         "abilities": abilities,
+        "late_source": late_source,
         # The Attribute Sets the controller registers, for a snapshot.
         "sets": [(registration["Name"],
                   [a["Name"] for a in pack["attribute_set"][registration["Name"]]["Attributes"]
@@ -1603,7 +1636,8 @@ class Reference:
                     advanced, missed = advance_document(
                         document, step["by"], definitions, step.get("timestamp"),
                         lambda d: load_refusal(d, self.world["sets"], definitions,
-                                               self.world["curves"], self.world["abilities"]))
+                                               self.world["curves"], self.world["abilities"],
+                                               self.world.get("late_source")))
                 except AdvanceRefused as refused:
                     self.advances[step["as"]] = ("refused", refused.reason, None, None)
                     engine.record_call(now, ADVANCE_REFUSED, step["as"])
@@ -1664,7 +1698,7 @@ class Reference:
         load leaves the controller exactly as it was."""
         definitions = effect_definitions(self.scenario, self.world)
         found = load_refusal(document, self.world["sets"], definitions, self.world["curves"],
-                             self.world["abilities"])
+                             self.world["abilities"], self.world.get("late_source"))
         if found is not None:
             return found
         trial = copy.deepcopy(engine)
@@ -2649,7 +2683,8 @@ def run_advance_pass(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None) 
 
         def check(document):
             return load_refusal(document, reference.world["sets"], definitions,
-                                reference.world["curves"], reference.world["abilities"])
+                                reference.world["curves"], reference.world["abilities"],
+                                reference.world.get("late_source"))
 
         for t1, t2 in pairs:
             comparisons += 1

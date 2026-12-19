@@ -57,6 +57,9 @@
     "E55-a-supplied-target-that-no-longer-exists",
     "E56-calls-on-a-destroyed-controller-change-nothing",
     "E57-a-destruction-does-not-reorder-the-others",
-    "E58-an-effect-outlives-its-destroyed-instigator"
+    "E58-an-effect-outlives-its-destroyed-instigator",
+    "E59-a-record-without-the-kept-source-value-is-refused",
+    "E60-a-loaded-record-reads-the-kept-source-value",
+    "E61-an-advance-refuses-a-record-without-the-kept-source-value"
   ]
 }

@@ -600,7 +600,7 @@ check("so the engine corpus without --results exits 1, with a summary that count
 def echo(scenario):
     """The observations of a runtime that agrees with every expectation."""
     keys = ("current", "base", "tags", "all_tags", "count", "outcome", "sequence",
-            "affordable", "active", "loaded", "grants", "removed")
+            "affordable", "active", "loaded", "grants", "removed", "reason")
     return [{k: e[k] for k in keys if k in e} for e in scenario["expect"]]
 agreeing = json.loads(json.dumps({s["id"]: echo(s) for s in engine}))
 agreed = R.run(ENGINE, GENRES, agreeing)
@@ -2679,6 +2679,64 @@ found = pass_failing("drop_copies",
                      lambda original: lambda document: document["ActiveEffects"].clear())
 check("an advance that drops records fails the advance pass",
       any("ActiveEffects" in f for f in found), f"got {found[:3]}")
+
+# §14.3.2: a record whose instigator is another GC holds the kept value of every
+# Attribute its late Source reads read. The scenarios that pin it (E59 to E61) need
+# an inline AttributeBased magnitude, so the check is tested here on its own.
+anthem = {"Name": "Anthem", "DurationPolicy": "HasDuration", "Duration": 10,
+          "Modifiers": [{"Attribute": "Attack", "Operation": "Add",
+                         "Magnitude": {"Type": "AttributeBased", "BackingAttribute": "Charisma",
+                                       "Coefficient": 2}}]}
+late_sets = [(R.ATTRIBUTE_SET, ["Attack", "Charisma"])]
+
+
+def late_document(instigator, kept=None):
+    record = {"Handle": "1", "EffectClass": "Anthem", "DurationPolicy": "HasDuration",
+              "Level": 1, "RemainingDuration": 6}
+    if instigator is not None:
+        record["InstigatorGC"] = instigator
+    if kept is not None:
+        record["SourceLastValues"] = kept
+    return {"Version": 1, "OwnerActorID": R.OWNER, "GrantedAbilities": [],
+            "AttributeSets": [{"Name": R.ATTRIBUTE_SET,
+                               "Attributes": [{"Name": "Attack", "BaseValue": 50},
+                                              {"Name": "Charisma", "BaseValue": 10}]}],
+            "ActiveEffects": [record]}
+
+
+def late_refusal(document, definitions=None, late_source=None):
+    return R.load_refusal(document, late_sets, definitions or {"Anthem": anthem}, {},
+                          late_source=late_source)
+
+
+found = late_refusal(late_document("bard"))
+check("a record of another instigator without the kept Source value is refused (14.3.2)",
+      found is not None and found[0] == "content-mismatch" and "Charisma" in found[1],
+      f"got {found}")
+check("a record of another instigator with the kept value loads; a key its effect does not "
+      "read is ignored", late_refusal(late_document("bard", {"Charisma": 25, "Luck": 3})) is None)
+check("a self-applied record needs no kept Source value",
+      late_refusal(late_document(R.OWNER)) is None)
+check("a record with no instigator needs no kept Source value",
+      late_refusal(late_document(None)) is None)
+for label, magnitude in (("a Snapshot", {"Snapshot": True}), ("a Target", {"Source": "Target"})):
+    other = copy.deepcopy(anthem)
+    other["Modifiers"][0]["Magnitude"].update(magnitude)
+    check(f"{label} magnitude makes no late Source read",
+          late_refusal(late_document("bard"), {"Anthem": other}) is None)
+instant = {**copy.deepcopy(anthem), "DurationPolicy": "Instant"}
+del instant["Duration"]
+check("an Instant effect makes no late Source read", R.late_source_attributes(instant) == set())
+check("a pack world's late Source reads are given, not read from resolved magnitudes",
+      late_refusal(late_document("bard"), {"Anthem": {**anthem, "Modifiers": []}},
+                   {"Anthem": {"Charisma"}}) is not None)
+try:
+    R.advance_document(late_document("bard"), 5, {"Anthem": anthem}, None, late_refusal)
+    advanced = None
+except R.AdvanceRefused as refused:
+    advanced = refused.reason
+check("an advance refuses a record without the kept Source value (14.5)",
+      advanced == "content-mismatch", f"got {advanced}")
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

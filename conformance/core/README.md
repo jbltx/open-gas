@@ -264,6 +264,12 @@ The harness around the runtime is part of what a save means:
   load or advance: a world save (§14.6) is not in the format yet, so the world-save
   half of §14.5 (copies removed across snapshots, starts and `ActivationOrder` across
   controllers, the list of a world) waits for it.
+- **A kept `Source` value.** A document written in the scenario may name an
+  `InstigatorGC` that is not `controller`: it is no GC of the world, so it is an
+  instigator that no longer exists (§14.3.2). A record of it whose effect makes a late
+  `Source` read must keep the value it reads in `SourceLastValues`. Such an effect needs
+  an `AttributeBased` magnitude written inline, an engine part, so those scenarios are
+  of series E (`E59` to `E61`).
 - **A pack world registers what it keeps.** A pack world's snapshot holds the
   Attribute Sets its controller registers, in order, each with the attributes the
   scenario keeps (`pack.attributes`) and no other: the world has no other attribute,
