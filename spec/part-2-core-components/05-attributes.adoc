@@ -92,7 +92,8 @@ A Base Value write is always three steps, in this order:
 . *Clamp.* Clamp the result to the same bounds and store it.
 
 Step 1 matters when a bound has dropped since the Base Value was last written (§5.4). The same three
-steps apply to each periodic execution (§9.3). These per-operation rules are *total*: an
+steps apply to each periodic execution (§9.3). The results of an effect's Execution Calculations are
+written the same way, after its Modifiers (§9.5). These per-operation rules are *total*: an
 implementation MUST NOT silently drop any operation (a `Multiply` on an Instant effect is a Base-Value
 scale, not a no-op). An Instant `Multiply` with magnitude `0` is the identity (`stem:[times 1]`).
 
