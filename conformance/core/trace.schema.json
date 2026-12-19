@@ -202,6 +202,7 @@
             "moved",
             "entered",
             "left",
+            "destroyed",
             "saved",
             "restored",
             "loaded",
@@ -240,12 +241,12 @@
           ]
         },
         "timeline": {
-          "description": "The position, from 0, of the timeline entry that directly caused the event: an application, a grant, an activation, a move, the evaluation an entry or exit belongs to, a save or a restore. Absent for anything that follows later and for the evaluation at load.",
+          "description": "The position, from 0, of the timeline entry that directly caused the event: an application, a grant, an activation, a move, the evaluation an entry or exit belongs to, a destruction (its cleanup's events and `destroyed`), a save or a restore. Absent for anything that follows later and for the evaluation at load.",
           "type": "integer",
           "minimum": 0
         },
         "controller": {
-          "description": "Several controllers: the controller the effect is on, that owns the ability, that moved, or that entered or left the region.",
+          "description": "Several controllers: the controller the effect is on, that owns the ability, that moved, that entered or left the region, or that was destroyed.",
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]*$"
         },
@@ -254,7 +255,7 @@
           "$ref": "#/definitions/state"
         },
         "states": {
-          "description": "Several controllers: the state of every controller after the event. A controller that is not created yet (the event is a startup effect of a controller declared before it) has its `initial_states` entry.",
+          "description": "Several controllers: the state of every controller after the event. A controller that is not created yet (the event is a startup effect of a controller declared before it) has its `initial_states` entry. A destroyed controller, from its `destroyed` event on, has its final state: Base Values as both `current` and `base`, no tags, no grants, no `position`, and `regions: []` in a scene.",
           "type": "object",
           "minProperties": 1,
           "propertyNames": {
@@ -438,7 +439,10 @@
           },
           "properties": {
             "event": {
-              "const": "moved"
+              "enum": [
+                "moved",
+                "destroyed"
+              ]
             }
           }
         },

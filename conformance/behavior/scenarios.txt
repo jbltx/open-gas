@@ -16,6 +16,7 @@ A4-independent-requirements.json
 A4-pending-conflict.json
 A4-resource.json
 A4-sync-reject-at-start.json
+A4-ungrant-retires-in-start-order-not-commit-order.json
 A4-ungrant-retires-in-start-order.json
 A4-ungrant-retires-pending.json
 A4-ungrant.json

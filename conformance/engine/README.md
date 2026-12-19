@@ -82,6 +82,12 @@ scenario is wrong, and the specification decides which.
 | `E50` | `RemoveAbility` on a grant an effect instance holds returns false and changes nothing | §4.5, §9.8 rule 5 |
 | `E51` | An Input Action attempts its grants in grant order: a title grant made before an effect's grant comes first | §8.1, §11.9 rule 4 |
 | `E52` | Activation by handle runs the grant it names, not the first in grant order, and does not fall back to another grant | §8.1, §8.3 |
+| `E53` | A destroyed controller removes its waiting instances, then its running ones; no waiting instance starts, and nothing due later at that instant happens on it | §4.3, §9.3, §9.6 |
+| `E54` | A live `Source` magnitude keeps the value its destroyed instigator has once its attempts are cancelled, before its own effects are removed | §4.3, §8.6, §9.4.2, §9.9 |
+| `E55` | An activation naming a destroyed target fails the Range check with a `MaxRange`, and without one commits, pays and selects nothing | §4.3, §8.3, §10.8, §17.3 |
+| `E56` | A destroyed controller reads its Base Values; an application to it or in its name, and an activation on it, are rejected | §4.3, §8.3, §9.1 |
+| `E57` | Destroying the first of three equally near targets leaves the others in creation order | §4.3, §10.8, §17.2 |
+| `E58` | Instances a destroyed controller instigated on another go on with no instigator, and execute, expire and start on schedule | §4.3, §9.6, §9.9 |
 
 `E05`, `E06` and `E28` only tell a runtime apart when the clock is advanced in large
 steps as well as small ones. Run them, like the core corpus, at several step sizes.
@@ -107,6 +113,16 @@ the holding instance's handle). In a trace, a grant held by an instance no timel
 entry applied (a region's, as in `E48`, or a startup effect's) has `"held_by": null`,
 and a grant no instance holds has no `held_by`. With two grants of one ability these scenarios observe
 which grant ran through owned tags and costs, never through an `active` check.
+
+`E53` to `E58` destroy a controller with the `destroy` entry: see "Destroying a
+controller" in the core README. A runtime's driver adds one thing for them: it calls the
+runtime's destruction of the GC for the entry, and afterwards still makes the calls the
+scenario names on that id (`apply` as `target` or `source`, `activate`) and reads its
+state for the checks, through the runtime's handle on the destroyed GC. The
+waiting-then-running order of `E53`'s removals and the cancellation before them show in
+a trace only. A request made from inside an operation has no entry, and the grants of a
+destroyed controller are seen only through a rejected activation (`E56`): a `grants`
+check is written with one controller.
 
 `manifest.json` lists every scenario id, and the directory holds exactly those files
 plus this README and the manifest.

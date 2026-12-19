@@ -632,13 +632,45 @@ the move-then-evaluate rule, and that a `scene` check stands alone.
 `test_core_conformance.py` also checks that every inline scene of the corpus is a valid
 `scene` entity (`schemas/scene.yaml`).
 
+### Destroying a controller
+
+A timeline entry `{"at": 2, "destroy": "goblin"}` is the title destroying that
+controller (§4.3): the request made from outside any operation, so it is carried out at
+once, inside the call. It takes an optional `id` and `comment`, and nothing else. It
+needs several controllers or a scene, and names one of them.
+
+- **The cleanup is the call.** Its `after` moment is once the whole cleanup of §4.3 is
+  done; its `before` moment is the state it found. It is processed with the timeline
+  entries of its instant, in file order, so an application or an activation written
+  before it at the same instant still finds the controller.
+- **The id stays in the scenario.** After the entry the controller no longer exists,
+  and its id may still be named: by checks, which read its final state (no effect, no
+  tag, its Attributes at their Base Values with no modifier, an `active` check false);
+  and by an `apply`, as `target` or as `source`, and an `activate`, which are then
+  `rejected` and change nothing (§4.3, §9.1). A `move` or a `trigger` does not name it
+  afterwards; the runner refuses both. A second `destroy` of it does nothing.
+- **What the format observes of the cleanup.** An `events` check of the destroyed
+  controller lists the `removed` of every instance it held at the entry's time, and
+  nothing that a waiting instance starting would add (§9.6 rule 5). Every instance on
+  another controller goes on (§9.9). The order of the removals across instances, and
+  of the attempts cancelled before them, shows in a trace only.
+- **What it does not observe.** The grants of a controller are observed with a
+  `grants` check, which is written with one controller only; a destroyed controller's
+  lack of grants shows as a rejected `activate`. A request made from inside an
+  operation (§4.3, a threshold reaction that destroys) has no entry.
+
+A runtime's driver calls the runtime's destruction of the GC for the entry, and maps the
+id to nothing afterwards: an `apply` or `activate` that names it is made through the
+runtime's calls on the destroyed GC (or, for a runtime that frees the object, through
+whatever stands for it), and their outcomes are observed as for any other entry.
+
 ### Order within one instant, with engine parts
 
 Events due at the same time are processed in this order (§9.3 rules 4 and 6, §10.7
 rule 8):
 
 1. timeline entries, in file order: applications, activations, input triggers,
-   `ungrant` calls, moves and region evaluations alike;
+   `ungrant` calls, moves, region evaluations and destructions alike;
 2. explicit removals (`remove_at`) and cancellations (`cancel_at`), in timeline order;
 3. the waits due at that instant, in the order they began waiting, each followed at
    once by the tasks after it, up to the next task that waits;
@@ -659,6 +691,10 @@ still sees the tag that the wait's next task removes. Step 3 comes before steps 
 5: in `E06` a meal whose wait is due at the instant of a hunger decay is eaten first.
 A wait on a tag completes immediately after the event that meets its condition,
 wherever that event is in this order (§10.7 rule 9).
+
+A `destroy` entry is one call of step 1: its whole cleanup is done before the next
+entry, so the controller performs none of the waits, executions and expiries due later
+at that instant (`E53`). Its instances end as `removed`, not `expired`.
 
 ## Tolerance
 
@@ -835,6 +871,22 @@ what a grader keeps, and it means the same thing in every runtime.
   order. `initial_states` shows the `AttributeOverrides` as Base Values, the
   configuration's owned tags, `position` and `regions: []`. A placement's `StartupTags`
   have no event; they show in the state of the next event.
+- **Destruction.** A `destroy` entry has the events of its cleanup (§4.3), in its
+  order: the cancellation of each of the controller's active attempts, in attempt
+  order (§8.6), each with the events of its cleanup tasks and then its `cancelled`;
+  the `removed` events of the effect instances left on it, the waiting ones first in the
+  order they were applied, then the running ones in the order they became active (§9.6
+  rule 5); then the `ungranted` event of each remaining grant that had a `granted`
+  event, in grant order (none today: a `grant` entry is written with one controller
+  only); then one `destroyed` event, which carries no `effect`, `ability` or `region`.
+  Every one of them has the entry's `timeline` and the destroyed controller as
+  `controller`. From `destroyed` on, the controller's entry in `states` is its
+  final state: its Base Values as `current` and `base`, no tags, `grants: []` where
+  states have grants, no `position` (it has no anchor, §4.3 step 5) and `regions: []`
+  in a scene. An `apply` naming it afterwards, as target or source, has one `rejected`
+  event on the controller it names as target, and an `activate` one `rejected` event
+  on the controller that activates, as any application or activation that fails: a
+  trace event is a step of the run, not a notification to the host.
 - **Region events.** A `move` entry has one `moved` event, with the new `position` in
   its state. An evaluation has, for each entry, the effect events of the region's
   `AppliedEffects` (`applied`, `rejected`, `merged`, `queued`, each with its execution
@@ -960,6 +1012,8 @@ for the reference implementation, not for the format: see [Engine parts](#engine
   `RemoveAbility` on a grant an instance holds (rule 5), a removal reached from the
   removal (rule 6) and a refused grant (rule 7) need abilities and are engine parts:
   `../engine/` `E37` to `E52`.
+- **The destruction of a controller** (§4.3) needs several controllers, and is an
+  engine part: `../engine/` `E53` to `E58`.
 - **Replication and prediction.**
 - **Persistence beyond one controller's save and restore.** Loading a document written
   in a scenario and the reasons a load is refused (§14.4.1), a save and restore inserted
