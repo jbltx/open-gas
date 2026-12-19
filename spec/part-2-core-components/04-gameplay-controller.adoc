@@ -245,9 +245,11 @@ TryActivateAbilityByName(abilityName: string, target?: GameplayController): bool
 
 /**
  * Removes a grant. Its active attempts are cancelled and its pending attempts
- * retired first (§8.6 case 5, §8.8.1).
+ * retired first (§8.6 case 5, §8.8.1). A grant an effect instance holds is not
+ * removed this way: the call returns false and changes nothing (§9.8).
  * @param handle - Handle to the ability spec
  * @returns True if the grant was removed; false for a handle the GC does not hold
+ *   or a grant an effect instance holds
  */
 RemoveAbility(handle: AbilitySpecHandle): boolean;
 

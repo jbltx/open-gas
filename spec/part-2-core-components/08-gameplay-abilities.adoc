@@ -78,6 +78,9 @@ struct AbilitySpec {
    */
   Handle: AbilitySpecHandle;
 
+  /** Handle of the effect instance that holds this grant (§9.8). Absent: no instance holds it. */
+  SourceEffect?: ActiveEffectHandle;
+
   /** Runtime parameters */
   Parameters: Map<string, any>;
 
@@ -107,8 +110,8 @@ struct AbilitySpec {
 ===== Grant handles and grant order
 
 Every grant the GC makes takes a handle above every grant handle the GC issued before, whatever
-made the grant: the controller configuration (§4.3 step 4, in listed order) or a call to
-`GrantAbility` (§4.5). Handles are never used again, not even after the grant is removed. A grant
+made the grant: the controller configuration (§4.3 step 4, in listed order), a call to
+`GrantAbility` (§4.5) or an effect instance (§9.8, in declaration order within one instance). Handles are never used again, not even after the grant is removed. A grant
 the runtime refuses (§4.3) is not made and takes no handle. The numbers themselves are the
 runtime's: only their order and which grants take one are fixed, as for effect handles (§9.9).
 
@@ -402,8 +405,8 @@ Cancelling an active ability MUST, in this order:
 grant, in the order the attempts were activated.
 
 Removing a grant (case 5) cancels its active attempts the same way and retires its pending
-attempts (§8.8.1), then removes the grant. When several grants are removed together, their attempts are cancelled in
-the order they were activated, across those grants.
+attempts (§8.8.1), then removes the grant. When several grants are removed together, such as the grants an effect instance
+holds (§9.8), their attempts are cancelled in the order they were activated, across those grants.
 
 Cancellation after Commit refunds nothing. The cost stays spent and the cooldown keeps running,
 because both are ordinary Effects that were applied at Commit and are not owned by the activation.

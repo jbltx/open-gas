@@ -308,6 +308,13 @@ region removes it for all of them: a GC inside two overlapping regions that list
 overlap, or that an ability also applies, SHOULD keep the default `RunInParallel`, so that each
 region owns its instance. `GrantedTags` are never affected: each region's generated effect is its
 own.
++
+An applied effect that grants an ability (§9.8) follows the same rule: the instance the region
+applied holds the grant, and leaving the region removes that instance, cancels the ability if it is
+active and removes the grant. The grant's level is its entry's, not the effect's level of `1`. A GC that steps from
+one region into another that lists the same effect gets the second instance and its grant before it
+loses the first (rule 6): it holds the ability throughout, but an activation in progress belongs to
+the first grant and is cancelled.
 . *Effects, not direct mutation.* A region changes its occupants only by applying Effects (§3.1).
   This is the §16.2 pattern: a mud region lists `GE_Biome_Mud`, whose modifiers and granted tags hold
   while the vehicle is in the mud and end when it drives out. A region does not "trigger" anything
