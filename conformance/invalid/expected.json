@@ -347,6 +347,10 @@
     "keyword": "required",
     "path": ""
   },
+  "world_save_negative_time.json": {
+    "keyword": "minimum",
+    "path": "Time"
+  },
   "world_save_running_without_activation_order.json": {
     "keyword": "required",
     "path": "Instances/0/Snapshot/ActiveEffects/2"

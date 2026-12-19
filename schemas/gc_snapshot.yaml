@@ -102,7 +102,7 @@ properties:
   Regions:
     type: array
     description: 'The regions the GC is a member of, in the order the regions are declared (§18.3). Absent:
-      none'
+      none. A region listed twice is malformed; a runtime checks it (§14.4.1).'
     items:
       type: object
       description: One region membership (§14.2)
