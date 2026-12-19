@@ -910,10 +910,11 @@ GrantedAbilities:
   - AbilityClass: "GA_FlameStrike"
     Level: 1
     InputID: "Ability.Weapon.Special"
-    RemoveOnEffectRemoval: true
 ----
 
 This pattern enables equipment-based abilities where unequipping the item removes the Effect and consequently the granted Ability.
+
+An *Instant* effect is never active, so it cannot grant an Ability: `GrantedAbilities` on an `Instant` effect is invalid and the schema rejects it. A grant meant to last comes from an `Infinite` effect, which is the permanent grant.
 
 ==== 9.9 EffectSpec and EffectContext
 
