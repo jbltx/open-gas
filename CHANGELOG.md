@@ -1,5 +1,21 @@
 # ugas
 
+## 1.0.0-draft.22
+
+### Patch Changes
+
+- 036aa14: [Added] The destruction of a Gameplay Controller (§4.3) in the conformance corpora: a `destroy` timeline entry (an engine part) with a `destroyed` trace event, and engine scenarios `E53` to `E58` for the removal of a queue (waiting instances first, none starting), the value a live `Source` magnitude keeps, an activation naming a destroyed target, calls on or naming a destroyed controller, creation order after a destruction, and effects that outlive their instigator. A behaviour fixture, `A4-ungrant-retires-in-start-order-not-commit-order`, pins that attempts end in start order, not commit order (§8.6).
+- 1f5c725: [Added] The core conformance corpus tests the offline advance of a saved document (§14.5). The format gains an `advance` timeline entry (a save or a written document, `by`, `as`, optional `timestamp`), an `advance` check (outcome, reason, whether grant handles were issued), a `missed` check (the list, one entry per instance: `effect`, `apply`, `first_at`, `period`, `count`, `on_application`), the `saved` keys `copies`, `activation_order`, `capture_timestamp` and `last_handles`, and an `advanced` or `refused` trace event. The reference implements the advance, scenarios `S54` to `S67` pin it, and `--advance` runs the advance pass: a save advanced over a stretch with no call must be the save made live at its end, on every field §14.5 keeps exact.
+
+  [Fixed] §14.5: an advance by more than 0 writes `LastEffectHandle` and `LastGrantHandle` in every snapshot, so an expiry in the gap that removes the holder of the greatest handle cannot make a later load issue a used handle again (`S66`, `S67`).
+
+- 716abb3: [Changed] An `EffectSpec` (§9.9) no longer declares `DurationOverride` or `PeriodOverride`: no rule used them and a save could not restore them, so an application's duration and period are always those of its effect's definition. §9.9 also says an instance can lose its instigator after application (§4.3 step 2).
+- 2426687: [Fixed] A load refuses a record whose instigator is another GC and whose `SourceLastValues` lacks an Attribute its effect reads by a late `Source` read (`content-mismatch`, §14.3.2, §14.4.1). An advance refuses it too. A key the effect does not read is ignored.
+  [Fixed] A snapshot that names an Attribute Set or an Attribute the data has but the GC restored into does not register, or a region that is not of the world loaded into, is refused as `unknown-reference` (§14.4.1).
+  [Added] Engine scenarios `E59` to `E61`: a load refused for a missing kept `Source` value, a load that reads the kept value, and the advance refused for it.
+  [Fixed] The reference's advance of a lone snapshot checks only what the document and the game data decide: not its owner, not the sets the controller registers, not its regions (§14.5). Core scenario `S68`: such an advance is accepted, and the load of the same document is refused.
+  [Fixed] A `Snapshot: true` magnitude of a periodic execution is evaluated once, at application, and is never a late `Source` read (§9.4.2).
+
 ## 1.0.0-draft.21
 
 ### Patch Changes
