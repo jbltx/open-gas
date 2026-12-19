@@ -1114,7 +1114,7 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["check", "save"],
-          "anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["copies"]}, {"required": ["activation_order"]}, {"required": ["capture_timestamp"]}, {"required": ["last_handles"]}, {"required": ["report"]}],
+          "oneOf": [{"allOf": [{"not": {"required": ["report"]}}], "anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["copies"]}, {"required": ["activation_order"]}, {"required": ["capture_timestamp"]}, {"required": ["last_handles"]}]}, {"required": ["report"], "not": {"anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["copies"]}, {"required": ["activation_order"]}, {"required": ["capture_timestamp"]}, {"required": ["last_handles"]}]}}],
           "properties": {
             "check": {"const": "saved"},
             "report": {"description": "The observation is reported and asserts nothing by itself: the runner compares it with other observations of the run (the advance pass). In place of the asserted values.", "const": true},

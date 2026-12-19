@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -2812,6 +2813,66 @@ check("a list with one execution too few fails --results --advance",
 found = R.check_advance_results({**advance_observed, "Z99": []}, CORPUS, GENRES)["failures"]
 check("results naming a scenario outside the advance pass fail",
       any("not in the advance pass" in f for f in found), f"got {found[:3]}")
+
+found = advance_mutated(wrong_remaining)
+check("a pair line of the advance pass names its two documents",
+      any(re.search(r"advance pass \S+ -> \S+ \(advance-pass-\d+-advanced against "
+                    r"advance-pass-\d+\): ", f) for f in found), f"got {found[:3]}")
+
+
+def broken_saved(s, observations):
+    for e, o in zip(s["expect"], observations):
+        if e["check"] == "saved":
+            o.pop("document", None)
+            return True
+    return False
+
+
+found = advance_mutated(broken_saved)
+check("a failing saved check names its save",
+      found and any("(saved save='advance-pass-" in f for f in found), f"got {(found or [])[:3]}")
+
+
+def refused_advanced(s, observations):
+    for document in advanced_documents(s, observations):
+        document["Version"] = 9
+        return True
+    return False
+
+
+found = advance_mutated(refused_advanced)
+check("a refused advanced document prints its reason as text",
+      found and any("is refused: unsupported-version (" in f for f in found),
+      f"got {(found or [])[:3]}")
+hinted = R.run(CORPUS, GENRES, advance_observed)
+check("observations of the rewritten corpus without --advance give one hint",
+      hinted["hint"] and "--advance" in hinted["hint"], f"got {hinted.get('hint')}")
+check("no scenario of the core or engine corpus uses the advance pass's prefix",
+      not [s["id"] for s in scenarios + engine for step in s["timeline"] + s["expect"]
+           for key in ("id", "save", "as")
+           if str(step.get(key, "")).startswith(R.ADVANCE_PREFIX)])
+check("no scenario of the core or engine corpus holds `report`: only the advance pass writes it",
+      not [s["id"] for s in scenarios + engine for e in s["expect"] if "report" in e])
+taken = copy.deepcopy(next(o for o, *_ in advance_plan["runs"]))
+taken["timeline"][0]["id"] = "advance-pass-mine"
+try:
+    R.advance_scenario(taken, R.advance_plan(taken)[0])
+    reserved = None
+except R.CorpusError as exc:
+    reserved = str(exc)
+check("a scenario that uses the advance pass's prefix is refused by the pass",
+      reserved and "reserved for the advance pass" in reserved, f"got {reserved}")
+saved_check = {"check": "saved", "save": "s", "effects": [], "report": True}
+schema_errors = lambda e: list(format_validator.iter_errors(
+    {**first, "expect": first["expect"] + [e]}))
+check("the format schema refuses a saved check with both report and effects",
+      bool(schema_errors(saved_check)))
+for kind, extra in (("saved", {"save": "s", "effects": []}),
+                    ("executions", {"effect": "x", "until": 1, "count": 0}),
+                    ("missed", {"as": "a", "list": []})):
+    check(f"the format schema refuses report: false on a {kind} check",
+          not schema_errors({"check": kind, **extra}) and
+          bool(schema_errors({"check": kind, **extra, "report": False})))
 
 # §14.3.2: a record whose instigator is another GC holds the kept value of every
 # Attribute its late Source reads read. The scenarios that pin it (E59 to E61) need

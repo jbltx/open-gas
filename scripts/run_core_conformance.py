@@ -2587,7 +2587,10 @@ def write_round_trip(out: Path, corpus: Path = DEFAULT_CORPUS,
 # scenario at an instant `t1` and at a later instant `t2` with no call between them,
 # advances the first save by `t2 - t1` and requires the second, on every field but
 # those §14.5 says are not those of live play (README, "The advance pass").
-ADVANCE_SAVE = "advance-pass-{}"
+# Ids, save names and `as` names with this prefix are the pass's own: a scenario
+# that uses one is refused, and the checker finds the pass's entries by it.
+ADVANCE_PREFIX = "advance-pass-"
+ADVANCE_SAVE = ADVANCE_PREFIX + "{}"
 SKIP_ENGINE = "engine parts: the reference implementation does not run it"
 SKIP_CALL_AT = "a timeline entry, a removal or a grant removal at the check's instant"
 SKIP_NO_GAP = "no earlier instant: the check is at 0"
@@ -2631,7 +2634,13 @@ def advance_plan(scenario: dict) -> tuple:
 
 def advance_scenario(scenario: dict, pairs: list) -> tuple:
     """`(rewritten scenario, {instant: save name})`: a save at every instant of the
-    pairs, after the last timeline entry of that instant. Nothing else changes."""
+    pairs, after the last timeline entry of that instant. Nothing else changes.
+    A scenario that already uses a name of the pass (`ADVANCE_PREFIX`) is refused."""
+    for step in scenario["timeline"] + scenario["expect"]:
+        for key in ("id", "save", "as"):
+            if str(step.get(key, "")).startswith(ADVANCE_PREFIX):
+                raise CorpusError(f"{scenario['id']}: {key} {step[key]!r} uses the prefix "
+                                  f"{ADVANCE_PREFIX!r}, reserved for the advance pass")
     instants = sorted({t for pair in pairs for t in pair})
     names = {t: ADVANCE_SAVE.format(n) for n, t in enumerate(instants, start=1)}
     rewritten = copy.deepcopy(scenario)
@@ -2707,8 +2716,8 @@ def run_advance_pass(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None) 
             skipped[reason] = skipped.get(reason, 0) + 1
             continue
         ran += 1
-        rewritten, names = advance_scenario(scenario, pairs)
         try:
+            rewritten, names = advance_scenario(scenario, pairs)
             reference = Reference(rewritten, genres)
         except CorpusError as exc:
             failures.append(f"{sid}: advance pass: {exc}")
@@ -2722,7 +2731,8 @@ def run_advance_pass(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None) 
 
         for t1, t2 in pairs:
             comparisons += 1
-            label = f"{sid}: advance pass {t1:g} -> {t2:g}"
+            label = (f"{sid}: advance pass {t1:g} -> {t2:g} "
+                     f"({ADVANCE_AS.format(names[t2])} against {names[t2]})")
             try:
                 advanced, missed = advance_document(reference.saves[names[t1]], t2 - t1,
                                                     definitions, None, check)
@@ -2734,7 +2744,8 @@ def run_advance_pass(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None) 
                          structure_problems(structure(live), structure(advanced))]
             refused = check(advanced)
             if refused is not None:
-                failures.append(f"{label}: the advanced document is refused: {refused}")
+                failures.append(f"{label}: the advanced document is refused: "
+                                f"{refusal_text(refused)}")
             listed, made = {}, {}
             for entry in missed:
                 name = entry["Record"]["EffectClass"]
@@ -2752,6 +2763,7 @@ def run_advance_pass(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None) 
 
 ADVANCE_AS = "{}-advanced"
 ADVANCE_APPLY = "advance-pass-apply-{}"
+# A note for a human reader only: the checker finds the pass's entries by name.
 ADVANCE_COMMENT = "advance pass (§14.5)"
 
 
@@ -2863,7 +2875,8 @@ def check_advance_results(results: dict, corpus: Path = DEFAULT_CORPUS,
                                 f"({where_of(expectation)}): {problem}")
         found = {}
         for index, expectation in enumerate(rewritten["expect"]):
-            if expectation.get("report") or expectation.get("comment") == ADVANCE_COMMENT:
+            if expectation.get("report") or str(expectation.get(
+                    "save", expectation.get("as", ""))).startswith(ADVANCE_PREFIX):
                 key = (expectation["check"], expectation.get("save", expectation.get("as")),
                        expectation.get("effect"), expectation.get("until"))
                 found[key] = index
@@ -2874,7 +2887,7 @@ def check_advance_results(results: dict, corpus: Path = DEFAULT_CORPUS,
 
         for t1, t2, live_name, name in compared:
             comparisons += 1
-            label = f"{sid}: advance pass {t1:g} -> {t2:g}"
+            label = f"{sid}: advance pass {t1:g} -> {t2:g} ({name} against {live_name})"
             live = observed(("saved", live_name, None, None))
             advanced = observed(("saved", name, None, None))
             outcome = observed(("advance", name, None, None))
@@ -2888,7 +2901,8 @@ def check_advance_results(results: dict, corpus: Path = DEFAULT_CORPUS,
             refused = load_refusal(advanced, world["data_sets"], definitions, world["curves"],
                                    world["abilities"], world.get("late_source"), advance=True)
             if refused is not None:
-                failures.append(f"{label}: the advanced document is refused: {refused}")
+                failures.append(f"{label}: the advanced document is refused: "
+                                f"{refusal_text(refused)}")
             counts, made = {}, {}
             for entry in listed["list"]:
                 counts[entry["effect"]] = counts.get(entry["effect"], 0) + entry["count"]
@@ -2920,8 +2934,14 @@ def advance_summary(outcome: dict) -> list:
     return lines
 
 
+def refusal_text(refusal: tuple) -> str:
+    """A load refusal `(reason, detail)` as text: `reason (detail)`."""
+    reason, detail = refusal
+    return f"{reason} ({detail})" if detail else str(reason)
+
+
 def where_of(expectation: dict) -> str:
-    for key in ("at", "after", "before", "until", "id", "as"):
+    for key in ("at", "after", "before", "until", "id", "as", "save"):
         if key in expectation:
             return f"{expectation['check']} {key}={expectation[key]!r}"
     return expectation["check"]
@@ -2942,7 +2962,7 @@ def run(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None, results=None,
                          "implementation is held to the corpus's own")
     genres = genres or corpus.parent.parent / "genres"
     scenarios = load_corpus(corpus, genres)
-    failures, checks = [], 0
+    failures, checks, hint = [], 0, None
     if results is not None:
         unknown = sorted(set(results) - {s["id"] for s in scenarios})
         if unknown:
@@ -2964,6 +2984,10 @@ def run(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None, results=None,
                 observations = results.get(sid)
                 if not isinstance(observations, list) or \
                         len(observations) != len(scenario["expect"]):
+                    if isinstance(observations, list) and \
+                            len(observations) > len(scenario["expect"]):
+                        hint = ("hint: observations of a rewritten corpus are checked "
+                                "with --advance or --round-trip")
                     failures.append(f"{sid}: results must hold one observation per "
                                     f"expectation ({len(scenario['expect'])})")
                     continue
@@ -2977,7 +3001,7 @@ def run(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None, results=None,
             for problem in compare(expectation, observed, rel_tol, abs_tol, sets):
                 failures.append(f"{sid}: expect[{number}] ({where_of(expectation)}): "
                                 f"{problem}")
-    return {"scenarios": len(scenarios), "checks": checks, "failures": failures}
+    return {"scenarios": len(scenarios), "checks": checks, "failures": failures, "hint": hint}
 
 
 def tolerance(text: str) -> float:
@@ -3174,6 +3198,8 @@ def main(argv=None) -> int:
         return 1
     for failure in outcome["failures"]:
         print(f"FAIL {failure}")
+    if outcome.get("hint"):
+        print(outcome["hint"])
     series = {}
     for scenario_id in load_json(args.corpus / "manifest.json")["scenarios"]:
         series[scenario_id[0]] = series.get(scenario_id[0], 0) + 1

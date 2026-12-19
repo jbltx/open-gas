@@ -805,7 +805,7 @@ python scripts/run_core_conformance.py --results observed.json
 ```
 
 `observed.json` is `{scenario id: [observation, …]}` with one observation per entry of
-`expect`, in order. An observation carries the asserted keys of its expectation:
+`expect`, in order. A failure names the entry as `expect[n]`, counted from 1. An observation carries the asserted keys of its expectation:
 
 | `check` | Observation |
 |---|---|
@@ -1050,13 +1050,17 @@ the runner compares the runtime's documents with each other. `--advance-corpus D
 writes `DIR/<id>.json` for every scenario of the pass: an ordinary scenario with the
 saves above and, at each `t2` right after its save, `{"advance": <save at t1>, "by":
 t2 − t1, "as": "<save at t2>-advanced"}`. An `apply` entry with no `id` gets one
-(`advance-pass-apply-<position>`), so that a list can name it; ids, expectations and
+(`advance-pass-apply-<position>`, the entry's position counted from 1 in the timeline
+with the saves inserted and before the advances are), so that a list can name it; ids, expectations and
 `duration` are otherwise unchanged. Appended to `expect`, for each pair: a `saved`
 check of the save at `t2` and one of the advanced document, an `advance` check
 (`advanced`) and a `missed` check of it; and, for every effect of the world, an
 `executions` check `until` each instant of the pairs. Every added check but the
 `advance` one has `"report": true`: it asserts no value of its own, and its
 observation is the usual one (`{"document": …}`, `{"list": […]}`, `{"count": …}`).
+The saves are `advance-pass-<n>`, `n` counting the saved instants from 1 in time order.
+Ids, save names and `as` names that start with `advance-pass-` are reserved for the
+pass: it refuses a scenario that already uses one, and finds its own entries by them.
 
 The adapter runs them as any scenario that saves and advances, and reports
 `{scenario id: [observation, …]}` for exactly the scenarios of the pass. The runner
