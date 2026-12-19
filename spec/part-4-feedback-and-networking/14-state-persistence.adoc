@@ -52,19 +52,19 @@ The following state is _derived_. It is recomputed on restore and is never read 
 | Rule
 
 | Current Values
-| Recomputed when the restored modifiers are aggregated over the restored Base Values (§5). A snapshot MAY carry a `CurrentValue` copy per attribute for debugging and validation; a restore MUST NOT use it as input.
+| Recomputed when the restored modifiers are aggregated over the restored Base Values (§5). A snapshot MAY carry a `CurrentValue` copy per attribute for debugging and validation; a restore MUST NOT use it as input. A copy is a value of the saved state: when the capture leaves instances out (in-progress ability activations, below), it is the Current Value computed without them. A runtime that does not compute that value writes no copy in that snapshot.
 
 | Owned tags and their grant counts
 | Never serialized as independent state. Every owned tag is granted by an effect (§3.1, §9.7), so the tag container is rebuilt by re-applying the serialized effects and regenerating the runtime-generated ones (next row). A snapshot has no tag field.
 
 | Runtime-generated effects
-| Never serialized. This covers the Infinite effect an active ability generates for its `ActivationOwnedTags` (§8.1), and the Infinite effects the runtime generates from a controller's `OwnedTags` (§4), a scene placement's `StartupTags` (§18.2) and a region's `GrantedTags` (§17.4). On load they are regenerated from their source: the controller configuration, the placement, and each region the snapshot lists in `Regions`. No region is evaluated at load. The effects a region applies through `AppliedEffects` are not generated: they are records like any other (§14.3).
+| Never serialized. This covers the Infinite effect an active ability generates for its `ActivationOwnedTags` (§8.1), and the Infinite effects the runtime generates from a controller's `OwnedTags` (§4), a scene placement's `StartupTags` (§18.2) and a region's `GrantedTags` (§17.4). On load they are regenerated from their source: the controller configuration, the placement, and each region the snapshot lists in `Regions`. No region is evaluated at load. The effects a region applies through `AppliedEffects` are not generated: they are records like any other (§14.3). A generated effect takes no handle (§9.9), so regenerating it issues none.
 
 | Team
 | Not captured. A GC's `Team` is part of what it is created from (§17.2): a restored GC takes it from its configuration or placement again. A world save names the team of an instance that is not a placement of its scene (§14.6).
 
 | In-progress ability activations
-| Not captured. A snapshot holds no ability in progress. It holds the state the GC would have if every active attempt had been cancelled at the capture instant (§8.6). The capture computes that state without changing the GC: the captured GC goes on with its abilities active. No attempt and no task state is written, and every grant is restored inactive. For each active attempt the snapshot leaves out its `ActivationOwnedTags` effect, and every running and waiting instance of each effect named by a `RemoveEffectFromOwner` task after the attempt's waiting task. Those are the cleanup tasks a cancel runs (§10.7 rule 5): `RemoveEffectFromOwner` is the only one in the core vocabulary. Everything else is captured as it stands: the cost and cooldown effects applied at Commit, and every effect a task applied that no remaining cleanup task removes (§10.7 rule 4). An attempt that has not committed (§8.8.5) has applied nothing and leaves nothing out. End handlers and the cleanup of extension tasks are code and do not run at the capture: a title whose own code must run when an ability stops cancels the ability before it captures. No activation stream is written: it ends with its attempt, and every effect the attempt applied holds its own stream (§9.5 rule 3). Computing the state as if cancelled draws nothing. This is the exception of §14.1: after a load the GC continues as if its abilities had been cancelled at the capture, with no event.
+| Not captured. A snapshot holds no ability in progress. It holds the state the GC would have if every active attempt had been cancelled at the capture instant (§8.6). The capture computes that state without changing the GC: the captured GC goes on with its abilities active. No attempt and no task state is written, and every grant is restored inactive. For each active attempt the snapshot leaves out its `ActivationOwnedTags` effect, and every running and waiting instance of each effect named by a `RemoveEffectFromOwner` task after the attempt's waiting task. Those are the cleanup tasks a cancel runs (§10.7 rule 5): `RemoveEffectFromOwner` is the only one in the core vocabulary. Everything else is captured as it stands: the cost and cooldown effects applied at Commit, and every effect a task applied that no remaining cleanup task removes (§10.7 rule 4). An attempt that has not committed (§8.8.5) has applied nothing and leaves nothing out. End handlers and the cleanup of extension tasks are code and do not run at the capture: a title whose own code must run when an ability stops cancels the ability before it captures. No activation stream is written: it ends with its attempt, and every effect the attempt applied holds its own stream (§9.5 rule 3). Computing the state as if cancelled draws nothing. This is the exception of §14.1: after a load the GC continues as if its abilities had been cancelled at the capture, with no event. A world capture computes this state for the whole world at once, and every derived copy in the save (`CurrentValue`, `SourceLastValues`) is of that state (§14.6). A lone snapshot computes it for its own GC only.
 
 | Input
 | Not captured. Held inputs, the input buffer and which GC a player controls belong to the host (§11.9). After a load every input is released.
@@ -72,9 +72,11 @@ The following state is _derived_. It is recomputed on restore and is never read 
 
 A snapshot captures a _closed instant_: every application, removal, periodic execution and expiry due at or before the capture time has been processed, in the order of §9.3 rule 4. A runtime that holds the events of the current instant pending MUST process them before it captures, so capturing can execute effects. An effect due to expire at the capture time has therefore expired and is not in the snapshot, and an execution due at it has fired and is counted; this is why a record's `RemainingDuration` is greater than zero and its `PeriodElapsed` is less than its `Period` (§14.3).
 
-A capture is made between operations, never inside one. A capture requested while the runtime has an operation open MUST be refused: it returns no snapshot and changes nothing. An operation is open inside a callback the runtime makes while it processes an application, an execution, a removal or an expiry, inside a wait's continuation (§10.7), and between the removal of a `RunInSequence` running instance and the start of its successor (§9.6). The runtime MUST NOT finish the open work early in order to capture: that would run the rest of the instant out of order (§10.7 rule 8). A host captures between its calls, or from a notification the runtime delivers after the operation has committed.
+A capture is made between operations, never inside one. A capture requested while the runtime has an operation open MUST be refused: it returns no snapshot and changes nothing. An operation is open inside a callback the runtime makes while it processes an application, an execution, a removal or an expiry, inside a wait's continuation (§10.7), and between the removal of a `RunInSequence` running instance and the start of its successor (§9.6). The runtime MUST NOT finish the open work early in order to capture: that would run the rest of the instant out of order (§10.7 rule 8). A host captures between its calls, or from a notification the runtime delivers after the operation has committed. The two rules do not conflict: a capture requested inside an open operation is refused, and one requested between operations first closes the instant, so it is not a pure read.
 
-Numbers are written so that reading them gives back the same binary64 value. Not-a-number and the infinities never appear, and negative zero is written as zero.
+A capture is also refused, and changes nothing, when a record's instigator exists but has no stable identity to write (§14.3.2).
+
+Numbers are written so that reading them gives back the same binary64 value. Not-a-number and the infinities never appear, and negative zero is written as zero. Integers written as decimal strings (handles and the `State` and `Increment` of a stream) are canonical: no leading zero, and `0` only for zero.
 
 [source,typescript]
 ----
@@ -86,7 +88,7 @@ struct GCSnapshot {
   OwnerActorID: string;
 
   /**
-   * Title-defined clock reading at capture (wall-clock or game time), when the title keeps one.
+   * Title-defined clock reading at capture (wall-clock or game time). Written only when the host gives one.
    * It is not a duration and is not in tick-time units; it is only the reference point for §14.5.
    */
   CaptureTimestamp?: number;
@@ -99,6 +101,9 @@ struct GCSnapshot {
 
   /** The greatest effect handle the GC has issued. Absent: the greatest `Handle` in `ActiveEffects`. */
   LastEffectHandle?: string;
+
+  /** The greatest grant handle the GC has issued. Absent: the greatest grant handle in the snapshot. */
+  LastGrantHandle?: string;
 
   /** Granted abilities not sourced from an active effect */
   GrantedAbilities: SerializedAbilityGrant[];
@@ -153,7 +158,7 @@ struct SerializedAbilityGrant {
   /** Input Action bound to the grant (§11.2), when it has one */
   InputID?: string;
 
-  /** Grant handle — preserved across save/load for external references, when the runtime exposes one */
+  /** Grant handle, written like an effect handle. Preserved across save and load, when the runtime exposes grant handles. */
   Handle?: string;
 }
 
@@ -230,6 +235,12 @@ struct ActiveEffectRecord {
   /** SetByCaller magnitudes supplied at application time, keyed by data tag */
   SetByCallerMagnitudes?: Map<string, number>;
 
+  /**
+   * Handles of the grants this instance made through its effect's `GrantedAbilities`, in
+   * declaration order, written like `Handle`. Present when the runtime exposes grant handles.
+   */
+  GrantHandles?: string[];
+
   /** The instance's effect stream (§14.3.6). Present if and only if the effect has `Executions`. */
   Stream?: StreamState;
 }
@@ -254,11 +265,11 @@ Rationale: absolute timestamps couple serialized state to the clock source. A re
 
 ===== 14.3.2 Provenance
 
-`InstigatorGC` is the stable identity of the instance's instigator (§9.9). It is written whenever the instance has an instigator that exists at capture: the GC's own `OwnerActorID` for a self-applied instance, the other GC's identity otherwise. It is absent in two cases only: the instance has no instigator (a region applied it, §17.4), or its instigator no longer exists. A record without `InstigatorGC` restores an instance with no instigator. A loader MUST NOT read it as self-applied.
+`InstigatorGC` is the stable identity of the instance's instigator (§9.9). It is written whenever the instance has an instigator that exists at capture: the GC's own `OwnerActorID` for a self-applied instance, the other GC's identity otherwise. It is absent in two cases only: the instance has no instigator (a region applied it, §17.4), or its instigator no longer exists. A record without `InstigatorGC` restores an instance with no instigator. A loader MUST NOT read it as self-applied. A title gives a stable identity to every GC that can instigate. A capture that would write a record whose instigator exists but has no `OwnerActorID` is refused and changes nothing (§14.2).
 
 `SourceAbility` is the `Name` of the ability whose Commit or task applied the instance (§8.4, §10.8). It is written whenever there is one. After a `RunInMerge` re-application both fields describe the latest application (§9.6).
 
-`SourceLastValues` holds, for each live `Source` magnitude that reads a GC other than the target, the Current Value of its backing Attribute as it was last read. It is written when the instigator is another GC, whether that GC still exists or not. An `InstigatorGC` that names no GC of the restoring world is an instigator that no longer exists: the instance is restored with no instigator, and each live `Source` magnitude keeps the value in `SourceLastValues` (§9.4.2).
+`SourceLastValues` holds, for each live `Source` magnitude that reads a GC other than the target, the Current Value of its backing Attribute as it was last read. It is written when the instigator is another GC, whether that GC still exists or not. An `InstigatorGC` that names no GC of the restoring world is an instigator that no longer exists: the instance is restored with no instigator, and each live `Source` magnitude keeps the value in `SourceLastValues` (§9.4.2). The value stays for the rest of the instance's life: a later capture writes the same `SourceLastValues` again, with no `InstigatorGC`.
 
 Of the `EffectContext` (§9.9) a record holds these fields and no other. A restored instance has no `EffectCauser`, `SourceObject` or `HitResult`. The `WorldOrigin` of an instance a region applied is again that region's `Origin`.
 
@@ -325,7 +336,7 @@ A merged effect is a single logical instance regardless of how many times it was
 
 ===== 14.3.5 Order Across Controllers
 
-`ActivationOrder` ranks a running instance among the instances of its world, in the order they became active: §9.3 rule 4 and the `Override` tie of §5.3 order the instances of every GC together. Only comparisons matter: the values need not be consecutive. In a world save (§14.6) every running record carries one, and no two records of the save share a value. In a snapshot captured alone it is optional. Within one snapshot the running records are in ascending `ActivationOrder`, so record order and `ActivationOrder` never disagree. A waiting record carries none: it takes its rank when it starts.
+`ActivationOrder` ranks a running instance among the instances of its world, in the order they became active: §9.3 rule 4 and the `Override` tie of §5.3 order the instances of every GC together. Only comparisons matter: the values need not be consecutive. In a world save (§14.6) every running record carries one, and no two records of the save share a value. In a snapshot captured alone it is optional, for all its running records or none. Within one snapshot the running records are in ascending `ActivationOrder`, so record order and `ActivationOrder` never disagree. A waiting record carries none: it takes its rank when it starts.
 
 A world load ranks the restored instances by `ActivationOrder`, across all its controllers. A restore of one snapshot into a world that already runs, and not as part of a world load, does not read `ActivationOrder`: the restored instances rank after every instance already active in that world, in record order.
 
@@ -339,7 +350,7 @@ A record carries `Stream` exactly when its effect has `Executions`. A waiting re
 
 A snapshot holds no activation stream. No ability is in progress in a save (§14.2), an activation stream ends with its attempt, and every effect an attempt applied holds its own stream.
 
-The next word depends on `State` and `Increment` alone. `Draws` is a count for checks and reports. `State` and `Increment` are unsigned 64-bit values written as decimal strings, never as JSON numbers (§9.5.1).
+The next word depends on `State` and `Increment` alone. `Draws` is a count for checks and reports. `State` and `Increment` are unsigned 64-bit values written as canonical decimal strings (§14.2), never as JSON numbers (§9.5.1).
 
 ==== 14.4 Restoration Protocol
 
@@ -350,11 +361,11 @@ Restoring a GC from a snapshot MUST follow this sequence:
 
 1. **Restore Attribute Base Values.** For each `SerializedAttributeSet`, set each attribute's stored Base Value to the serialized `BaseValue`, verbatim. The value MUST NOT be clamped on load: bounds can depend on modifiers that are not restored yet, and a stored Base is only ever clamped by the Base Value write rule of §5.4. Do NOT recompute Current Values yet. Install the controller stream from `Stream`, when the snapshot has one (§14.3.6).
 
-2. **Re-apply Active Effects.** For each `ActiveEffectRecord`, reconstruct the `EffectSpec` from the stored `EffectClass` definition, `Level`, `SetByCallerMagnitudes`, and `CapturedAttributes`, and create its instance on the GC using the restoration overrides (handle from `Handle`, duration from `RemainingDuration`, periodic state from `PeriodicState`, queue position from `ExecutionPolicyState`, stream from `Stream`). Modifiers are added, Tags are granted and Abilities are granted exactly as for a normal application, but timers are initialized from the serialized state rather than from the effect's configured values, and the application-time side effects listed below are suppressed. After a restore the GC issues handles above `LastEffectHandle`. No seed is drawn for a restored instance: a restore is not an application (§9.5 rule 3).
+2. **Re-apply Active Effects.** For each `ActiveEffectRecord`, reconstruct the `EffectSpec` from the stored `EffectClass` definition, `Level`, `SetByCallerMagnitudes`, and `CapturedAttributes`, and create its instance on the GC using the restoration overrides (handle from `Handle`, duration from `RemainingDuration`, periodic state from `PeriodicState`, queue position from `ExecutionPolicyState`, stream from `Stream`, grant handles from `GrantHandles`). Modifiers are added, Tags are granted and Abilities are granted exactly as for a normal application, but timers are initialized from the serialized state rather than from the effect's configured values, and the application-time side effects listed below are suppressed. After a restore the GC issues handles above `LastEffectHandle`. No seed is drawn for a restored instance: a restore is not an application (§9.5 rule 3).
 
-3. **Restore Granted Abilities.** Re-grant abilities that were not sourced from an active effect. Effect-granted abilities are restored automatically in step 2.
+3. **Restore Granted Abilities.** Re-grant abilities that were not sourced from an active effect. Effect-granted abilities are restored automatically in step 2. Each grant takes its `Handle` again, when it has one. After a restore the GC issues grant handles above `LastGrantHandle`.
 
-4. **Regenerate runtime-generated effects and restore memberships.** Generate again, from their source, the effects that are never serialized (§14.2): the controller's `OwnedTags` and the placement's `StartupTags`. For each entry of `Regions`, make the GC a member of that region again: generate the region's `GrantedTags` effect, and take the instances named by `AppliedEffects` as the instances that region applied, in that order. No region is evaluated and nothing is applied: the next evaluation is the next one the host or the runtime's cadence makes (§17.4). No ability is active after a restore, so no `ActivationOwnedTags` effect is regenerated.
+4. **Regenerate runtime-generated effects and restore memberships.** Generate again, from their source, the effects that are never serialized (§14.2): the controller's `OwnedTags` and the placement's `StartupTags`. For each entry of `Regions`, make the GC a member of that region again: generate the region's `GrantedTags` effect, and take the instances named by `AppliedEffects` as the instances that region applied, in that order. No region is evaluated and nothing is applied: the next evaluation is the next one the host or the runtime's cadence makes (§17.4). No ability is active after a restore, so no `ActivationOwnedTags` effect is regenerated. A generated effect takes no handle (§9.9): regenerating it issues none and leaves `LastEffectHandle` where step 2 set it, so a run that saved and loaded issues the same handles as one that never did.
 
 5. **Recompute Current Values.** With all modifiers back in place, trigger a full attribute recalculation. The resulting Current Values SHOULD match the pre-save state.
 
@@ -364,7 +375,7 @@ A restore replaces the state of the GC it is made into: its Base Values, every r
 
 Restoration is not a new application. As for a prediction checkpoint (§13.8.3), restoring MUST NOT reapply Instant effects, re-consume costs, execute `ExecuteOnApplication` or the current period again, invoke gameplay callbacks, or emit cues: no burst cue is executed and no cue notification is sent for a restored effect. A restore sends no notification afterwards either. The cue counts are those of the restored instances, so a `Remove` is sent as usual when a count later goes `1 → 0`. A host that shows cues starts the looping cues of the restored state itself, from `GetActiveCues` (§12.4). Burst cues are never replayed.
 
-Restoring active and queued effect instances restores the dependencies of their live magnitudes as they stood at capture, a queued instance's included (§9.4.2). The application tests of §9.1, the cycle check among them, are not run again on restore: no record is tested on its own as it is re-applied. The restored state as a whole is checked once instead, at step 0: if the live magnitudes of the restored running and waiting instances, with the attribute-referenced bounds (§5.4), form a cycle (§9.4.2), the document is an invalid saved state and the load is refused (`dependency-cycle`, §14.4.1). A world load checks across all its controllers. A restore of one snapshot checks the restored GC and the GCs its magnitudes read. A faithful save never fails this check, since every application it holds was checked; an edited document, or one loaded against data whose bounds changed, can.
+Restoring active and queued effect instances restores the dependencies of their live magnitudes as they stood at capture, a queued instance's included (§9.4.2). The application tests of §9.1, the cycle check among them, are not run again on restore: no record is tested on its own as it is re-applied. The restored state as a whole is checked once instead, at step 0: if the live magnitudes of the restored running and waiting instances, with the attribute-referenced bounds (§5.4), form a cycle (§9.4.2), the document is an invalid saved state and the load is refused (`dependency-cycle`, §14.4.1). A world load checks across all its controllers. A restore of one snapshot checks the dependencies of the world as it would be after the restore, transitively, not only the restored GC and the GCs its magnitudes read directly. A faithful save never fails this check, since every application it holds was checked; an edited document, or one loaded against data whose bounds changed, can.
 
 [source,typescript]
 ----
@@ -388,15 +399,17 @@ function RestoreGC(gc: GameplayController, snapshot: GCSnapshot): void {
       ResumeRemainingDuration: record.RemainingDuration,
       ResumePeriodicState: record.PeriodicState,
       ResumeExecutionPolicyState: record.ExecutionPolicyState,
-      ResumeStream: record.Stream                // installed as is; no seed is drawn
+      ResumeStream: record.Stream,               // installed as is; no seed is drawn
+      RestoredGrantHandles: record.GrantHandles  // the grants of its GrantedAbilities, in order
     });
   }
   gc.SetLastEffectHandle(snapshot.LastEffectHandle ?? GreatestHandle(snapshot.ActiveEffects));
 
   // 3. Non-effect-granted Abilities
   for (const grant of snapshot.GrantedAbilities) {
-    gc.GrantAbility(grant.AbilityClass, grant.Level, grant.InputID);
+    gc.RestoreGrant(grant.AbilityClass, grant.Level, grant.InputID, grant.Handle);
   }
+  gc.SetLastGrantHandle(snapshot.LastGrantHandle ?? GreatestGrantHandle(snapshot));
 
   // 4. Runtime-generated effects come from config and placement; memberships from the snapshot, no evaluation
   gc.RegenerateRuntimeGeneratedEffects();
@@ -425,7 +438,7 @@ A load is all or nothing. It checks the whole document before it changes anythin
 | `Version` is not one the runtime reads.
 
 | `malformed`
-| The document breaks a rule of its form that needs no game data: a required field is missing or has the wrong type; a `Handle` is used twice in one snapshot; the `QueueIndex` values of one `EffectClass` are not `0 .. n−1`; a waiting record has a `PeriodElapsed` or an `ExecutionCount` that is not `0`; a `Regions` entry names a handle that no record has; a `LastEffectHandle` is below a `Handle`; a waiting record carries an `ActivationOrder`; the `ActivationOrder` values of one snapshot repeat or do not ascend along its running records (§14.3.5); a `Stream` whose `State` or `Increment` is above 2^64−1, or whose `Increment` is even; a waiting record whose `Stream.Draws` is not `0` (§14.3.6). In a world save, also: a running record without an `ActivationOrder`; an `ActivationOrder` used twice in the save; an `InstanceId` used twice; a snapshot whose `OwnerActorID` is not its `InstanceId`.
+| The document breaks a rule of its form that needs no game data: a required field is missing or has the wrong type; a `Handle` is used twice in one snapshot; the `QueueIndex` values of one `EffectClass` are not `0 .. n−1`; a waiting record has a `PeriodElapsed` or an `ExecutionCount` that is not `0`; a `Regions` entry names a handle that no record has; a `LastEffectHandle` is below a `Handle`; a grant handle (a `GrantedAbilities` `Handle` or a `GrantHandles` entry) is used twice in one snapshot; a `LastGrantHandle` is below a grant handle of the snapshot; a running record is listed after a waiting record (§14.3); a waiting record carries an `ActivationOrder`; some but not all running records of one snapshot carry an `ActivationOrder`; the `ActivationOrder` values of one snapshot repeat or do not ascend along its running records (§14.3.5); a `Stream` whose `State` or `Increment` is above 2^64−1, or whose `Increment` is even; a waiting record whose `Stream.Draws` is not `0` (§14.3.6). In a world save, also: a running record without an `ActivationOrder`; an `ActivationOrder` used twice in the save; an `InstanceId` used twice; a snapshot whose `OwnerActorID` is not its `InstanceId`.
 
 | `unknown-reference`
 | The document names something the restoring data does not have: an Attribute Set, an Attribute, an effect, an ability, a region, a scene, a controller configuration, a placement. Also an `OwnerActorID` that is not the identity of the GC restored into, and a `Stream` whose `Profile` the runtime does not implement.
@@ -571,8 +584,8 @@ struct SavedInstance {
 
 Normative:
 
-. *One instant.* A world capture closes the instant once, for the whole world, then captures every GC. Every snapshot of a world save is of that instant.
-. *Instances.* `Instances` lists every GC of the world, in the order they were created. That order is the GC identifier order of the restored world (§17.2). A placement of the scene that `Instances` does not list is not instantiated by the load: it was destroyed, or never enabled. An entry that is not a placement of the scene is created from its `Controller` and `Team`.
+. *One instant.* A world capture closes the instant once, for the whole world, then captures every GC. Every snapshot of a world save is of that instant. It computes the state as if every active attempt of the world had been cancelled, all at once (§14.2): every `CurrentValue` and `SourceLastValues` of the save is of that state.
+. *Instances.* `Instances` lists every GC of the world, in the order they were created. That order is the GC identifier order of the restored world (§17.2). A placement of the scene that `Instances` does not list is not instantiated by the load: it was destroyed, or never enabled. An entry that is not a placement of the scene is created from its `Controller` and `Team`. A writer does not write `Controller` or `Team` on an entry that is a placement, and a loader ignores them there. A runtime MUST support both: a placement that is not listed, and an entry that is not a placement.
 . *Order.* Every running record carries an `ActivationOrder` (§14.3.5). The load ranks the restored instances of all the controllers by it.
 . *Offline time.* A world save may be advanced before it is loaded, every snapshot by the same time (§14.5).
 . *Load.* A world load checks the whole document first, every snapshot included, and is refused as a whole when any part of it is (§14.4.1). It then replaces the state of the world: the world's clock is set to `Time`, each instance takes its anchor and is restored from its snapshot (§14.4), and memberships come from the snapshots. No region is evaluated and no event is emitted (§18.3). What the world held before the load plays no part in the result.

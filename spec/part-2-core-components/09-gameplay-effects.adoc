@@ -1006,7 +1006,7 @@ struct EffectSpecHandle {
 }
 
 struct ActiveEffectHandle {
-  /** A positive integer, unique within the target GC for the GC's whole life, a restore included (§14.2). 0 is the invalid handle. */
+  /** A positive integer, unique within the target GC for the GC's whole life, a restore included (§14.2). 0 is the invalid handle. A runtime-generated effect (§9.7) takes no handle from this sequence and is not addressable by handle. */
   Handle: number;
   /** False when the application failed (the handle is invalid). */
   WasApplied: boolean;
