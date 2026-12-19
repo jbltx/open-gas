@@ -1,7 +1,7 @@
 {
   "$schema": "https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/world_save.json",
   "Version": 1,
-  "Scene": "Arena",
+  "Scene": "SchemaFixture",
   "Time": 2.5,
   "Instances": [
     {

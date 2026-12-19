@@ -1,9 +1,9 @@
 {
   "$schema": "https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/world_save.json",
   "Version": 1,
-  "ContentVersion": "arena-1.4",
+  "ContentVersion": "fixture-1",
   "CaptureTimestamp": 1766102400,
-  "Scene": "Arena",
+  "Scene": "SchemaFixture",
   "Instances": [
     {
       "InstanceId": "hero",

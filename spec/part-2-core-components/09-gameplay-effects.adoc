@@ -1013,6 +1013,8 @@ struct ActiveEffectHandle {
 }
 ----
 
+Every successful application takes the next number of the GC's sequence, an Instant one included. An application that merges into a running instance returns that instance's handle and takes no number (§9.6, `RunInMerge`); a failed application takes none. An Instant application leaves no instance, so its handle names nothing once the application has returned: removing by it removes nothing, like any handle whose instance is gone. `LastEffectHandle` (§14.2) therefore counts Instant applications too.
+
 ==== 9.10 Schema Definition
 
 The normative Gameplay Effect schema is `schemas/gameplay_effect.json` (YAML twin

@@ -2743,7 +2743,7 @@ properties:
   Regions:
     type: array
     description: 'The regions the GC is a member of, in the order the regions are declared (§18.3). Absent:
-      none'
+      none. A region listed twice is malformed; a runtime checks it (§14.4.1).'
     items:
       type: object
       description: One region membership (§14.2)
@@ -2984,7 +2984,8 @@ properties:
     description: Name of the loaded scene (§18.3)
   Time:
     type: number
-    description: The world's tick-time clock at capture (§9.2)
+    minimum: 0
+    description: The world's tick-time clock at capture (§9.2). Never negative.
   Instances:
     type: array
     description: Every GC of the world, in creation order (§17.2)
@@ -3147,7 +3148,7 @@ $defs:
       Regions:
         type: array
         description: 'The regions the GC is a member of, in the order the regions are declared (§18.3).
-          Absent: none'
+          Absent: none. A region listed twice is malformed; a runtime checks it (§14.4.1).'
         items:
           type: object
           description: One region membership (§14.2)

@@ -402,9 +402,9 @@ checkpoint/undo journal; references to mutable live state are insufficient.
 | Attributes | Base and Current values for registered Attribute Sets.
 | Effects | Active and queued effect instances, captured magnitudes, handles, remaining duration,
 periodic phase/count, execution-policy state, and grant provenance (§14.3).
-| Abilities | Grants, active/pending phases, attempt IDs, activation-owned effect handles,
+| Abilities | Grants, active/pending phases, attempt IDs, the reference to each attempt's `ActivationOwnedTags` effect (`ActiveOwnedTagsEffect`, §8),
 cooldown/charge state, and resumable task state.
-| Tags | Owned-tag counts and the effect/ability handles responsible for those counts.
+| Tags | Owned-tag counts and the effects and abilities responsible for those counts, generated effects included.
 | Random streams | Every stream the GC and its attempts and instances hold on this runtime:
 the activation stream of each active attempt, the effect stream of each instance that has one,
 and the controller stream when the runtime has one (§9.5 rule 3). Each is state, increment and
