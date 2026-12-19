@@ -1,0 +1,332 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "UGAS run trace",
+  "description": "Every event of one run of a scenario, in processing order, each with the complete state after it. See README.md, 'Run traces'.",
+  "type": "object",
+  "required": [
+    "scenario",
+    "duration",
+    "events"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "scenario": {
+      "description": "The id of the scenario that was run.",
+      "type": "string"
+    },
+    "duration": {
+      "description": "The time the run was advanced to.",
+      "type": "number",
+      "minimum": 0
+    },
+    "initial": {
+      "description": "One controller: its state once created, before its startup effects.",
+      "$ref": "#/definitions/state"
+    },
+    "initial_states": {
+      "description": "Several controllers, or a scene: the state of each once created, before any startup effect. A placement's state has its AttributeOverrides as Base Values, its configuration's owned tags, its `position` and `regions: []`.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/state"
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/event"
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "initial"
+      ],
+      "properties": {
+        "events": {
+          "items": {
+            "required": [
+              "state"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "controller"
+                  ]
+                },
+                {
+                  "required": [
+                    "states"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "required": [
+        "initial_states"
+      ],
+      "properties": {
+        "events": {
+          "items": {
+            "required": [
+              "controller",
+              "states"
+            ],
+            "not": {
+              "required": [
+                "state"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "state": {
+      "description": "The complete state of one controller.",
+      "type": "object",
+      "required": [
+        "current",
+        "base",
+        "tags"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "current": {
+          "description": "The Current Value of every registered attribute (5.3, clamped).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "base": {
+          "description": "The Base Value of every registered attribute (5.2).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "tags": {
+          "description": "ExplicitTagCounts (7.2): every tag held, with its count.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "position": {
+          "description": "The controller's anchor (17.1) as x, y, z. Present in every scenario, with a scene or without, when the controller has one; absent when it has none.",
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number"
+          }
+        },
+        "regions": {
+          "description": "In a scenario with a scene: the names of the regions the controller is a member of, in declared order. A region is listed from its `entered` event and no longer from its `left` event.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": [
+        "at",
+        "event"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "description": "The time of the event: a due time, or the time of the call that caused it.",
+          "type": "number",
+          "minimum": 0
+        },
+        "event": {
+          "enum": [
+            "applied",
+            "executed",
+            "expired",
+            "removed",
+            "merged",
+            "queued",
+            "rejected",
+            "activated",
+            "ended",
+            "cancelled",
+            "moved",
+            "entered",
+            "left"
+          ]
+        },
+        "effect": {
+          "description": "The Name of the effect, for an effect event.",
+          "type": "string"
+        },
+        "ability": {
+          "description": "The Name of the ability, for an ability event.",
+          "type": "string"
+        },
+        "region": {
+          "description": "The Name of the region, for `entered` and `left`.",
+          "type": "string"
+        },
+        "timeline": {
+          "description": "The position, from 0, of the timeline entry that directly caused the event: an application, an activation, a move, or the evaluation an entry or exit belongs to. Absent for anything that follows later and for the evaluation at load.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "controller": {
+          "description": "Several controllers: the controller the effect is on, that owns the ability, that moved, or that entered or left the region.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "state": {
+          "description": "One controller: its state after the event.",
+          "$ref": "#/definitions/state"
+        },
+        "states": {
+          "description": "Several controllers: the state of every controller after the event. A controller that is not created yet (the event is a startup effect of a controller declared before it) has its `initial_states` entry.",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/state"
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "effect"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "ability"
+                ]
+              },
+              {
+                "required": [
+                  "region"
+                ]
+              }
+            ]
+          },
+          "properties": {
+            "event": {
+              "enum": [
+                "applied",
+                "executed",
+                "expired",
+                "removed",
+                "merged",
+                "queued",
+                "rejected"
+              ]
+            }
+          }
+        },
+        {
+          "required": [
+            "ability"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "effect"
+                ]
+              },
+              {
+                "required": [
+                  "region"
+                ]
+              }
+            ]
+          },
+          "properties": {
+            "event": {
+              "enum": [
+                "activated",
+                "rejected",
+                "ended",
+                "cancelled"
+              ]
+            }
+          }
+        },
+        {
+          "required": [
+            "region"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "effect"
+                ]
+              },
+              {
+                "required": [
+                  "ability"
+                ]
+              }
+            ]
+          },
+          "properties": {
+            "event": {
+              "enum": [
+                "entered",
+                "left"
+              ]
+            }
+          }
+        },
+        {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "effect"
+                ]
+              },
+              {
+                "required": [
+                  "ability"
+                ]
+              },
+              {
+                "required": [
+                  "region"
+                ]
+              }
+            ]
+          },
+          "properties": {
+            "event": {
+              "const": "moved"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
