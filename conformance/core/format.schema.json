@@ -68,7 +68,7 @@
       }
     },
     {
-      "description": "A scenario with a scene saves its world (14.6): a `save` is a world save and has no `controller`, and a `load` and an `advance` take a world save. A `saved` check with `controller` reads that instance's snapshot; without it, the world save. Each entry of a `missed` list names its `owner`.",
+      "description": "A scenario with a scene saves its world (14.6): a `save` is a world save and has no `controller`, and a `load` and an `advance` take a world save (the runner checks these entries). A `saved` check with `controller` reads that instance's snapshot; without it, the world save. Each entry of a `missed` list names its `owner`.",
       "if": {
         "anyOf": [
           {"required": ["world"], "properties": {"world": {"required": ["scene"]}}},
@@ -77,7 +77,6 @@
       },
       "then": {
         "properties": {
-          "timeline": {"items": {"not": {"required": ["save", "controller"]}}},
           "expect": {
             "items": {
               "allOf": [
@@ -104,7 +103,7 @@
       }
     },
     {
-      "description": "A scenario with several controllers and no scene saves one controller at a time: a `save` names it with `controller`, a `restore` puts it back, and there is no `load`, no `advance` and no `load`, `advance` or `missed` check. A `saved` check reads the snapshot as with one controller.",
+      "description": "A scenario with several controllers and no scene saves one controller at a time: a `save` names it with `controller`, a `restore` puts it back, and there is no `load`, no `advance` and no `load`, `advance` or `missed` check (the runner checks these). A `saved` check reads the snapshot as with one controller.",
       "if": {
         "anyOf": [
           {"required": ["world"], "properties": {"world": {"required": ["controllers"]}}},
@@ -113,16 +112,8 @@
       },
       "then": {
         "properties": {
-          "timeline": {
-            "items": {
-              "if": {"required": ["save"]},
-              "then": {"required": ["controller"]},
-              "else": {"not": {"anyOf": [{"required": ["load"]}, {"required": ["advance"]}]}}
-            }
-          },
           "expect": {
             "items": {
-              "properties": {"check": {"not": {"enum": ["load", "advance", "missed"]}}},
               "if": {"properties": {"check": {"const": "saved"}}},
               "then": {"not": {"anyOf": [{"required": ["controller"]}, {"required": ["time"]}, {"required": ["instances"]}, {"required": ["order"]}, {"required": ["regions"]}]}}
             }

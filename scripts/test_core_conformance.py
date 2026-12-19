@@ -648,6 +648,26 @@ def expect_engine_failure(label, scenario_id, change, *needles):
     text = "\n".join(problems)
     check(label, bool(problems) and all(n in text for n in needles), f"got {problems[:3]!r}")
 check("an untouched copy of the engine corpus loads", engine_broken(lambda corpus: None) == [])
+# Ids are in numeric order: by series letter, then by number, so `E100` follows `E69`.
+def three_digit_id(first):
+    def mutate(corpus):
+        source = "E69-a-saved-state-with-a-cycle-is-refused"
+        scenario = json.loads((corpus / f"{source}.json").read_text(encoding="utf-8"))
+        scenario["id"] = "E100-a-three-digit-id"
+        (corpus / "E100-a-three-digit-id.json").write_text(json.dumps(scenario), encoding="utf-8")
+        manifest = json.loads((corpus / "manifest.json").read_text(encoding="utf-8"))
+        if first:
+            manifest["scenarios"].insert(manifest["scenarios"].index(source), scenario["id"])
+        else:
+            manifest["scenarios"].append(scenario["id"])
+        (corpus / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return mutate
+after = engine_broken(three_digit_id(False))
+check("a three-digit id after a two-digit one is in order: the corpus loads, and only "
+      "its missing results fail", bool(after) and all(p.startswith("E100-") for p in after),
+      f"got {after[:3]!r}")
+check("a three-digit id before a two-digit one is not",
+      any("sorted and unique" in p for p in engine_broken(three_digit_id(True))))
 BOLT = "E01-source-attribute-scales-an-instant"
 expect_engine_failure("with several controllers an application must name its target",
                       BOLT, lambda s: s["timeline"][1].pop("target"), "timeline/1")
@@ -1343,7 +1363,7 @@ check("an expiry on the instance's own execution is written so the two agree exa
 for scenario in saving:
     trace = traces[scenario["id"]]
     calls = [e for e in trace["events"] if "save" in e]
-    check(f"{scenario['id'][:3]}: the trace has one saved and one restored event, each naming "
+    check(f"{scenario['id'].split('-')[0]}: the trace has one saved and one restored event, each naming "
           f"its save and its timeline entry",
           [e["event"] for e in calls] == ["saved", "restored"]
           and [e["timeline"] for e in calls] == [i for i, step in enumerate(scenario["timeline"])
@@ -1546,7 +1566,8 @@ expect_failure("an application check does not name a save",
                    {"check": "application", "id": "load", "outcome": "applied"})),
                "is a save, a restore or a load, not an application")
 expect_engine_failure("several controllers and no scene save one controller, named with `controller`",
-                      DUEL, lambda s: s["timeline"].append({"at": 2, "save": "x"}), "timeline/")
+                      DUEL, lambda s: s["timeline"].append({"at": 2, "save": "x"}),
+                      "names the controller it captures with `controller`")
 expect_engine_failure("and a `saved` check there names no controller: the snapshot is of one",
                       DUEL, lambda s: s["expect"].append({"check": "saved", "save": "x", "controller": "hero",
                                                           "base": {"A": 1}}),
@@ -1580,6 +1601,16 @@ check("a snapshot of another controller fails",
 failures = with_results(lambda r: document(r, S01)["AttributeSets"][0].update({"Name": "Default"}))
 check("an inline world's one Attribute Set is named attributes",
       len(failures) == 1 and "AttributeSets are ['Default'], expected ['attributes']" in failures[0],
+      f"got {failures!r}")
+# Without a Reference (an engine scenario of one controller), the inline world still names it.
+ONE_SAVED = next(s for s in scenarios if s["id"] == S01)
+renamed = copy.deepcopy(document(good, S01))
+renamed["AttributeSets"][0]["Name"] = "Default"
+failures = R.saved_problems(check_of_saved := next(e for e in ONE_SAVED["expect"] if e["check"] == "saved"),
+                            renamed, R.REL_TOL, R.ABS_TOL, None, ONE_SAVED)
+check("with one controller and no Reference, the inline world's set is still named attributes",
+      "AttributeSets are ['Default'], expected ['attributes']" in failures
+      and R.saved_problems(check_of_saved, document(good, S01), R.REL_TOL, R.ABS_TOL, None, ONE_SAVED) == [],
       f"got {failures!r}")
 failures = with_results(lambda r: document(r, S01)["ActiveEffects"][0]["PeriodicState"].update(
     {"ExecutionCount": 2.0}))
@@ -1640,7 +1671,7 @@ check("every refused document fails one check, the one its scenario names (14.4.
 
 # The trace: one `loaded` or `refused` event, naming the entry; a refused load
 # leaves the state as it was.
-for sid, scenario in sorted(LOADS.items()):
+for sid, scenario in sorted(LOADS.items(), key=lambda item: R.id_order(item[0])):
     # S71 loads twice: the first load is checked here, the second by its scenario.
     events = [e for e in traces[sid]["events"] if "load" in e][:1]
     position = next(i for i, st in enumerate(scenario["timeline"]) if "load" in st)
@@ -1650,7 +1681,7 @@ for sid, scenario in sorted(LOADS.items()):
     if want == "refused":
         index = traces[sid]["events"].index(events[0])
         ok = ok and events[0]["state"] == traces[sid]["events"][index - 1]["state"]
-    check(f"{sid[:3]}: the trace has one {want} event naming the load"
+    check(f"{sid.split('-')[0]}: the trace has one {want} event naming the load"
           + (", and the state after it is the state before" if want == "refused" else ""), ok,
           f"got {events}")
 check("a load emits no applied and no execution on application (S13)",
@@ -1782,10 +1813,10 @@ expect_failure("a wrong reason fails",
                "reason: expected 'malformed', got 'value-mismatch'")
 expect_engine_failure("several controllers do not load",
                       DUEL, lambda s: s["timeline"].append({"at": 2, "id": "x", "load": {}}),
-                      "timeline/")
+                      "several controllers and no scene has no `load`")
 expect_engine_failure("nor check a load",
                       DUEL, lambda s: s["expect"].append({"check": "load", "id": "x", "outcome": "loaded"}),
-                      "expect/")
+                      "several controllers and no scene has no `load` check")
 
 # A runtime's observations (--results).
 def load_observation(results, scenario_id):
@@ -2080,7 +2111,7 @@ check("or by the application whose instance holds it",
       engine_broken(edit(E03, lambda s: (targeted({"held_by": "x", "entry": 1})(s), next(
           st for st in s["timeline"] if "apply" in st).update({"id": "x"})))) == [])
 expect_engine_failure("a handle that names an unknown entry", E03, targeted({"held_by": "nope"}),
-                      "handle held_by 'nope' is not the id of a `apply` entry")
+                      "handle held_by 'nope' is not the id of an `apply` entry")
 expect_engine_failure("a handle names one grant one way", E03,
                       targeted({"position": 0, "held_by": "x"}), "timeline/")
 expect_failure("only an activation names a handle",
@@ -2403,7 +2434,7 @@ expect_engine_failure("an ungrant names a grant an instance holds, never by posi
                       lambda s: s["timeline"][2].update({"handle": {"position": 0}}), "timeline/2")
 expect_engine_failure("an ungrant's handle names an application", DROP,
                       lambda s: s["timeline"][2]["handle"].update({"held_by": "strike"}),
-                      "handle held_by 'strike' is not the id of a `apply` entry")
+                      "handle held_by 'strike' is not the id of an `apply` entry")
 expect_engine_failure("an ungrant names an ability of the world", DROP,
                       lambda s: s["timeline"][2].update({"ungrant": "Slash"}),
                       "ungrant names unknown ability 'Slash'")
@@ -3379,15 +3410,24 @@ SAVED_ONE = "S01-a-round-trip-mid-period"
 def check_of(scenario, kind):
     return next(e for e in scenario["expect"] if e["check"] == kind)
 expect_engine_failure("a `save` without `controller` needs a scene",
-                      BOLT, lambda s: s["timeline"].append({"at": 4, "save": "s"}), "timeline/3")
+                      BOLT, lambda s: s["timeline"].append({"at": 4, "save": "s"}),
+                      "timeline[4]: a `save` in a scenario with several controllers and no scene "
+                      "names the controller it captures with `controller`")
 expect_engine_failure("a `save` with `controller` is not written in a scene: a scene saves its world",
                       SWAMP, lambda s: s["timeline"].append({"at": 5, "save": "w", "controller": "walker"}),
-                      "timeline/")
+                      "a `save` in a scenario with a scene saves the world and names no `controller`")
 expect_engine_failure("several controllers and no scene have no `load`",
-                      BOLT, lambda s: s["timeline"].append({"at": 4, "id": "l", "load": {}}), "timeline/3")
+                      BOLT, lambda s: s["timeline"].append({"at": 4, "id": "l", "load": {}}),
+                      "timeline[4]: a scenario with several controllers and no scene has no `load`")
 expect_engine_failure("nor an `advance`",
                       BOLT, lambda s: s["timeline"].append({"at": 4, "advance": {}, "by": 1, "as": "late"}),
-                      "timeline/3")
+                      "timeline[4]: a scenario with several controllers and no scene has no `advance`")
+expect_engine_failure("nor an `advance` check",
+                      BOLT, lambda s: s["expect"].append({"check": "advance", "as": "late", "outcome": "advanced"}),
+                      "expect[6]: a scenario with several controllers and no scene has no `advance` check")
+expect_engine_failure("nor a `missed` check",
+                      BOLT, lambda s: s["expect"].append({"check": "missed", "as": "late", "list": []}),
+                      "expect[6]: a scenario with several controllers and no scene has no `missed` check")
 expect_engine_failure("a `saved` check with `controller` reads a world save, not a snapshot of one controller",
                       BOLT, lambda s: s["timeline"].append({"at": 4, "save": "s", "controller": "mage"})
                       or s["expect"].append({"check": "saved", "save": "s", "controller": "mage",

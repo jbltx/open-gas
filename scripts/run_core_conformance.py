@@ -199,8 +199,9 @@ def load_corpus(corpus: Path, genres: Path | None = None) -> list:
     ids = manifest["scenarios"]
     if not ids:
         raise CorpusError("manifest.json: no scenarios listed")
-    if ids != sorted(set(ids)):
-        problems.append("manifest.json: scenario ids must be sorted and unique")
+    if ids != sorted(set(ids), key=id_order):
+        problems.append("manifest.json: scenario ids must be sorted and unique: by series "
+                        "letter, then by number (`E69` before `E100`)")
 
     # The directory must hold exactly the manifest's scenarios and the support
     # files: a deleted scenario, an unlisted one, a `.JSON` / `.json5` / `.yaml`
@@ -215,7 +216,7 @@ def load_corpus(corpus: Path, genres: Path | None = None) -> list:
                         f"manifest.json")
 
     scenarios = []
-    for scenario_id in sorted(set(ids)):
+    for scenario_id in sorted(set(ids), key=id_order):
         path = corpus / f"{scenario_id}.json"
         if not path.is_file():
             continue
@@ -329,6 +330,20 @@ def engine_parts(scenario: dict) -> list:
     if any("save" in step and "controller" in step for step in scenario["timeline"]):
         parts.append("a snapshot of one controller among several")
     return parts
+
+
+def article(word: str) -> str:
+    """`a` or `an` before a key written in a message."""
+    return "an" if word[:1] in "aeiou" else "a"
+
+
+def id_order(scenario_id: str) -> tuple:
+    """The order of scenario ids: by series letter, then by number, so `E69` comes
+    before `E100`. The whole id breaks a tie."""
+    match = re.match(r"([A-Z])([0-9]+)", scenario_id)
+    if not match:
+        return (scenario_id, -1, scenario_id)
+    return (match.group(1), int(match.group(2)), scenario_id)
 
 
 def has_scene(scenario: dict) -> bool:
@@ -497,7 +512,7 @@ def engine_problems(scenario: dict, genres: Path | None = None) -> list:
         for key, wanted in (("held_by", "apply"), ("grant", "grant")):
             if key in target and kinds.get(target[key]) != wanted:
                 problems.append(f"timeline[{number}]: handle {key} {target[key]!r} is not the "
-                                f"id of a `{wanted}` entry")
+                                f"id of {article(wanted)} `{wanted}` entry")
     problems += destroy_problems(scenario)
     problems += ability_problems(scenario, kinds)
     for number, expectation in enumerate(scenario["expect"], start=1):
@@ -615,10 +630,40 @@ def ability_problems(scenario: dict, kinds: dict) -> list:
 
 
 # ------------------------------------------------------------- persistence (§14)
+def kind_problems(scenario: dict) -> list:
+    """Which saves a scenario writes (README, "World saves"): a scene saves its world,
+    and several controllers without a scene save one controller at a time, named with
+    `controller`, and have no `load`, no `advance` and no check of either."""
+    world = scenario.get("world", scenario.get("pack", {}))
+    scene, several = has_scene(scenario), "controllers" in world and not has_scene(scenario)
+    problems = []
+    for number, step in enumerate(scenario["timeline"], start=1):
+        where = f"timeline[{number}]"
+        if "save" in step and scene and "controller" in step:
+            problems.append(f"{where}: a `save` in a scenario with a scene saves the world "
+                            f"and names no `controller`")
+        if several and "save" in step and "controller" not in step:
+            problems.append(f"{where}: a `save` in a scenario with several controllers and "
+                            f"no scene names the controller it captures with `controller`")
+        for key in ("load", "advance"):
+            if several and key in step:
+                problems.append(f"{where}: a scenario with several controllers and no scene "
+                                f"has no `{key}`: it saves one controller at a time")
+    for number, expectation in enumerate(scenario["expect"], start=1):
+        if several and expectation["check"] in ("load", "advance", "missed"):
+            problems.append(f"expect[{number}]: a scenario with several controllers and no "
+                            f"scene has no `{expectation['check']}` check: it has no `load` "
+                            f"and no `advance`")
+    return problems
+
+
 def persistence_problems(scenario: dict) -> list:
     """The writing rules of `save` and `restore` entries that the schema cannot
     state (README, "Saves and restores"). Empty for a scenario without them."""
     timeline = scenario["timeline"]
+    kinds = kind_problems(scenario)
+    if kinds:
+        return kinds
     if not any("save" in step or "restore" in step or "load" in step or "advance" in step
                for step in timeline):
         if any(e["check"] == "saved" for e in scenario["expect"]):
@@ -689,7 +734,7 @@ def persistence_problems(scenario: dict) -> list:
         for key in ("load", "advance"):
             if has_scene(scenario) and isinstance(step.get(key), dict) and \
                     not isinstance(step[key].get("Instances"), list):
-                problems.append(f"{where}: a `{key}` in a scenario with a scene takes a world "
+                problems.append(f"{where}: {article(key)} `{key}` in a scenario with a scene takes a world "
                                 f"save, a document with `Instances`")
         if "apply" in step and "remove_at" in step and any(
                 step["at"] <= load["at"] < step["remove_at"] for load in loads):
@@ -2307,6 +2352,10 @@ def saved_problems(expectation: dict, document, rel_tol: float, abs_tol: float,
                      if step.get("save") == expectation["save"])
         if sets is None:
             sets = inline_sets(scenario, {"InstanceId": owner})
+    elif sets is None and scenario is not None and "attributes" in scenario.get("world", {}):
+        # One controller of an inline world that no Reference ran (an engine scenario):
+        # the one set `attributes`, with the world's attributes.
+        sets = [(ATTRIBUTE_SET, [a["Name"] for a in scenario["world"]["attributes"]])]
     return snapshot_problems(expectation, document, rel_tol, abs_tol, sets, owner)
 
 
@@ -2820,7 +2869,7 @@ def run_round_trip(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None, re
     plan = round_trip_corpus(load_corpus(corpus, genres))
     failures, checks, insertions = [], 0, 0
     if results is not None:
-        unknown = sorted(set(results) - {original["id"] for original, *_ in plan["runs"]})
+        unknown = sorted(set(results) - {original["id"] for original, *_ in plan["runs"]}, key=id_order)
         if unknown:
             failures.append(f"results name scenario(s) not in the round-trip pass {unknown}")
     for original, rewritten, instants, inserted in plan["runs"]:
@@ -3202,7 +3251,7 @@ def check_advance_results(results: dict, corpus: Path = DEFAULT_CORPUS,
     genres = genres or corpus.parent.parent / "genres"
     plan = advance_corpus(load_corpus(corpus, genres), genres)
     failures, checks, comparisons = [], 0, 0
-    unknown = sorted(set(results) - {original["id"] for original, *_ in plan["runs"]})
+    unknown = sorted(set(results) - {original["id"] for original, *_ in plan["runs"]}, key=id_order)
     if unknown:
         failures.append(f"results name scenario(s) not in the advance pass {unknown}")
     for original, rewritten, compared in plan["runs"]:
@@ -3315,7 +3364,7 @@ def run(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None, results=None,
     scenarios = load_corpus(corpus, genres)
     failures, checks, hint = [], 0, None
     if results is not None:
-        unknown = sorted(set(results) - {s["id"] for s in scenarios})
+        unknown = sorted(set(results) - {s["id"] for s in scenarios}, key=id_order)
         if unknown:
             failures.append(f"results name unknown scenario(s) {unknown}")
     for scenario in scenarios:

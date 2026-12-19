@@ -141,9 +141,11 @@ README. A runtime's driver adds two things for them: it gives each controller th
 its entry or configuration names when it creates it, and it starts an attempt whose
 entry has a `seed` with the `PredictionKey` (`Seed`, 0), and one without with no
 `PredictionKey`. Each scenario's `comment` gives the chain: which stream gives each
-seed, the derived seed, its rolls and the values. `E65` saves one controller.
-`E70` to `E99` save a world, and `E100` and `E101` one controller of several: see "World
-saves" in the core README.
+seed, the derived seed, its rolls and the values.
+
+`E59`, `E60` and `E69` load a document written in the scenario into one controller,
+`E61` advances one, and `E65` saves one controller. The format also writes a world save in a scenario with a
+scene, and a save of one controller of several: see "World saves" in the core README.
 
 `manifest.json` lists every scenario id, and the directory holds exactly those files
 plus this README and the manifest.
