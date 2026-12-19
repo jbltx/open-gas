@@ -1009,9 +1009,11 @@
           "description": "Number of periodic executions of an effect (all its instances), including executions on application.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["check", "effect", "count"],
+          "required": ["check", "effect"],
+          "oneOf": [{"required": ["count"]}, {"required": ["report"]}],
           "properties": {
             "check": {"const": "executions"},
+            "report": {"description": "The observation is reported and asserts nothing by itself: the runner compares it with other observations of the run (the advance pass). In place of the asserted values.", "const": true},
             "controller": {"description": "The controller observed, when there are several.", "$ref": "#/definitions/id"},
             "effect": {"$ref": "#/definitions/name"},
             "until": {"description": "Count executions due at or before this time (default: the whole run).", "type": "number", "minimum": 0},
@@ -1112,9 +1114,10 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["check", "save"],
-          "anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["copies"]}, {"required": ["activation_order"]}, {"required": ["capture_timestamp"]}, {"required": ["last_handles"]}],
+          "oneOf": [{"allOf": [{"not": {"required": ["report"]}}], "anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["copies"]}, {"required": ["activation_order"]}, {"required": ["capture_timestamp"]}, {"required": ["last_handles"]}]}, {"required": ["report"], "not": {"anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["copies"]}, {"required": ["activation_order"]}, {"required": ["capture_timestamp"]}, {"required": ["last_handles"]}]}}],
           "properties": {
             "check": {"const": "saved"},
+            "report": {"description": "The observation is reported and asserts nothing by itself: the runner compares it with other observations of the run (the advance pass). In place of the asserted values.", "const": true},
             "copies": {"description": "Whether the document holds CurrentValue copies (14.2, 14.5).", "type": "boolean"},
             "activation_order": {"description": "true: every running record carries an ActivationOrder; false: none does (14.3.5).", "type": "boolean"},
             "capture_timestamp": {"description": "The document's CaptureTimestamp; null: it has none (14.5).", "type": ["number", "null"]},
@@ -1180,9 +1183,11 @@
           "description": "The list an `advance` entry returned (14.5 MissedExecutions): one entry per instance with at least one listed execution, in the order the instances became active. One controller only.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["check", "as", "list"],
+          "required": ["check", "as"],
+          "oneOf": [{"required": ["list"]}, {"required": ["report"]}],
           "properties": {
             "check": {"const": "missed"},
+            "report": {"description": "The observation is reported and asserts nothing by itself: the runner compares it with other observations of the run (the advance pass). In place of the asserted values.", "const": true},
             "as": {"$ref": "#/definitions/id"},
             "list": {
               "type": "array",

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -2722,6 +2723,156 @@ found = pass_failing("drop_copies",
                      lambda original: lambda document: document["ActiveEffects"].clear())
 check("an advance that drops records fails the advance pass",
       any("ActiveEffects" in f for f in found), f"got {found[:3]}")
+
+# The advance pass through an adapter: the rewritten scenarios, a run of them, and
+# the check of that run's observations.
+advance_plan = R.advance_corpus(scenarios, GENRES)
+with tempfile.TemporaryDirectory() as tmp:
+    written = R.write_advance(Path(tmp), CORPUS, GENRES)
+    rewritten = {p.stem: json.loads(p.read_text(encoding="utf-8"))
+                 for p in Path(tmp).glob("*.json")}
+eligible = {s["id"] for s in scenarios if R.advance_plan(s)[2] is None}
+check("--advance-corpus writes a scenario for exactly the scenarios of the advance pass",
+      written == len(eligible) == outcome["scenarios"] and set(rewritten) == eligible,
+      f"got {written} for {len(eligible)}")
+format_validator = Draft7Validator(R.load_json(CORPUS / "format.schema.json"))
+invalid = {sid: next(iter(format_validator.iter_errors(s))).message
+           for sid, s in rewritten.items() if any(format_validator.iter_errors(s))}
+check("every advance-pass scenario validates against the format schema", not invalid,
+      f"got {dict(list(invalid.items())[:2])}")
+check("an advance-pass scenario keeps its ids, expectations and duration",
+      all(s["expect"][:len(o["expect"])] == o["expect"] and s["duration"] == o["duration"]
+          and s["id"] == o["id"] for o, s, _ in advance_plan["runs"]))
+first = advance_plan["runs"][0][1]
+check("an advance-pass scenario advances its save at t1 and reports what the pass compares",
+      any("advance" in step for step in first["timeline"])
+      and {e["check"] for e in first["expect"] if e.get("report")}
+      == {"saved", "missed", "executions"})
+advance_observed = {original["id"]: [R.Reference(s, GENRES).observe(e) for e in s["expect"]]
+                    for original, s, _ in advance_plan["runs"]}
+outcome_results = R.check_advance_results(advance_observed, CORPUS, GENRES)
+check("the reference's run of the advance-pass scenarios passes, with the plain pass's numbers",
+      outcome_results["failures"] == []
+      and (outcome_results["scenarios"], outcome_results["comparisons"])
+      == (outcome["scenarios"], outcome["comparisons"]), f"got {outcome_results['failures'][:3]}")
+
+
+def advance_mutated(mutate):
+    """Failures of the advance pass on the reference's observations after
+    `mutate(scenario, observations)` returns True for one scenario."""
+    bad = copy.deepcopy(advance_observed)
+    for _, s, _ in advance_plan["runs"]:
+        if mutate(s, bad[s["id"]]):
+            return R.check_advance_results(bad, CORPUS, GENRES)["failures"]
+    return None
+
+
+def advanced_documents(s, observations):
+    return [o["document"] for e, o in zip(s["expect"], observations)
+            if e["check"] == "saved" and e["save"].endswith("-advanced")]
+
+
+def wrong_remaining(s, observations):
+    for document in advanced_documents(s, observations):
+        for record in document["ActiveEffects"]:
+            if "RemainingDuration" in record:
+                record["RemainingDuration"] += 1
+                return True
+    return False
+
+
+def missing_record(s, observations):
+    for document in advanced_documents(s, observations):
+        if document["ActiveEffects"]:
+            document["ActiveEffects"].pop()
+            return True
+    return False
+
+
+def short_list(s, observations):
+    for e, o in zip(s["expect"], observations):
+        if e["check"] == "missed" and o["list"]:
+            o["list"][0]["count"] -= 1
+            if o["list"][0]["count"] == 0:
+                o["list"].pop(0)
+            return True
+    return False
+
+
+found = advance_mutated(wrong_remaining)
+check("an advanced document with a wrong RemainingDuration fails --results --advance",
+      found and any("RemainingDuration" in f and "live play has" in f for f in found),
+      f"got {(found or [])[:3]}")
+found = advance_mutated(missing_record)
+check("an advanced document missing a record fails --results --advance",
+      found and any("ActiveEffects: " in f and "live play has" in f for f in found),
+      f"got {(found or [])[:3]}")
+found = advance_mutated(short_list)
+check("a list with one execution too few fails --results --advance",
+      found and any("live play made" in f for f in found), f"got {(found or [])[:3]}")
+found = R.check_advance_results({**advance_observed, "Z99": []}, CORPUS, GENRES)["failures"]
+check("results naming a scenario outside the advance pass fail",
+      any("not in the advance pass" in f for f in found), f"got {found[:3]}")
+
+found = advance_mutated(wrong_remaining)
+check("a pair line of the advance pass names its two documents",
+      any(re.search(r"advance pass \S+ -> \S+ \(advance-pass-\d+-advanced against "
+                    r"advance-pass-\d+\): ", f) for f in found), f"got {found[:3]}")
+
+
+def broken_saved(s, observations):
+    for e, o in zip(s["expect"], observations):
+        if e["check"] == "saved":
+            o.pop("document", None)
+            return True
+    return False
+
+
+found = advance_mutated(broken_saved)
+check("a failing saved check names its save",
+      found and any("(saved save='advance-pass-" in f for f in found), f"got {(found or [])[:3]}")
+
+
+def refused_advanced(s, observations):
+    for document in advanced_documents(s, observations):
+        document["Version"] = 9
+        return True
+    return False
+
+
+found = advance_mutated(refused_advanced)
+check("a refused advanced document prints its reason as text",
+      found and any("is refused: unsupported-version (" in f for f in found),
+      f"got {(found or [])[:3]}")
+hinted = R.run(CORPUS, GENRES, advance_observed)
+check("observations of the rewritten corpus without --advance give one hint",
+      hinted["hint"] and "--advance" in hinted["hint"], f"got {hinted.get('hint')}")
+check("no scenario of the core or engine corpus uses the advance pass's prefix",
+      not [s["id"] for s in scenarios + engine for step in s["timeline"] + s["expect"]
+           for key in ("id", "save", "as")
+           if str(step.get(key, "")).startswith(R.ADVANCE_PREFIX)])
+check("no scenario of the core or engine corpus holds `report`: only the advance pass writes it",
+      not [s["id"] for s in scenarios + engine for e in s["expect"] if "report" in e])
+taken = copy.deepcopy(next(o for o, *_ in advance_plan["runs"]))
+taken["timeline"][0]["id"] = "advance-pass-mine"
+try:
+    R.advance_scenario(taken, R.advance_plan(taken)[0])
+    reserved = None
+except R.CorpusError as exc:
+    reserved = str(exc)
+check("a scenario that uses the advance pass's prefix is refused by the pass",
+      reserved and "reserved for the advance pass" in reserved, f"got {reserved}")
+saved_check = {"check": "saved", "save": "s", "effects": [], "report": True}
+schema_errors = lambda e: list(format_validator.iter_errors(
+    {**first, "expect": first["expect"] + [e]}))
+check("the format schema refuses a saved check with both report and effects",
+      bool(schema_errors(saved_check)))
+for kind, extra in (("saved", {"save": "s", "effects": []}),
+                    ("executions", {"effect": "x", "until": 1, "count": 0}),
+                    ("missed", {"as": "a", "list": []})):
+    check(f"the format schema refuses report: false on a {kind} check",
+          not schema_errors({"check": kind, **extra}) and
+          bool(schema_errors({"check": kind, **extra, "report": False})))
 
 # §14.3.2: a record whose instigator is another GC holds the kept value of every
 # Attribute its late Source reads read. The scenarios that pin it (E59 to E61) need
