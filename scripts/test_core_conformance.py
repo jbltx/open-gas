@@ -746,7 +746,7 @@ check("only the event a timeline entry caused directly names it",
       P01["events"][0].get("timeline") == 0 and "timeline" not in P01["events"][1])
 OWNED = next((t for t in traces.values() if t["initial"]["tags"]), None)
 check("owned tags are in the initial state, without an event of their own",
-      OWNED is not None and all(e["effect"] != R.OWNED_TAGS_EFFECT
+      OWNED is not None and all(e.get("effect") != R.OWNED_TAGS_EFFECT
                                 for t in traces.values() for e in t["events"]))
 
 
@@ -1169,6 +1169,318 @@ check("a position that is not x, y, z",
       scene_trace_invalid(lambda t: t["events"][0]["states"]["walker"].update({"position": [1, 2]})))
 check("a region listed twice",
       scene_trace_invalid(lambda t: t["events"][2]["states"]["walker"].update({"regions": ["Swamp", "Swamp"]})))
+
+print("== 17. Saves and restores (14), series S ==")
+S01 = "S01-a-round-trip-mid-period"
+S02 = "S02-the-execution-on-application-is-neither-counted-nor-repeated"
+S03 = "S03-a-capture-closes-its-instant"
+S04 = "S04-an-expiry-on-its-own-execution-survives"
+S05 = "S05-a-snapshot-restores-onto-a-later-clock"
+S06 = "S06-a-queue-comes-back-in-order-with-its-handles"
+S07 = "S07-records-are-in-activation-order"
+S08 = "S08-a-merge-is-one-record-at-its-latest-level"
+S09 = "S09-the-last-applied-override-still-wins"
+S10 = "S10-base-values-are-restored-unclamped"
+S11 = "S11-tags-come-from-the-records-and-the-configuration"
+S12 = "S12-a-stale-handle-removes-nothing"
+saving = [s for s in scenarios if any("save" in step for step in s["timeline"])]
+check("only series S saves, and every S scenario saves and restores",
+      {s["series"] for s in saving} == {"S"} and len(saving) == len(by_series["S"])
+      and all(any("restore" in step for step in s["timeline"]) for s in saving))
+check("every S scenario checks a snapshot",
+      all(any(e["check"] == "saved" for e in s["expect"]) for s in saving))
+
+# Every document the reference writes is a snapshot.
+SNAPSHOT_SCHEMA = R.snapshot_validator()
+documents = {}
+for scenario in saving:
+    reference = R.Reference(scenario, GENRES)
+    for name, document in reference.saves.items():
+        documents[(scenario["id"], name)] = document
+errors = [(key, e.message) for key, d in documents.items() for e in SNAPSHOT_SCHEMA.iter_errors(d)]
+check("every snapshot the reference writes validates against schemas/gc_snapshot.json",
+      len(documents) == len(saving) and errors == [], f"got {errors[:2]}")
+check("and breaks no rule of 14.3 that needs no game data",
+      all(R.document_problems(d) == [] for d in documents.values()))
+check("the schema check bites: a snapshot without Version is not one",
+      bool(list(SNAPSHOT_SCHEMA.iter_errors({k: v for k, v in documents[(S01, "mid")].items()
+                                             if k != "Version"}))))
+check("the generated owned-tags effect is not a record and takes no handle (S11)",
+      [r["Handle"] for r in documents[(S11, "mid")]["ActiveEffects"]] == ["1", "2"]
+      and documents[(S11, "mid")]["LastEffectHandle"] == "2")
+check("LastEffectHandle names the handle of an instance that has ended (S12)",
+      documents[(S12, "empty")]["ActiveEffects"] == []
+      and documents[(S12, "empty")]["LastEffectHandle"] == "1")
+check("a waiting record keeps the handle its application returned (S06)",
+      [(r["Handle"], r["ExecutionPolicyState"]["QueueIndex"])
+       for r in documents[(S06, "mid")]["ActiveEffects"]] == [("2", 0), ("3", 1)])
+
+
+def exact_coincidence(record, period):
+    """14.3.3: RemainingDuration is (Period - PeriodElapsed) + n x Period, exactly."""
+    elapsed = record["PeriodicState"]["PeriodElapsed"]
+    return any(record["RemainingDuration"] == (period - elapsed) + n * period for n in range(100))
+
+
+burn = documents[(S04, "mid")]["ActiveEffects"][0]
+check("an expiry on the instance's own execution is written so the two agree exactly (S04)",
+      exact_coincidence(burn, 0.1), f"got {burn}")
+
+# The trace: one `saved` and one `restored` event, nothing else, and a restore at
+# the instant of its save changes nothing.
+for scenario in saving:
+    trace = traces[scenario["id"]]
+    calls = [e for e in trace["events"] if "save" in e]
+    check(f"{scenario['id'][:3]}: the trace has one saved and one restored event, each naming "
+          f"its save and its timeline entry",
+          [e["event"] for e in calls] == ["saved", "restored"]
+          and [e["timeline"] for e in calls] == [i for i, step in enumerate(scenario["timeline"])
+                                                 if "save" in step or "restore" in step])
+same = [s for s in saving if next(st for st in s["timeline"] if "save" in st)["at"]
+        == next(st for st in s["timeline"] if "restore" in st)["at"]]
+check("a restore at the instant of its save leaves the state as it was",
+      len(same) == 11 and all(
+          [e["state"] for e in traces[s["id"]]["events"] if "save" in e][0]
+          == [e["state"] for e in traces[s["id"]]["events"] if "save" in e][1] for s in same))
+check("a timeline entry after a save is named by its own position (S12: b is entry 3)",
+      [e.get("timeline") for e in traces[S12]["events"] if e.get("effect") == "Shield"
+       and e["event"] == "applied"] == [0, 3])
+check("the trace schema accepts saved and restored events",
+      not list(validator.iter_errors(traces[S01])))
+check("the trace schema rejects a saved event that names an effect",
+      bool(list(validator.iter_errors(json.loads(json.dumps(traces[S01]).replace(
+          '"save": "mid"', '"save": "mid", "effect": "Poison"', 1))))))
+check("and a restored event without its save",
+      bool(list(validator.iter_errors(json.loads(json.dumps(traces[S01]).replace(
+          '"event": "restored", "save": "mid"', '"event": "restored"', 1))))))
+check("and an effect event named saved",
+      bool(list(validator.iter_errors(json.loads(json.dumps(traces[S01]).replace(
+          '"event": "applied"', '"event": "saved"', 1))))))
+_, moved = trace_problems(lambda t: t["events"].__setitem__(
+    slice(3, 5), t["events"][4:2:-1]), traces[S01])
+check("a trace whose restore comes before its save differs", any("events[3]" in p for p in moved),
+      f"got {moved}")
+
+
+def failing_with(target, name, replacement):
+    """Scenario ids that fail when `target.name` is replaced by `replacement(original)`."""
+    stored = vars(target)[name]  # a staticmethod stays one when it is put back
+    setattr(target, name, replacement(getattr(target, name)))
+    try:
+        return {f.split(":")[0] for f in R.run(CORPUS, GENRES)["failures"]}
+    finally:
+        setattr(target, name, stored)
+
+
+def with_record(change):
+    """A mutation of `Engine._restore_record` that restores `change(record)` instead."""
+    def wrap(original):
+        def restore_record(self, record, now, definition):
+            record = copy.deepcopy(record)
+            change(record)
+            return original(self, record, now, definition)
+        return restore_record
+    return wrap
+
+
+def mutation(label, target, name, replacement, *expected):
+    failing = failing_with(target, name, replacement)
+    check(label, set(expected) <= failing, f"got {sorted(failing)}")
+
+
+E = R.S.Engine
+mutation("a restore that restarts the period, ignoring PeriodElapsed, fails S01",
+         E, "_restore_record",
+         with_record(lambda r: r.get("PeriodicState", {}).update({"PeriodElapsed": 0})), S01)
+
+
+def execute_again(original):
+    def restore_record(self, record, now, definition):
+        original(self, record, now, definition)
+        inst = self.instances[-1] if self.instances else None
+        if inst is not None and inst.definition.execute_on_application:
+            self._execute(inst, now)
+    return restore_record
+
+
+mutation("a restore that executes on application again fails S02", E, "_restore_record",
+         execute_again, S02)
+
+
+def count_on_application(original):
+    def start(self, effect, now, handle):
+        original(self, effect, now, handle)
+        if effect.period is not None and effect.execute_on_application:
+            self.instances[-1].executions += 1
+    return start
+
+
+mutation("an ExecutionCount that counts the execution on application fails S02", E, "_start",
+         count_on_application, S02)
+mutation("a capture made before the executions and expiries of its instant fails S03",
+         R.S, "PHASE_CALL", lambda original: R.S.PHASE_REMOVE + 0.25, S03)
+
+
+def deadline(original):
+    def restore_record(self, record, now, definition):
+        return original(self, record, 0.0, definition)
+    return restore_record
+
+
+correct_remaining = E._remaining
+E._remaining = lambda self, inst, now, elapsed: inst.expire_at
+try:
+    mutation("a snapshot that holds a deadline instead of a remaining duration fails S05",
+             E, "_restore_record", deadline, S05)
+finally:
+    E._remaining = correct_remaining
+
+renumbered = iter(range(1, 10 ** 6))
+mutation("a restore that gives the records new handles fails S06 (the waiting instance)",
+         E, "_restore_record", with_record(lambda r: r.update({"Handle": str(next(renumbered))})),
+         S06)
+mutation("a capture in application (handle) order fails S07",
+         E, "_record_order",
+         lambda original: lambda self: sorted(original(self), key=lambda i: i.handle), S07)
+mutation("a restore at the level of the first application fails S08",
+         E, "_restore_record", with_record(lambda r: r.update({"Level": 1})), S08)
+mutation("a restore that installs the running records in reverse fails S09",
+         E, "_in_queue_order",
+         lambda original: staticmethod(lambda records: list(reversed(original(records)))), S09)
+
+
+def clamp_on_load(original):
+    def restore_base_values(self, document):
+        original(self, document)
+        R.S.clamp_base_values(list(self.attributes), self.attributes, self.clamp_rules)
+    return restore_base_values
+
+
+mutation("a restore that clamps the Base Values it loads fails S10",
+         E, "_restore_base_values", clamp_on_load, S10)
+mutation("a restore that does not generate the owned tags again fails S11",
+         E, "_regenerate", lambda original: lambda self, effect, now: None, S11)
+mutation("a capture that saves the generated owned-tags effect fails S11",
+         E, "_record_order", lambda original: lambda self: list(self.instances), S11)
+mutation("a restore that issues handles above the records only, not LastEffectHandle, fails S12",
+         E, "_restored_last_handle",
+         lambda original: staticmethod(lambda document, handles: max(handles, default=0)), S12)
+E._remaining = lambda self, inst, now, elapsed: inst.expire_at - now
+try:
+    unadjusted = R.Reference(next(s for s in saving if s["id"] == S04), GENRES).saves["mid"]
+finally:
+    E._remaining = correct_remaining
+check("a capture that does not make the coincidence exact breaks the S04 property above "
+      "(the scenario's own values cannot see a one-ulp difference)",
+      not exact_coincidence(unadjusted["ActiveEffects"][0], 0.1),
+      f"got {unadjusted['ActiveEffects'][0]}")
+check("and the reference is left as it was", R.run(CORPUS, GENRES)["failures"] == [])
+
+# The `saved` check, against the reference and against a runtime's documents.
+expect_failure("a wrong remaining duration in a snapshot fails",
+               edit(S01, lambda s: s["expect"][0]["effects"][0].update({"RemainingDuration": 7})),
+               "RemainingDuration is 7.5, expected 7")
+expect_failure("a record field the expectation leaves out must be absent",
+               edit(S01, lambda s: s["expect"][0]["effects"][0].pop("PeriodicState")),
+               "PeriodicState is", "expected none")
+expect_failure("a record the expectation lists must be there",
+               edit(S03, lambda s: s["expect"][0]["effects"].append(
+                   {"EffectClass": "Poison", "DurationPolicy": "HasDuration", "Level": 1,
+                    "InstigatorGC": "controller", "RemainingDuration": 1})),
+               "effects: expected 1 record(s), got 0")
+expect_failure("records are compared in order",
+               edit(S07, lambda s: s["expect"][0]["effects"].reverse()),
+               "effects[0] (Chain): EffectClass is 'Regen'")
+expect_failure("a QueueIndex is compared exactly",
+               edit(S06, lambda s: s["expect"][0]["effects"][1].update({"QueueIndex": 2})),
+               "ExecutionPolicyState is")
+expect_failure("a Base Value in a snapshot is compared",
+               edit(S10, lambda s: s["expect"][0]["base"].update({"Health": 100})),
+               "base.Health: expected 100, got 150.0")
+expect_failure("an expected record has no Handle: handle numbers are the runtime's",
+               edit(S01, lambda s: s["expect"][0]["effects"][0].update({"Handle": "1"})),
+               "expect/0")
+expect_failure("an expected record is self-applied",
+               edit(S01, lambda s: s["expect"][0]["effects"][0].update({"InstigatorGC": "other"})),
+               "expect/0")
+expect_failure("a saved check names a save of the timeline",
+               edit(S01, lambda s: s["expect"][0].update({"save": "nope"})),
+               "names save 'nope', which no timeline entry writes")
+expect_failure("a saved check needs a save",
+               edit("P01-duration-over-period-executions", lambda s: s["expect"].append(
+                   {"check": "saved", "save": "x", "base": {"Health": 1}})),
+               "a `saved` check names a save, and the timeline has none")
+
+# The timeline rules.
+expect_failure("a save is one entry, not an application too",
+               edit(S01, lambda s: s["timeline"][1].update({"apply": "Poison"})), "timeline/1")
+expect_failure("a save is the last entry of its instant, but for its restore",
+               edit(S01, lambda s: s["timeline"].insert(2, {"at": 2.5, "apply": "Poison"})),
+               "a save is the last entry of its instant")
+expect_failure("a restore is the last entry of its instant",
+               edit(S01, lambda s: s["timeline"].append({"at": 2.5, "apply": "Poison"})),
+               "a restore is the last entry of its instant")
+expect_failure("a restore names an earlier save",
+               edit(S01, lambda s: s["timeline"][2].update({"restore": "other"})),
+               "restores 'other', which no earlier entry saves")
+expect_failure("two saves do not share a name",
+               edit(S05, lambda s: s["timeline"].insert(2, {"at": 3, "save": "early"})),
+               "a second save named 'early'")
+expect_failure("no application between a save and its later restore",
+               edit(S05, lambda s: s["timeline"].insert(2, {"at": 3, "apply": "Shield"})),
+               "an application between a save and its later restore")
+expect_failure("an application check does not name a save",
+               edit(S05, lambda s: s["expect"].append(
+                   {"check": "application", "id": "load", "outcome": "applied"})),
+               "is a save or a restore, not an application")
+expect_engine_failure("several controllers do not save (a world save is not in the format yet)",
+                      DUEL, lambda s: s["timeline"].append({"at": 2, "save": "x"}), "timeline/")
+expect_engine_failure("nor check a snapshot",
+                      DUEL, lambda s: s["expect"].append({"check": "saved", "save": "x", "base": {"A": 1}}),
+                      "expect/")
+
+# A runtime's documents (--results).
+def document(results, scenario_id):
+    scenario = next(s for s in scenarios if s["id"] == scenario_id)
+    return next(o for e, o in zip(scenario["expect"], results[scenario_id])
+                if e["check"] == "saved")["document"]
+failures = with_results(lambda r: document(r, S01).pop("Version"))
+check("a runtime's document that does not validate against gc_snapshot fails",
+      len(failures) == 1 and "does not validate against schemas/gc_snapshot.json" in failures[0],
+      f"got {failures!r}")
+failures = with_results(lambda r: document(r, S11)["ActiveEffects"][1].update({"Handle": "1"}))
+check("a handle used twice fails", len(failures) == 1 and "a Handle is used twice" in failures[0],
+      f"got {failures!r}")
+failures = with_results(lambda r: document(r, S06).update({"LastEffectHandle": "2"}))
+check("a LastEffectHandle below a handle fails",
+      len(failures) == 1 and "LastEffectHandle is below a Handle" in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: document(r, S06)["ActiveEffects"].reverse())
+check("a waiting record before a running one fails",
+      any("a running record is listed after a waiting record" in f for f in failures),
+      f"got {failures!r}")
+failures = with_results(lambda r: document(r, S06)["ActiveEffects"][1].update(
+    {"ExecutionPolicyState": {"QueueIndex": 2}}))
+check("a gap in a queue fails", any("are not 0 .. n-1" in f for f in failures), f"got {failures!r}")
+failures = with_results(lambda r: document(r, S01).update({"OwnerActorID": "hero"}))
+check("a snapshot of another controller fails",
+      len(failures) == 1 and "OwnerActorID is 'hero'" in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: document(r, S01)["AttributeSets"][0].update({"Name": "Default"}))
+check("an inline world's one Attribute Set is named attributes",
+      len(failures) == 1 and "AttributeSets are ['Default'], expected ['attributes']" in failures[0],
+      f"got {failures!r}")
+failures = with_results(lambda r: document(r, S01)["ActiveEffects"][0]["PeriodicState"].update(
+    {"ExecutionCount": 2.0}))
+check("an ExecutionCount must be an integer",
+      len(failures) == 1 and "S01" in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: document(r, S01)["ActiveEffects"][0].update(
+    {"SourceAbility": "GA_Poison"}))
+check("a field the core corpus never writes must be absent",
+      len(failures) == 1 and "SourceAbility is 'GA_Poison', expected none" in failures[0],
+      f"got {failures!r}")
+check("the handle numbers are not compared: another runtime's numbering passes",
+      with_results(lambda r: [rec.update({"Handle": str(int(rec["Handle"]) + 40)})
+                              for rec in document(r, S07)["ActiveEffects"]]
+                   and document(r, S07).update({"LastEffectHandle": "99"})) == [])
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

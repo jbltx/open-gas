@@ -170,7 +170,9 @@
             "cancelled",
             "moved",
             "entered",
-            "left"
+            "left",
+            "saved",
+            "restored"
           ]
         },
         "effect": {
@@ -185,8 +187,12 @@
           "description": "The Name of the region, for `entered` and `left`.",
           "type": "string"
         },
+        "save": {
+          "description": "The name of the snapshot, for `saved` (the capture wrote it) and `restored` (the restore read it).",
+          "type": "string"
+        },
         "timeline": {
-          "description": "The position, from 0, of the timeline entry that directly caused the event: an application, an activation, a move, or the evaluation an entry or exit belongs to. Absent for anything that follows later and for the evaluation at load.",
+          "description": "The position, from 0, of the timeline entry that directly caused the event: an application, an activation, a move, the evaluation an entry or exit belongs to, a save or a restore. Absent for anything that follows later and for the evaluation at load.",
           "type": "integer",
           "minimum": 0
         },
@@ -227,6 +233,11 @@
                 "required": [
                   "region"
                 ]
+              },
+              {
+                "required": [
+                  "save"
+                ]
               }
             ]
           },
@@ -259,6 +270,11 @@
                 "required": [
                   "region"
                 ]
+              },
+              {
+                "required": [
+                  "save"
+                ]
               }
             ]
           },
@@ -287,6 +303,11 @@
               {
                 "required": [
                   "ability"
+                ]
+              },
+              {
+                "required": [
+                  "save"
                 ]
               }
             ]
@@ -317,12 +338,49 @@
                 "required": [
                   "region"
                 ]
+              },
+              {
+                "required": [
+                  "save"
+                ]
               }
             ]
           },
           "properties": {
             "event": {
               "const": "moved"
+            }
+          }
+        },
+        {
+          "required": [
+            "save"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "effect"
+                ]
+              },
+              {
+                "required": [
+                  "ability"
+                ]
+              },
+              {
+                "required": [
+                  "region"
+                ]
+              }
+            ]
+          },
+          "properties": {
+            "event": {
+              "enum": [
+                "saved",
+                "restored"
+              ]
             }
           }
         }
