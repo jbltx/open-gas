@@ -1702,8 +1702,8 @@ print("== 19. Abilities granted by an effect (9.8), series H and the grant saves
 H = {s["id"][:3]: s["id"] for s in by_series["H"]}
 SG = {s["id"][:3]: s["id"] for s in scenarios if s["id"][:3] in ("S45", "S46", "S47", "S48", "S49",
                                                                 "S50", "S51", "S52", "S53")}
-check("series H has the fourteen scenarios H01 to H14, and the grant saves are S45 to S53",
-      sorted(H) == [f"H{n:02}" for n in range(1, 15)] and len(SG) == 9, f"got {sorted(H)} {sorted(SG)}")
+check("series H has the fifteen scenarios H01 to H15, and the grant saves are S45 to S53",
+      sorted(H) == [f"H{n:02}" for n in range(1, 16)] and len(SG) == 9, f"got {sorted(H)} {sorted(SG)}")
 check("every H scenario checks the grants",
       all(any(e["check"] == "grants" for e in s["expect"]) for s in by_series["H"]))
 granting = [s for s in scenarios if R.has_grants(s)]
@@ -1711,7 +1711,12 @@ check("a trace state lists the grants exactly where the world can hold one",
       all(("grants" in traces[s["id"]]["initial"]) == R.has_grants(s) for s in scenarios)
       and all(("grants" in e["state"]) == R.has_grants(s) for s in scenarios
               for e in traces[s["id"]]["events"])
-      and {s["series"] for s in granting} == {"H", "S"})
+      and {s["series"] for s in granting} == {"G", "H", "S"})
+check("every pack scenario's world can hold a grant: each controller's configuration grants",
+      all(R.has_grants(s) for s in scenarios if "pack" in s))
+check("the trace of H15 shows the grant in the state of the applied event, before the execution",
+      [(e["event"], e["state"]["current"]["Mana"], len(e["state"]["grants"]))
+       for e in traces[H["H15"]]["events"][:2]] == [("applied", 100.0, 1), ("executed", 110.0, 1)])
 
 # Each rule a scenario pins: a reference that gets it wrong fails that scenario.
 mutation("a running instance that makes no grant fails H01 and H02",
@@ -1876,9 +1881,23 @@ expect_failure("a grant between a save and its later restore",
                edit(SG["S49"], lambda s: (s["timeline"].__setitem__(3, {**s["timeline"][3], "at": 3.5}),
                                           s["timeline"].insert(3, {"at": 3.2, "grant": "Kick"}))),
                "a grant between a save and its later restore")
-expect_failure("a pack scenario writes no grants check",
+expect_failure("a pack scenario writes no ungrant entry",
+               edit("G16-combat-block-slows-movement", lambda s: s["timeline"].append(
+                   {"at": 1, "ungrant": "GA_Block", "handle": {"held_by": "x"}})), "timeline/")
+expect_failure("a pack scenario's grants check lists the configuration's grants",
                edit("G16-combat-block-slows-movement", lambda s: s["expect"].append(
-                   {"check": "grants", "at": 0, "grants": []})), "expect/")
+                   {"check": "grants", "at": 0, "grants": []})), "grants")
+expect_failure("a grant entry of a pack world names an ability of the pack",
+               edit("G17-rpg-the-configuration-grants-come-first",
+                    lambda s: s["timeline"][0].update({"grant": "GA_Nope"})),
+               "'GA_Nope', which is no ability of the pack")
+G17 = "G17-rpg-the-configuration-grants-come-first"
+failures = with_results(lambda r: r[G17][0]["grants"].pop(0))
+check("a runtime that drops a pack configuration's grant from a grants check fails (G17)",
+      len(failures) == 1 and G17 in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: document(r, PACK_SAVE)["GrantedAbilities"].pop(0))
+check("a runtime whose pack snapshot drops a configuration grant fails (S44)",
+      len(failures) == 1 and PACK_SAVE in failures[0], f"got {failures!r}")
 expect_failure("a saved check compares the grants no instance holds",
                edit(SG["S46"], lambda s: s["expect"][0]["grants"].reverse()), "grants: expected")
 expect_failure("a saved check compares how many grants a record holds",
@@ -1891,14 +1910,28 @@ expect_failure("a load names only the abilities the world knows",
                edit(SG["S52"], lambda s: s["timeline"][1]["load"]["GrantedAbilities"][0].update(
                    {"AbilityClass": "Nope", "Handle": "3"}) or s["expect"][0].update(
                    {"reason": "malformed"})), "reason: expected 'malformed', got 'unknown-reference'")
-try:
-    R.neutral_effect({"Name": "GE_Equip", "DurationPolicy": "Infinite",
-                      "GrantedAbilities": [{"AbilityClass": "GA_Strike"}]}, "rpg")
-    refused = False
-except R.CorpusError:
-    refused = True
-check("the pack adapter still refuses an effect with GrantedAbilities (no pack grant is modelled)",
-      refused)
+check("the pack adapter keeps an effect's GrantedAbilities",
+      R.neutral_effect({"Name": "GE_Equip", "DurationPolicy": "Infinite",
+                        "GrantedAbilities": [{"AbilityClass": "GA_Strike", "Level": 2,
+                                              "InputID": "Strike", "Comment": "x"}]},
+                       "rpg")["GrantedAbilities"]
+      == [{"AbilityClass": "GA_Strike", "Level": 2, "InputID": "Strike"}])
+with tempfile.TemporaryDirectory(prefix="ugas-pack-grant-") as tmp:
+    genres = Path(tmp) / "genres"
+    shutil.copytree(GENRES / "rpg", genres / "rpg")
+    (genres / "rpg" / "entities" / "effect_test_grant.yaml").write_text(
+        "$schema: https://ugas.jbltx.com/x/schemas/gameplay_effect.json\n"
+        "Name: GE_TestGrant\nDurationPolicy: Infinite\n"
+        "GrantedAbilities:\n  - AbilityClass: GA_Whirlwind\n", encoding="utf-8")
+    pack_scenario = copy.deepcopy(next(s for s in scenarios if s["id"] == G17))
+    pack_scenario["timeline"] = [{"at": 1, "id": "w", "apply": "GE_TestGrant"}]
+    pack_scenario["expect"] = [{"check": "grants", "at": 1, "grants": []}]
+    reference = R.Reference(pack_scenario, genres)
+    observed = reference.observe(pack_scenario["expect"][0])["grants"]
+check("a pack effect with GrantedAbilities grants after the configuration's grants",
+      [(g["ability"], g.get("held_by")) for g in observed]
+      == [("GA_BasicAttack", None), ("GA_Whirlwind", None), ("GA_Whirlwind", "w")],
+      f"got {observed!r}")
 try:
     R.S.parse_effects([{"name": "Scroll", "duration_policy": "Instant",
                         "granted_abilities": [{"ability": "Blast"}]}])
