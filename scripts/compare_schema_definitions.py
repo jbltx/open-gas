@@ -10,6 +10,10 @@ as equal, which would let `additionalProperties: 0` in one file pass for `false`
 in the other, although JSON Schema gives them different meanings. Only `1` and
 `1.0` are interchangeable: JSON Schema has a single number type.
 
+A body that one schema repeats from another (`world_save` holds a copy of the
+`gc_snapshot` body and its definitions) must be equal to its source, compared the
+same way: the bundle cannot resolve a `$ref` from one file into another.
+
 Usage: compare_schema_definitions.py [schemas-dir]
 """
 
@@ -122,6 +126,40 @@ def compare(schemas_dir: Path) -> List[str]:
             if len(diffs) > 20:
                 errors.append(f"  {name} ... and {len(diffs) - 20} more")
 
+    errors.extend(compare_repeated_bodies(schemas_dir))
+    return errors
+
+
+# The bundle rewrites only internal (#/) references, so a schema cannot $ref another
+# file and repeats what it shares. Each entry: (schema that repeats, path of the copy
+# in it, schema that owns the body, path of the body there; () is the root).
+REPEATED_BODIES = (
+    ("world_save", ("$defs", "GCSnapshot"), "gc_snapshot", ()),
+    ("world_save", ("$defs", "ActiveEffectRecord"), "gc_snapshot", ("$defs", "ActiveEffectRecord")),
+    ("world_save", ("$defs", "StreamState"), "gc_snapshot", ("$defs", "StreamState")),
+)
+
+
+def compare_repeated_bodies(schemas_dir: Path) -> List[str]:
+    """A body one schema repeats from another must be equal to it (the snapshot in a world save, §14.6)."""
+    errors: List[str] = []
+    for copy_name, copy_path, owner_name, owner_path in REPEATED_BODIES:
+        copy_file, owner_file = schemas_dir / f"{copy_name}.json", schemas_dir / f"{owner_name}.json"
+        if not (copy_file.exists() and owner_file.exists()):
+            continue
+        copy, owner = load_json(copy_file), load_json(owner_file)
+        for key in copy_path:
+            copy = copy.get(key, {}) if isinstance(copy, dict) else {}
+        for key in owner_path:
+            owner = owner.get(key, {}) if isinstance(owner, dict) else {}
+        if not owner_path:
+            owner = {k: v for k, v in strip_root_metadata(owner).items() if k != "$defs"}
+        where = f"{copy_name}.json #/{'/'.join(copy_path)}"
+        source = f"{owner_name}.json #/{'/'.join(owner_path)}"
+        diffs = list(differences(owner, copy))
+        if diffs:
+            errors.append(f"{where}: differs from {source}, which it repeats")
+            errors.extend(f"  {where} {d.replace('JSON has', 'source has').replace('YAML has', 'copy has').replace('only in YAML', 'only in the copy').replace('only in JSON', 'only in the source')}" for d in diffs[:20])
     return errors
 
 

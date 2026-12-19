@@ -80,6 +80,8 @@ covers how it is published.
 | [schemas/input_mapping.yaml](schemas/input_mapping.yaml) | Input Mapping Schema Definition |
 | [schemas/input_modifier.yaml](schemas/input_modifier.yaml) | Input Modifier Schema Definition |
 | [schemas/scene.yaml](schemas/scene.yaml) | Scene Composition Schema Definition |
+| [schemas/gc_snapshot.yaml](schemas/gc_snapshot.yaml) | GC Snapshot Schema Definition (a save of one controller, written by a runtime) |
+| [schemas/world_save.yaml](schemas/world_save.yaml) | World Save Schema Definition (a save of a whole world, written by a runtime) |
 
 | Example Path                                   | Description                              |
 |-----------------------------------------------|------------------------------------------|

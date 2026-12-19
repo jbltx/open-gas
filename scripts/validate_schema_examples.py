@@ -30,6 +30,8 @@ SCHEMA_FILES = {
     "input_modifier": "schemas/input_modifier.json",
     "scene": "schemas/scene.json",
     "curve": "schemas/curve.json",
+    "gc_snapshot": "schemas/gc_snapshot.json",
+    "world_save": "schemas/world_save.json",
 }
 
 SCHEMA_SUFFIXES = {
@@ -44,6 +46,8 @@ SCHEMA_SUFFIXES = {
     "/schemas/input_modifier.json": "input_modifier",
     "/schemas/scene.json": "scene",
     "/schemas/curve.json": "curve",
+    "/schemas/gc_snapshot.json": "gc_snapshot",
+    "/schemas/world_save.json": "world_save",
 }
 
 

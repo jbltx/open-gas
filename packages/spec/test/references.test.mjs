@@ -223,6 +223,21 @@ test('an attribute written as a document of its own is not an entity (§6.2)', (
   );
 });
 
+test('a save document is a known kind, and no reference rule reads it yet (§14)', () => {
+  expectIssues(
+    run(
+      e('gc_snapshot', {
+        Version: 1,
+        OwnerActorID: 'hero',
+        AttributeSets: [],
+        ActiveEffects: [{ Handle: '1', EffectClass: 'GE_Nope', DurationPolicy: 'Infinite', Level: 1 }],
+        GrantedAbilities: [],
+      }),
+      e('world_save', { Version: 1, Scene: 'Nowhere', Time: 0, Instances: [] }),
+    ),
+  );
+});
+
 test("an override must name an attribute the placement's controller registers", () => {
   const crate = e('gameplay_controller', { Name: 'Crate', OwnerActor: { ActorType: 'Prop' }, AttributeSets: [{ Name: 'Combat' }] });
   const combat = e('attribute_set', { Name: 'Combat', Attributes: [{ Name: 'Armor', DefaultBaseValue: 0 }] });

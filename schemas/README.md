@@ -18,6 +18,15 @@ This directory contains formal schema definitions for the Universal Gameplay Abi
 | **Input Modifier** | `input_modifier.json` | `input_modifier.yaml` | Schema for reusable input signal processing steps (dead zones, sensitivity, response curves) |
 | **Scene** | `scene.json` | `scene.yaml` | Schema for a scene: controller placements, regions and spawn points |
 
+### State Documents
+
+A runtime writes these and no author does (§14). They describe a save, not gameplay data.
+
+| Schema | JSON | YAML | Description |
+|--------|------|------|-------------|
+| **GC Snapshot** | `gc_snapshot.json` | `gc_snapshot.yaml` | The saved state of one Gameplay Controller: Base Values, effect records, grants, region memberships and its random streams (§14.2, §14.3) |
+| **World Save** | `world_save.json` | `world_save.yaml` | The saved state of a world: its clock, every instance in creation order with its anchor and its snapshot (§14.6). It repeats the `gc_snapshot` body, and `scripts/compare_schema_definitions.py` checks the copy is equal |
+
 ## Schema Format
 
 All schemas follow standard JSON Schema (Draft 07) and YAML schema conventions:
@@ -300,6 +309,7 @@ These schemas are based on the **Universal Gameplay Ability System Specification
 - **Section 8**: Gameplay Abilities - `gameplay_ability.{json,yaml}`
 - **Section 9**: Gameplay Effects - `gameplay_effect.{json,yaml}`
 - **Section 11**: Input Integration - `input_action.{json,yaml}`, `input_action_set.{json,yaml}`, `input_mapping.{json,yaml}`, `input_modifier.{json,yaml}`
+- **Section 14**: State Persistence - `gc_snapshot.{json,yaml}`, `world_save.{json,yaml}`
 - **Appendix B**: Complete Schema Reference
 
 ## Notes

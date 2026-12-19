@@ -17,7 +17,7 @@ Attribute Sets are the serialization boundary for attribute data (§6.1). This s
 
 ==== 14.2 GC State Snapshot
 
-A complete GC snapshot MUST contain these four components, and they are the only authoritative state in it:
+A complete GC snapshot MUST contain the first three of these components, and the region memberships whenever the GC is a member of a region (absent, it is a member of none); they are the only authoritative state in it:
 
 [cols="2,3,2",options="header"]
 |===
@@ -168,6 +168,8 @@ struct RegionMembership {
   AppliedEffects: string[];
 }
 ----
+
+The normative form of a snapshot is `schemas/gc_snapshot.json`, and of a world save (§14.6) `schemas/world_save.json`, with their YAML twins beside them, reproduced in Appendix B. They are state documents: a runtime writes them and no author does. A runtime that can save MUST be able to write and read this form. It MAY keep another form for its own use. A document that does not validate against its schema is `malformed` (§14.4.1); the checks that need game data or compare records are the runtime's.
 
 ==== 14.3 Active Effect Record
 

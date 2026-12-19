@@ -25,7 +25,8 @@ ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = Path(".claude/skills/ugas-schema-author/references/schemas.md")
 
 # Reading order: the four pillars (a curve follows the effect that reads it), the
-# controller that ties them together, input, then scene composition. A schema that is not listed here is appended in name
+# controller that ties them together, input, scene composition, then the two save
+# documents. A schema that is not listed here is appended in name
 # order, so a new schema appears in the reference without touching this script.
 #
 # Each entry: schema stem -> (title, the spec section that defines it, one line on
@@ -87,6 +88,18 @@ SCHEMAS: dict[str, tuple[str, str, str, str | None]] = {
         "Scene", "§18",
         "Controller placements, regions and spawn points composed into a world.",
         "arena_scene.yaml",
+    ),
+    "gc_snapshot": (
+        "GC Snapshot (save)", "§14.2, §14.3",
+        "A state document, not an entity: the saved state of one Gameplay Controller. A "
+        "runtime writes it when it saves and reads it when it loads; an author never writes one.",
+        None,
+    ),
+    "world_save": (
+        "World Save (save)", "§14.6",
+        "A state document, not an entity: the saved state of a whole world, one GC snapshot "
+        "per instance. A runtime writes it; an author never writes one.",
+        None,
     ),
 }
 
