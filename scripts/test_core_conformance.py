@@ -1243,7 +1243,7 @@ for scenario in saving:
 same = [s for s in saving if next(st for st in s["timeline"] if "save" in st)["at"]
         == next(st for st in s["timeline"] if "restore" in st)["at"]]
 check("a restore at the instant of its save leaves the state as it was",
-      len(same) == 12 and all(
+      len(same) == 17 and all(
           [e["state"] for e in traces[s["id"]]["events"] if "save" in e][0]
           == [e["state"] for e in traces[s["id"]]["events"] if "save" in e][1] for s in same))
 check("a timeline entry after a save is named by its own position (S12: b is entry 3)",
@@ -1513,7 +1513,8 @@ def faults(document, scenario):
     if R.form_problems(document):
         found.add("malformed")
         return found  # nothing else can be read from it
-    first = R.load_refusal(document, reference.world["sets"], definitions, reference.world["curves"])
+    first = R.load_refusal(document, reference.world["sets"], definitions, reference.world["curves"],
+                           reference.world["abilities"])
     if first is not None:
         found.add(first[0])
     return found
@@ -1695,6 +1696,287 @@ failures = with_results(lambda r: document(r, PACK_SAVE)["AttributeSets"][0]["At
     {"Name": "Health", "BaseValue": 100}))
 check("a pack world's snapshot that holds the whole set fails (S44)",
       len(failures) == 1 and "AttributeSet 'ShooterCombatSet' holds" in failures[0], f"got {failures!r}")
+
+print("== 19. Abilities granted by an effect (9.8), series H and the grant saves of series S ==")
+H = {s["id"][:3]: s["id"] for s in by_series["H"]}
+SG = {s["id"][:3]: s["id"] for s in scenarios if s["id"][:3] in ("S45", "S46", "S47", "S48", "S49",
+                                                                "S50", "S51", "S52", "S53")}
+check("series H has the fourteen scenarios H01 to H14, and the grant saves are S45 to S53",
+      sorted(H) == [f"H{n:02}" for n in range(1, 15)] and len(SG) == 9, f"got {sorted(H)} {sorted(SG)}")
+check("every H scenario checks the grants",
+      all(any(e["check"] == "grants" for e in s["expect"]) for s in by_series["H"]))
+granting = [s for s in scenarios if R.has_grants(s)]
+check("a trace state lists the grants exactly where the world can hold one",
+      all(("grants" in traces[s["id"]]["initial"]) == R.has_grants(s) for s in scenarios)
+      and all(("grants" in e["state"]) == R.has_grants(s) for s in scenarios
+              for e in traces[s["id"]]["events"])
+      and {s["series"] for s in granting} == {"H", "S"})
+
+# Each rule a scenario pins: a reference that gets it wrong fails that scenario.
+mutation("a running instance that makes no grant fails H01 and H02",
+         E, "_make_grants", lambda original: lambda self, inst: None, H["H01"], H["H02"])
+mutation("an instance whose grants outlive it fails H01, H02 and H04",
+         E, "_drop_grants", lambda original: lambda self, inst: None, H["H01"], H["H02"], H["H04"])
+
+
+def at_the_instance_level(original):
+    def make_grants(self, inst):
+        for ability, _, bound in inst.definition.granted_abilities:
+            self._make_grant(ability, inst.definition.level, bound, inst.handle)
+    return make_grants
+
+
+mutation("a grant at the instance's level, not its entry's, fails H03 and H05",
+         E, "_make_grants", at_the_instance_level, H["H03"], H["H05"])
+
+
+def one_grant_per_ability(original):
+    def make_grants(self, inst):
+        held = {g.ability for g in self.grants}
+        for ability, level, bound in inst.definition.granted_abilities:
+            if ability not in held:
+                held.add(ability)
+                self._make_grant(ability, level, bound, inst.handle)
+    return make_grants
+
+
+mutation("a grant of an ability already held that is merged into the first fails H04 and H10",
+         E, "_make_grants", one_grant_per_ability, H["H04"], H["H10"])
+mutation("entries granted in reverse declaration order fail H10",
+         E, "_make_grants", lambda original: lambda self, inst: [
+             self._make_grant(a, lv, b, inst.handle)
+             for a, lv, b in reversed(inst.definition.granted_abilities)], H["H10"])
+
+
+def granting_at(kind, holder):
+    """A mutation of `_emit`: an application whose event is `kind` also makes the
+    effect's grants, held by the handle `holder(self, name)`, before its event."""
+    def wrap(original):
+        def emit(self, time, event, effect, save=None):
+            if event == kind:
+                definition = next(e for e in self.effects if e.name == effect)
+                for ability, level, bound in definition.granted_abilities:
+                    self._make_grant(ability, level, bound, holder(self, effect))
+            return original(self, time, event, effect, save)
+        return emit
+    return wrap
+
+
+mutation("a merge that makes another grant fails H05 and H12",
+         E, "_emit", granting_at("merge", lambda self, name: next(
+             i.handle for i in self.instances if i.definition.name == name)), H["H05"], H["H12"])
+mutation("a waiting instance that grants when it is queued fails H06 and H07",
+         E, "_emit", granting_at("queued", lambda self, name: self.queues[name][-1].handle),
+         H["H06"], H["H07"])
+mutation("a failed application that still grants fails H08 and H13",
+         E, "_emit", granting_at("rejected", lambda self, name: 0), H["H08"], H["H13"])
+mutation("grants ordered direct grants first, not by when they were made, fails H09 and S46",
+         E, "_order_grants",
+         lambda original: lambda self: self.grants.sort(key=lambda g: (g.holder != 0, g.handle)),
+         H["H09"], SG["S46"])
+mutation("an expiry processed before the applications of its instant fails H11 and H12",
+         R.S, "PHASE_EXPIRE", lambda original: -1, H["H11"], H["H12"])
+
+
+def remove_the_newest(original):
+    def ungrant(self, grant, now):
+        if self.grants:
+            self.grants.pop()
+            self._emit(now, "ungrant", "")
+            self._out[-1].title = grant.key
+    return ungrant
+
+
+mutation("a RemoveAbility that removes another grant than the one its handle names fails H14",
+         E, "_title_ungrant", remove_the_newest, H["H14"])
+
+
+def effect_grants_listed_too(original):
+    def capture(self, now, owner, sets=None):
+        document = original(self, now, owner, sets)
+        document["GrantedAbilities"] = [
+            {"AbilityClass": g.ability, "Level": g.level, "Handle": str(g.handle)} for g in self.grants]
+        return document
+    return capture
+
+
+mutation("a snapshot that writes an instance's grants in GrantedAbilities fails S45",
+         E, "capture", effect_grants_listed_too, SG["S45"])
+mutation("a record without its GrantHandles fails S45, S46 and S47",
+         E, "_running_record", lambda original: lambda self, inst, now, owner: {
+             k: v for k, v in original(self, inst, now, owner).items() if k != "GrantHandles"},
+         SG["S45"], SG["S46"], SG["S47"])
+mutation("a restore that does not order the grants by handle fails S46",
+         E, "_order_grants", lambda original: lambda self: None, SG["S46"])
+
+
+def waiting_grants_too(original):
+    def restore_record(self, record, now, definition):
+        original(self, record, now, definition)
+        if R.queue_index(record) > 0:
+            for ability, level, bound in definition(record["EffectClass"], record["Level"]).granted_abilities:
+                self._make_grant(ability, level, bound, int(record["Handle"]))
+    return restore_record
+
+
+mutation("a restore in which a waiting record grants fails S47",
+         E, "_restore_record", waiting_grants_too, SG["S47"])
+
+
+def renumbered_grants(original):
+    def restore(self, document, now, definition):
+        document = copy.deepcopy(document)
+        for number, grant in enumerate(document["GrantedAbilities"]):
+            grant["Handle"] = str(100 + number)
+        document.pop("LastGrantHandle", None)
+        return original(self, document, now, definition)
+    return restore
+
+
+mutation("a restore that gives the grants new handles fails S48",
+         E, "restore", renumbered_grants, SG["S48"])
+mutation("a restore that issues grant handles from the start again fails S49",
+         E, "_restored_last_grant_handle", lambda original: staticmethod(lambda document: 0), SG["S49"])
+for label, needle, prefix in [
+        ("no check of the schema (a waiting record with GrantHandles)", "does not validate against", "S50"),
+        ("no check of GrantHandles against the effect", "GrantHandles are not as many", "S51"),
+        ("no check of a repeated grant handle", "a grant handle is used twice", "S52"),
+        ("no check of LastGrantHandle", "LastGrantHandle is below", "S53")]:
+    target = "load_refusal" if prefix == "S51" else "form_problems"
+    load_mutation(f"{label} fails {prefix}", R, target, skipping(needle), sid(prefix))
+check("and the reference is left as it was after the grant mutations",
+      R.run(CORPUS, GENRES)["failures"] == [])
+
+# The checks and the format.
+expect_failure("a grants check compares the order",
+               edit(H["H09"], lambda s: s["expect"][1]["grants"].reverse()), "grants: expected")
+expect_failure("a grants check compares held_by",
+               edit(H["H04"], lambda s: s["expect"][0]["grants"][0].update({"held_by": "b"})),
+               "grants: expected")
+expect_failure("a grants check compares the input",
+               edit(H["H01"], lambda s: s["expect"][2]["grants"][0].pop("input")), "grants: expected")
+expect_failure("a grants check gives no handle",
+               edit(H["H01"], lambda s: s["expect"][2]["grants"][0].update({"handle": 1})), "expect/2")
+expect_failure("a grant held by an application without an id cannot be listed",
+               edit(H["H01"], lambda s: (s["timeline"][0].pop("id"), s.update(
+                   {"expect": [{"check": "grants", "at": 2, "grants": []}]}))),
+               "has no id to name it by")
+expect_failure("an Instant effect has no GrantedAbilities",
+               edit(H["H01"], lambda s: s["world"]["effects"][0].update({"DurationPolicy": "Instant"})),
+               "world/effects/0")
+expect_failure("a grant entry is not an application too",
+               edit(H["H14"], lambda s: s["timeline"][0].update({"apply": "Sword"})), "timeline/0")
+expect_failure("only a grant entry has ungrant_at",
+               edit(H["H01"], lambda s: s["timeline"][0].update({"ungrant_at": 4})), "timeline/0")
+expect_failure("an ungrant_at before its grant",
+               edit(H["H14"], lambda s: s["timeline"][0].update({"at": 2.5})),
+               "ungrant_at is before the grant's own time")
+expect_failure("a grant between a save and its later restore",
+               edit(SG["S49"], lambda s: (s["timeline"].__setitem__(3, {**s["timeline"][3], "at": 3.5}),
+                                          s["timeline"].insert(3, {"at": 3.2, "grant": "Kick"}))),
+               "a grant between a save and its later restore")
+expect_failure("a pack scenario writes no grants check",
+               edit("G16-combat-block-slows-movement", lambda s: s["expect"].append(
+                   {"check": "grants", "at": 0, "grants": []})), "expect/")
+expect_failure("a saved check compares the grants no instance holds",
+               edit(SG["S46"], lambda s: s["expect"][0]["grants"].reverse()), "grants: expected")
+expect_failure("a saved check compares how many grants a record holds",
+               edit(SG["S45"], lambda s: s["expect"][0]["effects"][0].update({"GrantHandles": 1})),
+               "GrantHandles holds 2 handle(s), expected 1")
+expect_failure("and that a record holds none",
+               edit(SG["S47"], lambda s: s["expect"][0]["effects"][0].pop("GrantHandles")),
+               "GrantHandles is ['1'], expected none")
+expect_failure("a load names only the abilities the world knows",
+               edit(SG["S52"], lambda s: s["timeline"][1]["load"]["GrantedAbilities"][0].update(
+                   {"AbilityClass": "Nope", "Handle": "3"}) or s["expect"][0].update(
+                   {"reason": "malformed"})), "reason: expected 'malformed', got 'unknown-reference'")
+try:
+    R.neutral_effect({"Name": "GE_Equip", "DurationPolicy": "Infinite",
+                      "GrantedAbilities": [{"AbilityClass": "GA_Strike"}]}, "rpg")
+    refused = False
+except R.CorpusError:
+    refused = True
+check("the pack adapter still refuses an effect with GrantedAbilities (no pack grant is modelled)",
+      refused)
+try:
+    R.S.parse_effects([{"name": "Scroll", "duration_policy": "Instant",
+                        "granted_abilities": [{"ability": "Blast"}]}])
+    refused = False
+except R.S.ConfigError as exc:
+    refused = "Instant" in str(exc)
+check("the simulator refuses granted_abilities on an Instant effect", refused)
+
+# An activation that names one grant among several (engine scenarios).
+E03 = next(s["id"] for s in engine if s["id"].startswith("E03"))
+
+
+def targeted(handle):
+    def change(scenario):
+        step = next(st for st in scenario["timeline"] if "activate" in st)
+        step["handle"] = handle
+    return change
+
+
+check("an activation may name one grant by its position in grant order",
+      engine_broken(edit(E03, targeted({"position": 0}))) == [])
+check("or by the application whose instance holds it",
+      engine_broken(edit(E03, lambda s: (targeted({"held_by": "x", "entry": 1})(s), next(
+          st for st in s["timeline"] if "apply" in st).update({"id": "x"})))) == [])
+expect_engine_failure("a handle that names an unknown entry", E03, targeted({"held_by": "nope"}),
+                      "handle held_by 'nope' is not the id of a `apply` entry")
+expect_engine_failure("a handle names one grant one way", E03,
+                      targeted({"position": 0, "held_by": "x"}), "timeline/")
+expect_failure("only an activation names a handle",
+               edit(H["H01"], lambda s: s["timeline"][0].update({"handle": {"position": 0}})),
+               "timeline/0")
+
+# A runtime's observations and documents (--results).
+failures = with_results(lambda r: r[H["H09"]][1]["grants"].reverse())
+check("a runtime that lists the grants in another order fails",
+      len(failures) == 1 and H["H09"] in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: r[H["H03"]][0]["grants"][0].update({"level": 3.0}))
+check("a level must be an integer", len(failures) == 1, f"got {failures!r}")
+check("grant handle numbers are not compared: another runtime's numbering passes",
+      with_results(lambda r: [
+          [g.update({"Handle": str(int(g["Handle"]) + 50)}) for g in document(r, SG["S46"])["GrantedAbilities"]],
+          [rec.update({"GrantHandles": [str(int(h) + 50) for h in rec["GrantHandles"]]})
+           for rec in document(r, SG["S46"])["ActiveEffects"]],
+          document(r, SG["S46"]).update({"LastGrantHandle": "99"})]) == [])
+failures = with_results(lambda r: document(r, SG["S46"])["GrantedAbilities"].reverse())
+check("a runtime's snapshot whose GrantedAbilities is not in grant order fails",
+      any("not in grant order" in f for f in failures), f"got {failures!r}")
+failures = with_results(lambda r: document(r, SG["S45"])["ActiveEffects"][0]["GrantHandles"].reverse())
+check("a runtime's record whose GrantHandles do not ascend fails (declaration order is grant order)",
+      any("do not ascend" in f for f in failures), f"got {failures!r}")
+failures = with_results(lambda r: document(r, SG["S46"]).update({"LastGrantHandle": "1"}))
+check("a runtime's snapshot whose LastGrantHandle is below a grant handle fails",
+      any("LastGrantHandle is below a grant handle" in f for f in failures), f"got {failures!r}")
+
+# Traces.
+H06 = traces[H["H06"]]
+check("a title grant has a granted event naming its entry, and an effect's grant none (9.8)",
+      [(e["event"], e.get("ability"), e.get("timeline")) for e in H06["events"] if "ability" in e]
+      == [("granted", "Kick", 2)]
+      and H06["events"][-2]["state"]["grants"] == [{"ability": "Kick", "level": 1},
+                                                   {"ability": "Parry", "level": 1, "held_by": 1}])
+H14 = traces[H["H14"]]
+check("its removal has an ungranted event, which no timeline entry caused directly",
+      [(e["event"], "timeline" in e) for e in H14["events"] if "ability" in e]
+      == [("granted", True), ("ungranted", False)])
+_, moved = trace_problems(lambda t: t["events"][-2]["state"]["grants"].reverse(), H06)
+check("a trace whose grants are in another order differs", any("grants are" in p for p in moved),
+      f"got {moved}")
+_, dropped = trace_problems(lambda t: [e["state"].pop("grants") for e in t["events"]]
+                            and t["initial"].pop("grants"), H06)
+check("a trace without the grants of a world that holds some differs",
+      any("grants are" in p for p in dropped), f"got {dropped}")
+_, renamed = trace_problems(lambda t: t["events"][2].update({"ability": "Punch"}), H06)
+check("a trace whose title grant names another ability differs", any("is granted" in p for p in renamed),
+      f"got {renamed}")
+errors, _ = trace_problems(lambda t: t["events"][2].update({"effect": "Stance"}), H06)
+check("the trace schema rejects a granted event that names an effect", bool(errors))
+errors, _ = trace_problems(lambda t: t["events"][-1]["state"]["grants"][0].update({"handle": 3}), H06)
+check("and a listed grant with a handle", bool(errors))
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)
