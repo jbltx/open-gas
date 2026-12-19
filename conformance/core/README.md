@@ -1155,8 +1155,12 @@ the plain run gives. It adds no expected value.
   plain timeline, the trace is the plain run's, compared as [run traces](#run-traces)
   are. Handle numbers are never observed, so a runtime numbers them as it likes.
 - **Which scenarios.** A scenario that already saves, restores or loads is skipped
-  (series S pins those cases itself), and so is one with several controllers or a
-  scene, which does not save in this format. Series D takes part: a save and a restore
+  (series S and the world-save scenarios of series E pin those cases themselves). A
+  scenario with several controllers and no scene is skipped too: it has no world
+  save, and saving its controllers one at a time is not a round trip of the world
+  (`E100`). A scenario with a scene takes part: the save inserted is a world save and
+  its restore a world load (§14.6). Every rule of the pass holds there as for one
+  controller. Series D takes part: a save and a restore
   inserted at an instant leave every later roll as it was, so a runtime that saves
   its streams wrongly fails there (§14.3.6, §14.4). No insertion is made at an instant at or
   after the scenario's first `activate` or `trigger` entry (an input trigger attempts
@@ -1165,6 +1169,9 @@ the plain run gives. It adds no expected value.
   attempt that is active there, and dedicated scenarios pin that case. A scenario left
   with no instant is skipped. The runner prints how many scenarios ran, how many
   insertions it made, and how many scenarios and instants it skipped, by reason.
+  The reference implementation runs no scenario with engine parts, a scene included:
+  on such a corpus `--round-trip` reports each scenario of the pass as a failure that
+  names the part, and `--round-trip-corpus` writes them for a runtime's adapter.
 
 ```sh
 python scripts/run_core_conformance.py --round-trip                           # the reference
