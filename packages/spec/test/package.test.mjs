@@ -151,3 +151,9 @@ test('a skill run from the package finds the bundle beside it', () => {
   }
   assert.equal(JSON.parse(out).bundle, path.join(realpathSync(BUILD), 'schemas', 'bundle.json'));
 });
+
+test('a numbered list keeps the start the source gives (§14.4 load steps from 0)', () => {
+  const md = readFileSync(path.join(BUILD, 'sections', '14-state-persistence.md'), 'utf8');
+  assert.match(md, /^0\.\s+\*\*Check\.\*\*/m, 'the §14.4 load steps must start at step 0, as the text cites them');
+  assert.match(md, /^1\.\s+\*\*Restore Attribute Base Values\.\*\*/m);
+});
