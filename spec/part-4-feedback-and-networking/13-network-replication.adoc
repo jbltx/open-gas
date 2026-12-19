@@ -258,6 +258,22 @@ If any check fails, the server MUST NOT apply the effect. The client learns the 
 
 When a client applies an effect locally as part of a predicted activation (under that activation's `PredictionKey`), the local application is speculative only. Nothing about it is transmitted: the server reaches its own application, or none, by executing the same activation request. Implementations MUST treat predicted effect applications as unconfirmed until the server resolves the prediction key. When the predicted effect targets a GC the predicting client does not own, the additional cross-GC rules of §13.8.4 apply.
 
+Only the authority makes grants. A predicted application of an effect that has `GrantedAbilities`
+applies the effect's modifiers and tags and makes no grant (§9.8). The grants arrive with the State
+that holds the instance (§13.8.6), under the handles the authority gave them. The reason is that an
+activation request names its grant by handle (§8.8.1), so a handle the client invented could name
+another grant on the authority.
+
+This has a cost. Between a predicted application and the State that carries its grants, the ability
+is not granted on the client: a trigger of its Input Action finds no grant, and nothing is sent. A
+runtime MUST NOT predict the grant to hide this.
+
+A predicted removal does remove grants, because their handles are known. When the client's own
+simulation ends an instance that holds grants, by a task or by an expiry in a simulated step, it
+removes those grants and cancels their attempts inside the speculation, in the order §9.8 gives.
+This is not a client cancellation of §8.8.5: nothing is recorded and nothing is sent. A rollback
+gives the instance, its grants and their attempts back with the checkpoint (§13.8.3).
+
 [source,typescript]
 ----
 // Client: the activation request is the only thing sent (§13.4). Effects the predicted
@@ -401,8 +417,8 @@ checkpoint/undo journal; references to mutable live state are insufficient.
 | State | Required contents
 | Attributes | Base and Current values for registered Attribute Sets.
 | Effects | Active and queued effect instances, captured magnitudes, handles, remaining duration,
-periodic phase/count, execution-policy state, and grant provenance (§14.3).
-| Abilities | Grants, active/pending phases, attempt IDs, the reference to each attempt's `ActivationOwnedTags` effect (`ActiveOwnedTagsEffect`, §8),
+periodic phase/count, execution-policy state, and grant provenance: the handles of the grants each instance holds (§14.3).
+| Abilities | Grants with their handles, active/pending phases, attempt IDs, the reference to each attempt's `ActivationOwnedTags` effect (`ActiveOwnedTagsEffect`, §8),
 cooldown/charge state, and resumable task state.
 | Tags | Owned-tag counts and the effects and abilities responsible for those counts, generated effects included.
 | Random streams | Every stream the GC and its attempts and instances hold on this runtime:
@@ -549,6 +565,12 @@ nothing is not listed, and the client keeps replaying it.
 
 The State of an update sent to the owning client lists every attempt that is active or pending on
 the GC; an attempt that was client-requested is listed with its `(Base, Sub)` identity (§13.4).
+
+State lists every grant of the GC with its handle, and on each effect instance the handles of the
+grants it holds. When an installed State no longer holds an instance, the instance's grants and
+their attempts go with the installation: no cancellation, no cleanup task and no cue of their own,
+because an installation replaces state and runs nothing. A replayed activation of such a grant then
+fails the Granted check and is ineligible (§13.8.5).
 
 State also carries random streams, each as a stream state (§9.5.1) on its holder: the activation
 stream of each active attempt it lists and the effect stream of each instance it lists, and
