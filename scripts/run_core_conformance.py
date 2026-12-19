@@ -641,13 +641,14 @@ def queue_index(record: dict) -> int:
     return policy.get("QueueIndex", 0) if isinstance(policy, dict) else 0
 
 
-def document_problems(document) -> list:
+def document_problems(document, owner: str = OWNER) -> list:
     """What makes a captured document not a snapshot of the scenario's controller:
-    it is malformed (`form_problems`), or its `OwnerActorID` is not `controller`.
+    it is malformed (`form_problems`), or its `OwnerActorID` is not `owner`. An
+    advanced document keeps the owner of its source, which may be another GC's.
     Empty for a well-formed snapshot."""
     problems = form_problems(document)
-    if not problems and document["OwnerActorID"] != OWNER:
-        problems.append(f"OwnerActorID is {document['OwnerActorID']!r}, expected {OWNER!r}")
+    if not problems and document["OwnerActorID"] != owner:
+        problems.append(f"OwnerActorID is {document['OwnerActorID']!r}, expected {owner!r}")
     if not problems:
         # GrantedAbilities is written in grant order (14.2), ascending handle order
         # (8.1). Not a load refusal: a restore orders the grants by handle itself.
@@ -713,18 +714,43 @@ def form_problems(document) -> list:
     return problems
 
 
+def late_source_attributes(effect: dict) -> set:
+    """The Attributes an effect reads from its instigator by a late `Source` read
+    (§9.4.2): the backing attribute of each `AttributeBased` `Source` magnitude of a
+    modifier of a durational effect that is not a `Snapshot`. Such a magnitude is
+    live, or evaluated at each periodic execution. A `Duration` is evaluated once,
+    at application, and an Instant effect reads once: neither is a late read. The
+    corpus models no `Executions`, so no `OnExecution` capture is found here."""
+    if effect.get("DurationPolicy") == "Instant":
+        return set()
+    return {m["Magnitude"]["BackingAttribute"] for m in effect.get("Modifiers", [])
+            if isinstance(m.get("Magnitude"), dict)
+            and m["Magnitude"].get("Type") == "AttributeBased"
+            and m["Magnitude"].get("Source", "Source") == "Source"
+            and not m["Magnitude"].get("Snapshot", False)}
+
+
 def load_refusal(document, sets: list, definitions: dict, curves: dict,
-                 abilities: frozenset = frozenset()):
+                 abilities: frozenset = frozenset(), late_source: dict | None = None,
+                 advance: bool = False):
     """§14.4 step 0: `(reason, detail)` when the document must be refused, None
     when it passes every check that changes nothing. `value-mismatch` needs the
     restored state and is checked by the caller (`Reference.load`).
 
     `sets` is `[(set name, [attribute names])]` the controller registers,
     `definitions` the world's effects by name, `abilities` the abilities the world
-    knows (`world_abilities`). The world of a scenario has no region and no
+    knows (`world_abilities`), `late_source` the Attributes each effect reads by a
+    late `Source` read (`late_source_attributes`), computed from `definitions` when
+    not given (a pack world gives it: its magnitudes are already resolved). The world of a scenario has no region and no
     `Executions`, so every document that names one of them is refused, and there
     is never a cycle to find (`dependency-cycle` needs live magnitudes, which only
-    a runtime has)."""
+    a runtime has).
+
+    With `advance`, the checks of the advance of a lone snapshot (§14.5): only what
+    the document and the game data decide. `sets` is then the Attribute Sets the
+    data defines (`data_sets`), the owner is not checked, regions are not checked,
+    and no registered attribute is asked for a Base Value: these need the GC the
+    document is loaded into."""
     version = document.get("Version") if isinstance(document, dict) else None
     if type(version) is int and version != S.SNAPSHOT_VERSION:
         return "unsupported-version", f"Version {version}"
@@ -736,7 +762,7 @@ def load_refusal(document, sets: list, definitions: dict, curves: dict,
                           "implementation does not model")
 
     # unknown-reference: what the document names that the world does not have.
-    if document["OwnerActorID"] != OWNER:
+    if not advance and document["OwnerActorID"] != OWNER:
         return "unknown-reference", f"OwnerActorID {document['OwnerActorID']!r}"
     registered = dict(sets)
     for attribute_set in document["AttributeSets"]:
@@ -751,7 +777,7 @@ def load_refusal(document, sets: list, definitions: dict, curves: dict,
     for grant in document["GrantedAbilities"]:
         if grant["AbilityClass"] not in abilities:
             return "unknown-reference", f"ability {grant['AbilityClass']!r}"
-    for membership in document.get("Regions", []):
+    for membership in [] if advance else document.get("Regions", []):
         return "unknown-reference", f"region {membership['Region']!r}"
 
     # content-mismatch: a record against the definition it names, and a
@@ -788,8 +814,19 @@ def load_refusal(document, sets: list, definitions: dict, curves: dict,
             magnitude_at(effect.get("Duration"), record["Level"], curves)
         except UnresolvedCurve:
             return "content-mismatch", f"{name}: a magnitude cannot be evaluated"
+        # §14.3.2: a record whose instigator is another GC holds the kept value of
+        # every Attribute its late Source reads read. Other keys are ignored.
+        instigator = record.get("InstigatorGC")
+        if instigator is not None and instigator != document["OwnerActorID"]:
+            reads = (late_source[name] if late_source is not None and name in late_source
+                     else late_source_attributes(effect))
+            kept = record.get("SourceLastValues", {})
+            for attribute in sorted(reads):
+                if attribute not in kept:
+                    return "content-mismatch", (f"{name}: no SourceLastValues entry "
+                                                f"for {attribute!r}")
     given = {a["Name"] for s in document["AttributeSets"] for a in s["Attributes"]}
-    for _, names in sets:
+    for _, names in [] if advance else sets:
         for attribute in names:
             if attribute not in given:
                 return "content-mismatch", f"no Base Value for {attribute!r}"
@@ -1254,6 +1291,9 @@ def pack_world(scenario: dict, genres: Path) -> dict:
             raise CorpusError(f"{where}: no effect named {name!r}")
         effects.append(neutral_effect(document, where))
 
+    # The late Source reads of each effect, read before its magnitudes are resolved
+    # to numbers below: a load checks a record against them (§14.3.2).
+    late_source = {e["Name"]: late_source_attributes(e) for e in effects}
     # Modifiers on attributes outside the scenario's scope are dropped: they
     # cannot reach an in-scope attribute (bounds are closed over the scope above,
     # backing attributes below).
@@ -1292,11 +1332,16 @@ def pack_world(scenario: dict, genres: Path) -> dict:
         "curves": usable_curves(pack.get("curve", {}).values()),
         "grants": grants,
         "abilities": abilities,
+        "late_source": late_source,
         # The Attribute Sets the controller registers, for a snapshot.
         "sets": [(registration["Name"],
                   [a["Name"] for a in pack["attribute_set"][registration["Name"]]["Attributes"]
                    if a["Name"] in attributes])
                  for registration in controller.get("AttributeSets", [])],
+        # The Attribute Sets the pack defines, for the advance of a lone snapshot
+        # (§14.5): it checks against the data, not against the controller.
+        "data_sets": [(name, [a["Name"] for a in definition["Attributes"]])
+                      for name, definition in pack.get("attribute_set", {}).items()],
     }
 
 
@@ -1349,6 +1394,9 @@ def neutral_world(scenario: dict, genres: Path) -> dict:
         "grants": world.get("grants", []),
         "abilities": world_abilities(scenario),
         "sets": [(ATTRIBUTE_SET, [a["Name"] for a in world["attributes"]])],
+        # An inline world defines one set, the one its controller registers: the
+        # data and the controller cannot be told apart, so an advance checks it.
+        "data_sets": [(ATTRIBUTE_SET, [a["Name"] for a in world["attributes"]])],
     }
 
 
@@ -1602,13 +1650,14 @@ class Reference:
                 try:
                     advanced, missed = advance_document(
                         document, step["by"], definitions, step.get("timestamp"),
-                        lambda d: load_refusal(d, self.world["sets"], definitions,
-                                               self.world["curves"], self.world["abilities"]))
+                        lambda d: load_refusal(d, self.world["data_sets"], definitions,
+                                               self.world["curves"], self.world["abilities"],
+                                               self.world.get("late_source"), advance=True))
                 except AdvanceRefused as refused:
                     self.advances[step["as"]] = ("refused", refused.reason, None, None)
                     engine.record_call(now, ADVANCE_REFUSED, step["as"])
                     return
-                problems = document_problems(advanced)
+                problems = document_problems(advanced, document["OwnerActorID"])
                 if problems:
                     raise CorpusError(f"{self.scenario['id']}: the reference advanced "
                                       f"{step['as']!r} into an invalid snapshot: {problems[0]}")
@@ -1664,7 +1713,7 @@ class Reference:
         load leaves the controller exactly as it was."""
         definitions = effect_definitions(self.scenario, self.world)
         found = load_refusal(document, self.world["sets"], definitions, self.world["curves"],
-                             self.world["abilities"])
+                             self.world["abilities"], self.world.get("late_source"))
         if found is not None:
             return found
         trial = copy.deepcopy(engine)
@@ -2648,8 +2697,9 @@ def run_advance_pass(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None) 
         definitions = effect_definitions(rewritten, reference.world)
 
         def check(document):
-            return load_refusal(document, reference.world["sets"], definitions,
-                                reference.world["curves"], reference.world["abilities"])
+            return load_refusal(document, reference.world["data_sets"], definitions,
+                                reference.world["curves"], reference.world["abilities"],
+                                reference.world.get("late_source"), advance=True)
 
         for t1, t2 in pairs:
             comparisons += 1

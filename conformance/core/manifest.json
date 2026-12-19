@@ -155,6 +155,7 @@
     "S65-an-advanced-save-goes-on-as-live-play",
     "S66-an-advance-writes-the-last-handles",
     "S67-an-advance-writes-no-last-grant-handle-of-0",
+    "S68-the-advance-of-a-snapshot-of-another-controller",
     "T01-two-effects-one-tag",
     "T02-removal-order-does-not-matter",
     "T03-parent-counts",
