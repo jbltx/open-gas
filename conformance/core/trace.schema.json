@@ -205,7 +205,8 @@
             "saved",
             "restored",
             "loaded",
-            "refused"
+            "refused",
+            "advanced"
           ]
         },
         "effect": {
@@ -228,8 +229,12 @@
           "description": "The `id` of the `load` timeline entry, for `loaded` (the document replaced the state) and `refused` (it changed nothing).",
           "type": "string"
         },
+        "advance": {
+          "description": "The `as` of the `advance` timeline entry, for `advanced` (the advance returned a document and a list) and `refused` (it returned none and changed nothing, 14.5).",
+          "type": "string"
+        },
         "reason": {
-          "description": "For `refused`: the reason of 14.4.1 the runtime reported.",
+          "description": "For `refused`: the reason of 14.4.1 the runtime reported. An advance refused for its elapsed time has none.",
           "enum": [
             "unsupported-version",
             "malformed",
@@ -534,6 +539,63 @@
             ]
           },
           "else": {
+            "not": {
+              "required": [
+                "reason"
+              ]
+            }
+          }
+        },
+        {
+          "required": [
+            "advance",
+            "timeline"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "effect"
+                ]
+              },
+              {
+                "required": [
+                  "ability"
+                ]
+              },
+              {
+                "required": [
+                  "region"
+                ]
+              },
+              {
+                "required": [
+                  "save"
+                ]
+              },
+              {
+                "required": [
+                  "load"
+                ]
+              }
+            ]
+          },
+          "properties": {
+            "event": {
+              "enum": [
+                "advanced",
+                "refused"
+              ]
+            }
+          },
+          "if": {
+            "properties": {
+              "event": {
+                "const": "advanced"
+              }
+            }
+          },
+          "then": {
             "not": {
               "required": [
                 "reason"

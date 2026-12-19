@@ -93,6 +93,21 @@
           "expect": {"items": {"properties": {"check": {"not": {"enum": ["activation", "active", "ungrant"]}}}}}
         }
       }
+    },
+    {
+      "description": "An advance (14.5) is of one controller's document: a scenario with several controllers or a scene has no `advance` entry and no `advance` or `missed` check.",
+      "if": {
+        "anyOf": [
+          {"required": ["world"], "properties": {"world": {"anyOf": [{"required": ["controllers"]}, {"required": ["scene"]}]}}},
+          {"required": ["pack"], "properties": {"pack": {"anyOf": [{"required": ["controllers"]}, {"required": ["scene"]}]}}}
+        ]
+      },
+      "then": {
+        "properties": {
+          "timeline": {"items": {"not": {"required": ["advance"]}}},
+          "expect": {"items": {"properties": {"check": {"not": {"enum": ["advance", "missed"]}}}}}
+        }
+      }
     }
   ],
   "properties": {
@@ -610,6 +625,24 @@
       "required": ["at"],
       "if": {"required": ["ungrant"]},
       "then": {"properties": {"handle": {"required": ["held_by"]}}},
+      "allOf": [
+        {
+          "description": "An `advance` entry has `by` and `as`, and no key of another kind of entry; `by`, `as` and `timestamp` belong to it.",
+          "if": {"anyOf": [{"required": ["advance"]}, {"required": ["by"]}, {"required": ["as"]}, {"required": ["timestamp"]}]},
+          "then": {
+            "required": ["advance", "by", "as"],
+            "not": {
+              "anyOf": [
+                {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
+                {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
+                {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]}, {"required": ["save"]}, {"required": ["restore"]}, {"required": ["load"]},
+                {"required": ["grant"]}, {"required": ["input"]}, {"required": ["ungrant_at"]}, {"required": ["trigger"]}, {"required": ["ungrant"]},
+                {"required": ["handle"]}
+              ]
+            }
+          }
+        }
+      ],
       "oneOf": [
         {
           "required": ["apply"],
@@ -693,6 +726,9 @@
               {"required": ["handle"]}
             ]
           }
+        },
+        {
+          "required": ["advance"]
         },
         {
           "required": ["grant"],
@@ -824,6 +860,22 @@
         "restore": {
           "description": "Replace the controller's state with the snapshot of this name (14.4), at this time, which is that of the save or later. One controller only. It is the last entry of its instant.",
           "$ref": "#/definitions/id"
+        },
+        "advance": {
+          "description": "The document to advance (14.5): the name of a save, or of an earlier advance's `as`, or a GCSnapshot written in the scenario (a free object, as for `load`). The advance is made at this time, after every event due at it, and changes nothing in the controller. One controller only. It is the last entry of its instant, or is followed by advances and restores only.",
+          "oneOf": [{"$ref": "#/definitions/id"}, {"type": "object"}]
+        },
+        "by": {
+          "description": "With `advance`: the elapsed time, in tick-time units. A negative value is written to be refused (14.5).",
+          "type": "number"
+        },
+        "as": {
+          "description": "With `advance`: the name of the advanced document, which a `restore`, a later `advance`, a `saved` check and the `advance` and `missed` checks name. A document advanced from one written in the scenario is not restored.",
+          "$ref": "#/definitions/id"
+        },
+        "timestamp": {
+          "description": "With `advance`: the title's clock reading the advance writes as CaptureTimestamp (14.5). Omitted: the advance removes CaptureTimestamp.",
+          "type": "number"
         },
         "load": {
           "description": "A GCSnapshot written in the scenario, which the runtime loads into the controller (14.4) at this time: accepted, or refused with a reason of 14.4.1 and nothing changed. A free object: the format does not validate it, so a scenario can hold a document a runtime must refuse. One controller only. It is the last entry of its instant, and it needs an `id`, which a `load` check names.",
@@ -1034,9 +1086,12 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["check", "save"],
-          "anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}],
+          "anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["copies"]}, {"required": ["activation_order"]}, {"required": ["capture_timestamp"]}],
           "properties": {
             "check": {"const": "saved"},
+            "copies": {"description": "Whether the document holds CurrentValue copies (14.2, 14.5).", "type": "boolean"},
+            "activation_order": {"description": "true: every running record carries an ActivationOrder; false: none does (14.3.5).", "type": "boolean"},
+            "capture_timestamp": {"description": "The document's CaptureTimestamp; null: it has none (14.5).", "type": ["number", "null"]},
             "save": {"$ref": "#/definitions/id"},
             "base": {"description": "BaseValue of the named attributes.", "$ref": "#/definitions/values"},
             "grants": {
@@ -1076,6 +1131,50 @@
           "if": {"properties": {"outcome": {"const": "refused"}}},
           "then": {"required": ["reason"]},
           "else": {"not": {"required": ["reason"]}}
+        },
+        {
+          "description": "What an `advance` entry did (14.5): `advanced`, or `refused` (no list, nothing changed), with the 14.4.1 reason when the document check refused it and none for an elapsed time that is negative. One controller only.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check", "as", "outcome"],
+          "properties": {
+            "check": {"const": "advance"},
+            "as": {"$ref": "#/definitions/id"},
+            "outcome": {"enum": ["advanced", "refused"]},
+            "reason": {"enum": ["unsupported-version", "malformed", "unknown-reference", "content-mismatch"]},
+            "issues_grant_handles": {"description": "Whether the advanced document's LastGrantHandle is above the greatest grant handle of the document it was advanced from (14.5: a record that starts takes its grant handles).", "type": "boolean"},
+            "comment": {"type": "string"}
+          },
+          "if": {"properties": {"outcome": {"const": "advanced"}}},
+          "then": {"not": {"required": ["reason"]}},
+          "else": {"not": {"required": ["issues_grant_handles"]}}
+        },
+        {
+          "description": "The list an `advance` entry returned (14.5 MissedExecutions): one entry per instance with at least one listed execution, in the order the instances became active. One controller only.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check", "as", "list"],
+          "properties": {
+            "check": {"const": "missed"},
+            "as": {"$ref": "#/definitions/id"},
+            "list": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["effect", "apply", "first_at", "period", "count", "on_application"],
+                "properties": {
+                  "effect": {"description": "The EffectClass of the entry's Record.", "$ref": "#/definitions/name"},
+                  "apply": {"description": "The `id` of the `apply` entry whose application made the instance; null for an instance no timeline entry applied (a startup effect's, or a record of a document written in the scenario).", "oneOf": [{"$ref": "#/definitions/id"}, {"type": "null"}]},
+                  "first_at": {"description": "FirstAt: the tick time after the capture of the first listed execution, not a scenario time.", "type": "number", "exclusiveMinimum": 0},
+                  "period": {"type": "number", "exclusiveMinimum": 0},
+                  "count": {"type": "integer", "minimum": 1},
+                  "on_application": {"type": "boolean"}
+                }
+              }
+            },
+            "comment": {"type": "string"}
+          }
         },
         {
           "description": "A scene the runtime must refuse to load (18.2): it instantiates no placement and no region. Such a scenario has this one expectation, an empty timeline and duration 0.",

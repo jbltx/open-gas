@@ -39,7 +39,7 @@ renumbered, and its file is `<id>.json`.
 | **T** | Tag reference counts: several grants of one tag, removal order, parent counts (`AllTagCounts`), owned tags | §7.2, §7.3, §9.7 |
 | **M** | Magnitudes at a level: a curve at, between and outside its points, `Value × Curve`, a `Duration` read from a curve, each instance at its own level, a merge that changes the level, a queued instance, an unresolved or refused curve | §9.1, §9.4.2, §9.6, §9.9 |
 | **G** | Genre-pack signature mechanics, built from each pack's real entity files; `G17` the grants of a pack controller's configuration, `G18` the grant a startup effect holds (`held_by` null) | pack specs, §4.3, §8.1, §9.8 |
-| **S** | Saves and restores: the snapshot a capture writes (record order, remaining duration, period phase, `ExecutionCount`, queue positions, the level of a merge, no generated effect), a capture that closes its instant, and a restore that executes nothing again, keeps the handles, never issues one twice, stores Base Values verbatim and generates the owned tags again; a load of a document written in the scenario, accepted or refused with each reason one controller can show, a refused load that changes nothing, and the snapshot of a pack world. `S45` to `S53` save grants: the grants no instance holds and the grant handles of each record, a waiting record that holds none, grant order and grant handles kept by a restore, and the load refusals about grant handles | §9.9, §14 |
+| **S** | Saves and restores: the snapshot a capture writes (record order, remaining duration, period phase, `ExecutionCount`, queue positions, the level of a merge, no generated effect), a capture that closes its instant, and a restore that executes nothing again, keeps the handles, never issues one twice, stores Base Values verbatim and generates the owned tags again; a load of a document written in the scenario, accepted or refused with each reason one controller can show, a refused load that changes nothing, and the snapshot of a pack world. `S45` to `S53` save grants: the grants no instance holds and the grant handles of each record, a waiting record that holds none, grant order and grant handles kept by a restore, and the load refusals about grant handles. `S54` to `S65` advance a document (§14.5): an advance by 0 and a refused one, the copies an expiry removes, starts at one instant in their predecessors' order, a starter's execution on application, a starter that also expires, executions due at an expiry and at the end of the gap, thirty days in one entry, the order of the list, the `ActivationOrder` of a starter, the clock reading, and an advanced save that goes on as live play | §9.9, §14 |
 | **H** | Abilities granted by an effect: a grant made when an instance becomes active and removed when it ends, the entry's level, one set of grants per running instance under each execution policy, no grant from a waiting, failed or capped application, grant order across configuration, title-code and effect grants, a second grant of an ability already held, the order of one instant, and the grant of an instance that executes on application (`H15`) | §4.5, §8.1, §9.3, §9.6, §9.8 |
 | **E** | Scenarios that use an [engine part](#engine-parts). Kept in `../engine/`; this corpus holds none | §8, §9.4.2, §10, §17, §18 |
 
@@ -209,15 +209,17 @@ inline world or a pack world (`G17`): several controllers and a scene write none
 
 ### Saves and restores
 
-Three more timeline entries save the controller, restore it, and load a document
-written in the scenario (§14). Each takes an optional `comment`; `save` and `restore`
-an optional `id`, and `load` a required one.
+Four more timeline entries save the controller, restore it, load a document
+written in the scenario (§14), and advance a document offline (§14.5). Each takes an
+optional `comment`; `save`, `restore` and `advance` an optional `id`, and `load` a
+required one.
 
 | Entry | Meaning |
 |---|---|
 | `{"at": 2.5, "save": "mid"}` | Capture the controller as a snapshot named `mid`, once every event due at or before `2.5` is processed: the capture closes its instant (§14.2). |
 | `{"at": 2.5, "restore": "mid"}` | Replace the controller's state with the snapshot `mid` (§14.4), at `2.5`. The time is the save's or a later one: a snapshot restores onto the clock it is given (§14.3.1, `S05`). |
 | `{"at": 5, "id": "written", "load": {…}}` | Load the `GCSnapshot` written as the value into the controller (§14.4), at `5`. The runtime checks it first (§14.4 step 0): it is loaded, or refused with a reason of §14.4.1 and the controller is left exactly as it was. The format does not validate the document, so a scenario can hold one a runtime must refuse. |
+| `{"at": 7.5, "advance": "mid", "by": 5, "as": "late"}` | Advance the document named `mid` by `5` tick-time units (`AdvanceOfflineTime`, §14.5) and name the result `late`. `advance` names a save or an earlier advance's `as`, or holds a `GCSnapshot` written in the scenario, as `load` does. Optional `timestamp`: the clock reading the advance writes as `CaptureTimestamp`; without it the advance removes `CaptureTimestamp`. The advance changes nothing in the controller and neither does its source document: it is made at `7.5` only so that it has a place in the timeline. It returns the advanced document and the list of §14.5, or is refused: `by` negative (JSON writes no infinity and no NaN), or a document the check of §14.4.1 refuses, `value-mismatch` and `dependency-cycle` aside. |
 
 The harness around the runtime is part of what a save means:
 
@@ -246,12 +248,22 @@ The harness around the runtime is part of what a save means:
   again (`S12`). A document written in the scenario holds handles of its own, so no
   `remove_at` of an application made before a load falls after it.
 - **A save, a restore and a load end their instant.** A `save` is the last entry of
-  its instant, or is followed by its `restore` only, and a `restore` or a `load` is the
-  last entry of its instant. A `restore` names a `save` earlier in the timeline, and no `apply`
+  its instant, or is followed by advances and restores only, and a `restore` or a
+  `load` is the last entry of its instant. A `restore` names a `save` earlier in the timeline, and no `apply`
   falls between a save and a later restore of it: that application's handle belongs to
   a world the restore throws away. The runner enforces all of this.
-- **One controller.** A scenario with several controllers or a scene does not save
-  or load: a world save (§14.6) is not in the format yet.
+- **An advance names a document.** `late` is a document like a save: a `saved` check,
+  a `restore` and a later `advance` name it. A `restore` of it follows the rules of the
+  save it was advanced from (no `apply` or `grant` between that save and the restore),
+  and restores onto the clock it is given, as any snapshot does (`S05`): the scenario's
+  clock never jumps. A document advanced from one written in the scenario is not
+  restored: a `load` loads a written document. An advance, like a save, is the last
+  entry of its instant or is followed by advances and restores only. A refused advance
+  names no document.
+- **One controller.** A scenario with several controllers or a scene does not save,
+  load or advance: a world save (§14.6) is not in the format yet, so the world-save
+  half of §14.5 (copies removed across snapshots, starts and `ActivationOrder` across
+  controllers, the list of a world) waits for it.
 - **A pack world registers what it keeps.** A pack world's snapshot holds the
   Attribute Sets its controller registers, in order, each with the attributes the
   scenario keeps (`pack.attributes`) and no other: the world has no other attribute,
@@ -294,8 +306,10 @@ Each entry of `expect` has a `check`:
 | `application` | `id`, `outcome` | What a timeline entry's application did: `applied` (an instance became active, or an Instant effect was applied), `merged`, `queued`, or `rejected` (it failed and changed nothing, §9.1). |
 | `events` | `effect`, `sequence` | Every event of one effect, in order, each `{event, at}`: `applied`, `executed`, `expired`, `removed`, `merged`, `queued`, `rejected`. A queued instance that starts running is `applied` at that moment. `executed` is a periodic execution: an execution on application follows its `applied` at the same time, and an Instant application is `applied` only. |
 | `affordable` | `at`, `cost`, `affordable` | The §8.3 cost check for an Instant cost effect at `at`: its modifiers applied to each Base Value in authored order without clamping leave it at or above the attribute's resolved `Min` (0 when it has none). |
-| `saved` | `save`, any of `effects`, `base`, `grants` | The snapshot a `save` entry wrote (§14.2, §14.3). It must validate against `schemas/gc_snapshot.json` and break no rule of §14.4.1 that needs no game data: a `Handle` used twice, a `LastEffectHandle` below a `Handle`, a running record after a waiting one, `QueueIndex` values of one effect that are not `0 .. n−1`, a waiting record with period progress or `GrantHandles`, `ActivationOrder` on some but not all running records or not ascending, a grant handle used twice (a `GrantedAbilities` `Handle` or a `GrantHandles` entry), a `LastGrantHandle` below a grant handle. Its `GrantedAbilities` is in grant order, ascending `Handle`. Its Attribute Sets are named as under [Saves and restores](#saves-and-restores), in that order. `base` compares `BaseValue`s. `effects` is the whole `ActiveEffects` list, in order; each expected record is compared field by field, and a field it leaves out must be absent from the document, except `Handle`, `ActivationOrder` and `SourceLastValues`, which it never writes. `QueueIndex` is written flat for `ExecutionPolicyState`, and `GrantHandles` is written as a count: how many grants the record holds. `grants` is the whole `GrantedAbilities` list, in order, each compared on `AbilityClass`, `Level` and `InputID` (absent means absent) and not on `Handle`. Each Attribute Set holds exactly the attributes the controller registers. |
+| `saved` | `save`, any of `effects`, `base`, `grants` | The snapshot a `save` entry wrote (§14.2, §14.3). It must validate against `schemas/gc_snapshot.json` and break no rule of §14.4.1 that needs no game data: a `Handle` used twice, a `LastEffectHandle` below a `Handle`, a running record after a waiting one, `QueueIndex` values of one effect that are not `0 .. n−1`, a waiting record with period progress or `GrantHandles`, `ActivationOrder` on some but not all running records or not ascending, a grant handle used twice (a `GrantedAbilities` `Handle` or a `GrantHandles` entry), a `LastGrantHandle` below a grant handle. Its `GrantedAbilities` is in grant order, ascending `Handle`. Its Attribute Sets are named as under [Saves and restores](#saves-and-restores), in that order. `base` compares `BaseValue`s. `effects` is the whole `ActiveEffects` list, in order; each expected record is compared field by field, and a field it leaves out must be absent from the document, except `Handle`, `ActivationOrder` and `SourceLastValues`, which it never writes. `QueueIndex` is written flat for `ExecutionPolicyState`, and `GrantHandles` is written as a count: how many grants the record holds. `grants` is the whole `GrantedAbilities` list, in order, each compared on `AbilityClass`, `Level` and `InputID` (absent means absent) and not on `Handle`. Each Attribute Set holds exactly the attributes the controller registers. Three keys observe what an advance changes (§14.5): `copies` (whether any `CurrentValue` copy is present), `activation_order` (`true`: every running record carries an `ActivationOrder`; `false`: none does) and `capture_timestamp` (the `CaptureTimestamp`, `null` for none). A `saved` check names a save or an advance's `as`. |
 | `grants` | one of `at` / `after` / `before`; `grants` | Every grant of the controller, in grant order (§8.1): what `GetGrantedAbilities` (§4.5) returns. Each entry has `ability`, `level` and, when the grant has them, `input` (its `InputID`) and `held_by`: the `id` of the timeline entry whose application created the effect instance that holds the grant (§9.8) — the entry that started or queued it, and for a merge the one that started it. A grant held by an instance no timeline entry applied (a startup effect's, or a region's in a scene) has `"held_by": null`: the key is there, with no entry to name. A grant no instance holds (the configuration's, or a `grant` entry's) has no `held_by`. The list is compared exactly, in order. One controller, in an inline world or a pack world. |
+| `advance` | `as`, `outcome`, `reason` when the document was refused, optional `issues_grant_handles` | What an `advance` entry did (§14.5): `advanced`, or `refused` with no list and nothing changed. A refusal of the document has the §14.4.1 reason; a refusal of a negative `by` has none. `issues_grant_handles` asserts whether the advanced document's `LastGrantHandle` is above the greatest grant handle of its source (its `LastGrantHandle`, or its greatest grant handle when it has none): a record that starts in the gap takes grant handles, also when it expires there (`S59`). |
+| `missed` | `as`, `list` | The list an advance returned (`MissedExecutions`, §14.5), in order: one entry per instance with at least one listed execution, in the order the instances became active. Each entry is `effect` (the `EffectClass` of its `Record`), `apply` (the `id` of the `apply` entry whose application made the instance, as `held_by` names one; `null` for an instance no timeline entry applied, a startup effect's or a record of a written document), `first_at` (`FirstAt`: tick time after the capture, not scenario time), `period`, `count` (`Count`, the execution on application included) and `on_application`. `first_at` and `period` are compared within the tolerance, the rest exactly. An entry of the timeline whose instance an entry lists has an `id`. |
 | `load` | `id`, `outcome`, `reason` when refused | What a `load` entry did: `loaded` (the document replaced the state), or `refused` with the reason of §14.4.1 the runtime reported: `unsupported-version`, `malformed`, `unknown-reference`, `content-mismatch`, `dependency-cycle` or `value-mismatch`. |
 
 Handle numbers are the runtime's: an expected record has no `Handle`, and a snapshot
@@ -327,7 +341,7 @@ Events due at the same time are processed in this order (§9.3 rules 4 and 6):
 2. explicit removals (`remove_at`) and grant removals (`ungrant_at`), in timeline order;
 3. periodic executions, in the order their instances became active;
 4. expiries, in the same order;
-5. a save, then a restore.
+5. saves, advances and restores, in timeline order.
 
 Step 5 is what makes a capture close its instant (§14.2): `S03` saves at the instant of
 an execution and an expiry, and the snapshot holds neither the instance nor the
@@ -711,6 +725,19 @@ For grants an adapter also needs:
   creation and before the startup effects, and a pack effect's `GrantedAbilities`
   grant as an inline effect's do. Nothing activates them in a core scenario.
 
+For an `advance` entry an adapter also needs:
+
+- the runtime's `AdvanceOfflineTime` (§14.5) on the document the entry names: the
+  document a `save` wrote (as the runtime wrote it), an earlier advance's result, or the
+  written document, with `by` as `elapsed` and `timestamp` when the entry has one. The
+  source document is not changed, and the controller is not touched;
+- to keep the result under `as` for a later `restore`, `advance` or `saved` check, and
+  to report `{"outcome": "refused"}` (with the §14.4.1 reason when the document check
+  refused it) when the advance refused;
+- for a `missed` check, to map each entry's `Record.Handle` to the timeline entry whose
+  application returned that handle, as for `held_by`: that entry's `id` is `apply`, and
+  an instance no timeline entry applied is `null`.
+
 For abilities written inline (`world.abilities`, an engine part) an adapter also needs:
 
 - to give the runtime each ability as written, the same way it reads an ability entity
@@ -745,6 +772,8 @@ python scripts/run_core_conformance.py --results observed.json
 | `saved` | `{"document": <the GCSnapshot the save wrote>}` |
 | `grants` | `{"grants": [{"ability": …, "level": integer, "input"?: …, "held_by"?: id \| null}, …]}`, every grant in grant order |
 | `load` | `{"outcome": "loaded"}`, or `{"outcome": "refused", "reason": …}` |
+| `advance` | `{"outcome": "advanced", "issues_grant_handles": boolean}`, or `{"outcome": "refused"}` with `"reason": …` when the document check refused it |
+| `missed` | `{"list": [{"effect": …, "apply": id \| null, "first_at": number, "period": number, "count": integer, "on_application": boolean}, …]}` |
 
 Every scenario must be present; a missing, extra or short entry fails.
 
@@ -820,6 +849,12 @@ what a grader keeps, and it means the same thing in every runtime.
   the entry's `id`, not `effect`, and `refused` also carries `reason`. `loaded` is
   the only event of a load, as `restored` is of a restore. The state of `refused` is
   the state of the event before it.
+- **Advances.** An `advance` entry has one event: `advanced`, or `refused` when it
+  returned no list. It carries `advance`, the entry's `as`, not `effect`, and its
+  `timeline`; `refused` carries `reason` when the document check refused it, and no
+  `reason` for a negative `by`. The state is the state of the event before it: an
+  advance changes nothing in the controller. The list is not in the trace: the `missed`
+  check observes it.
 - **Several controllers.** `initial_states` replaces `initial`, and every event has
   `controller` (the controller the effect is on, or that owns the ability) and
   `states`, the state of every controller after the event, in place of `state`. With
@@ -912,6 +947,42 @@ rewritten scenario with its `saved` and `restored` events and `timeline` positio
 the rewritten timeline. `--rel-tol` and `--abs-tol` apply as in the plain run. A
 conformance claim for §14 quotes the summary lines of both the plain run and the pass.
 
+## The advance pass
+
+An advanced document is exact in its structure (§14.5): it is the capture of a world
+loaded from the document and run for `elapsed` with no call, but for the Base Values,
+their copies, `ExecutionCount` and the record streams. So a scenario with a quiet
+stretch is also a test of §14.5. The advance pass saves the scenario at the start and
+at the end of such a stretch, advances the first save by its length, and requires the
+second, live, save. It adds no expected value.
+
+- **Where.** For every distinct `at` of a `state` check below the scenario's
+  `duration`, `t2`: `t1` is the time of the last call at or before it (a timeline entry,
+  a `remove_at` or an `ungrant_at`), or `0`. Saves are inserted at every `t1` and `t2`,
+  after the last timeline entry of the instant, all in one run.
+- **What is compared.** The document advanced from the save at `t1` by `t2 − t1` and
+  the save at `t2`, on every field but `BaseValue`, `CurrentValue`, `ExecutionCount`,
+  record `Stream`s and `CaptureTimestamp`: records, order, `RemainingDuration`,
+  `PeriodElapsed`, `QueueIndex`, handles, grant handles, `LastEffectHandle`,
+  `LastGrantHandle`, `GrantedAbilities`. Handle numbers are compared too: one
+  implementation numbers both. The advanced document must pass the load check, and its
+  list must hold, effect by effect, as many executions as the live run made in
+  `(t1, t2]`.
+- **Which scenarios.** A scenario that already saves, restores, loads or advances is
+  skipped, and so is one with engine parts. A `t2` with a call at it is skipped (the
+  advance makes no call), and so is `t2 = 0`. A scenario left with no `t2` is skipped.
+  The runner prints how many scenarios ran, how many comparisons it made, and how many
+  scenarios and instants it skipped, by reason.
+
+```sh
+python scripts/run_core_conformance.py --advance
+```
+
+The pass runs on the reference only. A runtime checks its own advance the same way
+(advance its save at `t1`, compare with its save at `t2` on the fields above); the
+runner does not compare two documents of a runtime with each other, so there is no
+`--results` form of the pass.
+
 ## Reference implementation
 
 The runner executes scenarios with the simulator bundled with the `ugas-schema-author`
@@ -963,7 +1034,9 @@ for the reference implementation, not for the format: see [Engine parts](#engine
 - **Replication and prediction.**
 - **Persistence beyond one controller's save and restore.** Loading a document written
   in a scenario and the reasons a load is refused (§14.4.1), a save and restore inserted
-  into every scenario ([the round-trip pass](#the-round-trip-pass)), world saves (§14.6), region memberships in a snapshot, random
-  streams (§14.3.6) and abilities active at a capture.
+  into every scenario ([the round-trip pass](#the-round-trip-pass)), the offline advance
+  of one controller's document (§14.5, [the advance pass](#the-advance-pass)), world
+  saves (§14.6) and the world-save half of §14.5, region memberships in a snapshot,
+  random streams (§14.3.6) and abilities active at a capture.
 - **Update-step independence** is required of a runtime (step 2 above) but cannot be
   expressed in a scenario; test it by running the corpus at several step sizes.
