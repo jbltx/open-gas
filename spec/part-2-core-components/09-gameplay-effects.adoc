@@ -773,6 +773,7 @@ Execution Policies define how multiple instances of the same Effect interact. Th
   instance of the GC (§4.3), it removes the waiting ones first, in the order they were applied, then
   the running ones, in the order they became active. No waiting instance starts: it makes no grant,
   executes nothing and sends no cue (§12.4). Each removal is otherwise an ordinary one (§9.8 rule 4).
+  A destruction removes the generated effects after these, in the order §4.3 gives.
 
 ===== RunInParallel
 
@@ -920,6 +921,11 @@ specification are all defined as a runtime-generated `Infinite` effect, so this 
 
 Generated effects have no authored definition, are never serialized (§14) and are re-created from
 the configuration, placement or region that declares them.
+
+A generated effect has no rank among the running instances (§9.3 rule 4). It has no Modifier, no
+execution and no expiry, so no rule reads one, and a save holds none for it (§14.3.5). Where
+generated effects are removed with others, the rule that removes them fixes their place: a
+region's exit (§17.4), a destruction (§4.3).
 
 [source,yaml,subs="+attributes"]
 ----
