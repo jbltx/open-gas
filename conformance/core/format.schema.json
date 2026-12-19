@@ -1112,12 +1112,13 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["check", "save"],
-          "anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["copies"]}, {"required": ["activation_order"]}, {"required": ["capture_timestamp"]}],
+          "anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["copies"]}, {"required": ["activation_order"]}, {"required": ["capture_timestamp"]}, {"required": ["last_handles"]}],
           "properties": {
             "check": {"const": "saved"},
             "copies": {"description": "Whether the document holds CurrentValue copies (14.2, 14.5).", "type": "boolean"},
             "activation_order": {"description": "true: every running record carries an ActivationOrder; false: none does (14.3.5).", "type": "boolean"},
             "capture_timestamp": {"description": "The document's CaptureTimestamp; null: it has none (14.5).", "type": ["number", "null"]},
+            "last_handles": {"description": "true: the document writes both LastEffectHandle and LastGrantHandle; false: neither (14.5).", "type": "boolean"},
             "save": {"$ref": "#/definitions/id"},
             "base": {"description": "BaseValue of the named attributes.", "$ref": "#/definitions/values"},
             "grants": {

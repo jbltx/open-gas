@@ -153,6 +153,7 @@
     "S63-a-starter-ranks-when-its-predecessor-did",
     "S64-the-advance-writes-the-clock-reading-it-is-given",
     "S65-an-advanced-save-goes-on-as-live-play",
+    "S66-an-advance-writes-the-last-handles",
     "T01-two-effects-one-tag",
     "T02-removal-order-does-not-matter",
     "T03-parent-counts",

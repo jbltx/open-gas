@@ -885,11 +885,23 @@ def greatest_grant_handle(document: dict) -> int:
     return max(handles, default=0)
 
 
-def write_last_grant_handle(document: dict, last_grant: int, issued: bool) -> None:
-    """An advance that issued a grant handle writes `LastGrantHandle`, also in a
-    snapshot that had none (§14.5)."""
-    if issued:
-        document["LastGrantHandle"] = str(last_grant)
+def greatest_effect_handle(document: dict) -> int:
+    """`LastEffectHandle`, or the greatest `Handle` of the snapshot when absent."""
+    if "LastEffectHandle" in document:
+        return int(document["LastEffectHandle"])
+    return max((int(r["Handle"]) for r in document["ActiveEffects"]), default=0)
+
+
+def write_last_handles(document: dict, last_effect: int, last_grant: int) -> None:
+    """An advance that changes anything writes `LastEffectHandle` and
+    `LastGrantHandle`: the values the snapshot as given has or defaults to, the
+    second past every grant handle the advance issued (§14.5). An expiry may drop
+    the record or grant that held the greatest handle, and the default of the
+    advanced document would then be lower. A value of 0 (no handle issued) stays
+    absent: a handle is from 1."""
+    for key, value in (("LastEffectHandle", last_effect), ("LastGrantHandle", last_grant)):
+        if value:
+            document[key] = str(value)
 
 
 def advance_document(document: dict, elapsed, definitions: dict, timestamp=None,
@@ -917,8 +929,9 @@ def advance_document(document: dict, elapsed, definitions: dict, timestamp=None,
     waiting = [r for r in records if queue_index(r) > 0]
     orders = [r["ActivationOrder"] for r in records if "ActivationOrder" in r]
     next_order = max(orders, default=0) + 1
+    last_effect = greatest_effect_handle(doc)
     last_grant = greatest_grant_handle(doc)
-    issued = changed = False
+    changed = False
 
     # 1. Expiries and starts, in the order of §9.3 rule 4.
     while True:
@@ -948,7 +961,6 @@ def advance_document(document: dict, elapsed, definitions: dict, timestamp=None,
             if grants:
                 y.record["GrantHandles"] = [str(last_grant + k) for k in range(1, grants + 1)]
                 last_grant += grants
-                issued = True
             runs.append(y)
 
     # 2. The executions of the gap, one entry per instance, and the timers of the
@@ -1000,7 +1012,7 @@ def advance_document(document: dict, elapsed, definitions: dict, timestamp=None,
     doc["ActiveEffects"] = ordered
     if changed:
         drop_copies(doc)
-    write_last_grant_handle(doc, last_grant, issued)
+    write_last_handles(doc, last_effect, last_grant)
     if timestamp is None:
         doc.pop("CaptureTimestamp", None)
     else:
@@ -2083,6 +2095,14 @@ def saved_problems(expectation: dict, document, rel_tol: float, abs_tol: float,
         if given is not expectation["activation_order"]:
             problems.append(f"activation_order: expected {expectation['activation_order']!r}, "
                             f"got {given!r}")
+    if "last_handles" in expectation:
+        # Whether the document writes both LastEffectHandle and LastGrantHandle (14.5).
+        written = "LastEffectHandle" in document and "LastGrantHandle" in document
+        if not expectation["last_handles"]:
+            written = "LastEffectHandle" in document or "LastGrantHandle" in document
+        if written is not expectation["last_handles"]:
+            problems.append(f"last_handles: expected {expectation['last_handles']!r}, "
+                            f"got {written!r}")
     if "capture_timestamp" in expectation:
         want, have = expectation["capture_timestamp"], document.get("CaptureTimestamp")
         if (want is None) != (have is None) or (want is not None and

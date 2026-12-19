@@ -2442,6 +2442,7 @@ S62 = "S62-the-list-is-in-activation-order"
 S63 = "S63-a-starter-ranks-when-its-predecessor-did"
 S64 = "S64-the-advance-writes-the-clock-reading-it-is-given"
 S65 = "S65-an-advanced-save-goes-on-as-live-play"
+S66 = "S66-an-advance-writes-the-last-handles"
 
 
 def by_first_time(original):
@@ -2485,8 +2486,20 @@ mutation("starters ordered by their place in the snapshot, not their predecessor
 mutation("an execution on application of a starter left out of the list fails S58",
          R, "executes_on_application", lambda original: lambda definition: False, S58)
 mutation("an advance that does not move LastGrantHandle past its starters' handles fails S59 and S65",
-         R, "write_last_grant_handle", lambda original: lambda document, last, issued: None,
+         R, "write_last_handles", lambda original: lambda document, last_effect, last_grant: None,
          S59, S65)
+
+
+def only_issued_grant_handles(original):
+    # The rule switched off: no LastEffectHandle, and LastGrantHandle only when the
+    # advance issued a grant handle the advanced document's default does not cover.
+    def write(document, last_effect, last_grant):
+        original(document, 0, last_grant if last_grant > R.greatest_grant_handle(document) else 0)
+    return write
+
+
+mutation("an advance that writes the last handles only when it issued one fails S66",
+         R, "write_last_handles", only_issued_grant_handles, S66)
 
 # The advance itself.
 doc = R.Reference(next(s for s in scenarios if s["id"] == S54), GENRES).saves["mid"]
