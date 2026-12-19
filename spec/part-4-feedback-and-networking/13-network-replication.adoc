@@ -458,6 +458,14 @@ journal (§17.7); they do not expand the GC checkpoint into a world snapshot. Sn
 scales with the owning GC's state size, not just the number of activations. An adapter MAY
 use delta checkpoints, but MUST preserve these semantics and its declared memory bound.
 
+A checkpoint refers to another GC, as an instigator, a supplied target or the source of a live
+magnitude, by a reference that still means that GC when the checkpoint is restored. It never refers
+to it by its position in creation order (§17.2), which is not a name. Restoring a checkpoint does
+not bring back a GC destroyed since it was taken (§4.3). The restored references to that GC are
+references to a GC that no longer exists: the instance has no instigator and each of its live
+`Source` magnitudes keeps the value the checkpoint holds for it (§9.9), and the supplied target is
+not selected (§10.8). They are not linked to a GC created since with the same identity (§4.2).
+
 [[prediction-groups]]
 ===== 13.8.4 Multi-Ability and Cross-GC Prediction
 
@@ -577,6 +585,12 @@ grants it holds. When an installed State no longer holds an instance, the instan
 their attempts go with the installation: no cancellation, no cleanup task and no cue of their own,
 because an installation replaces state and runs nothing. A replayed activation of such a grant then
 fails the Granted check and is ineligible (§13.8.5).
+
+State names another GC by its identity (§4.2): the instigator of an instance, the supplied target
+of an attempt. For an instigator that no longer exists on the authority it names none, and carries
+the last value of each live `Source` magnitude, as a save does (§14.3.2). For a supplied target that
+no longer exists it says so: that is not the same as an attempt with no supplied target (§10.8). A
+name that matches no GC the client has is a GC that no longer exists.
 
 State also carries random streams, each as a stream state (§9.5.1) on its holder: the activation
 stream of each active attempt it lists and the effect stream of each instance it lists, and

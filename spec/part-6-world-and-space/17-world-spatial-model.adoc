@@ -114,12 +114,15 @@ interface SpatialQuery {
   `ExcludeSelf` do not. `ExcludeSelf` matches every other GC regardless of team and is the appropriate
   default for area effects.
 . *Determinism.* For a fixed world state and identical inputs, a query MUST return the same set, and
-  ordered queries (`Nearest`) MUST return a stable order, with ties broken by ascending _GC
-  identifier_. The GC identifier is the GC's position in the creation order of its world: of two
-  GCs, the one created first comes first. A scene creates its placements in declaration order
-  (§18.3), so among placed instances it is placement order. On a networked title the order is the
-  authority's, not the order in which replicas reached a client, and a restored world keeps the
-  order its GCs had at capture (§14.6). This is required for the predicted spatial queries of §17.7.
+  ordered queries (`Nearest`) MUST return a stable order, with ties broken by _creation
+  order_: of two GCs, the one created first comes first. A scene creates its placements in
+  declaration order (§18.3), so among placed instances it is placement order. Creation order is an
+  order, not a name: no GC has a position that anything keeps. Destroying a GC (§4.3) takes it out
+  of the order and changes the relative order of no other. A GC created later comes after every GC
+  that exists then, whatever its identity (§4.2): a placement instantiated late (§18.2), a respawn,
+  an instance of a chunk loaded again (§18.5). On a networked title the order is the authority's,
+  not the order in which replicas reached a client, and a restored world keeps the order its GCs
+  had at capture (§14.6). This is required for the predicted spatial queries of §17.7.
 . *Non-spatial GCs* (§17.1) are never returned.
 . *Cost.* Queries are not free. Their tick cadence is governed by the §10.6 spatial task budgets
   (gameplay-critical hit/target detection every frame; ambient/aura acquisition every 50–100 ms).
@@ -200,7 +203,7 @@ function ApplyAreaEffect(instigator: GC, origin: Vector3, spec: EffectSpec, area
   let hits = area.Shape === "Cone"
     ? query.OverlapCone(origin, instigator.Facing, resolve(area.Radius), area.HalfAngleDeg, filter)
     : query.OverlapSphere(origin, resolve(area.Radius), filter); // Sphere
-  hits = SortByDistanceThenGcId(hits, origin);              // total order, rule 4
+  hits = SortByDistanceThenCreationOrder(hits, origin);     // total order, rule 4
   if (area.MaxTargets > 0) hits = hits.slice(0, area.MaxTargets);
   for (const anchor of hits)
     ApplyGameplayEffectToTarget(anchor.Owner, spec);
@@ -224,7 +227,7 @@ Normative:
   relative to the instigator. The instigator's own anchor is a candidate only when `Affiliation` is
   `Any`, `Allied` or `SelfOnly`; `ExcludeSelf` (the default), `Hostile` and `Neutral` never include it.
 . *Order and truncation.* The resolved set is ordered by ascending distance from the origin, ties
-  broken by ascending GC identifier (the §17.2 rule 3 tie-break). The effect is applied to targets in
+  broken by creation order (§17.2 rule 3). The effect is applied to targets in
   that order, and `MaxTargets`, when greater than `0`, keeps the first `MaxTargets` of them. This order
   is total, so every conforming runtime truncates to the same subset.
 . Each per-target application obeys the effect's execution policy (§9.6) and the §13.7 authorization

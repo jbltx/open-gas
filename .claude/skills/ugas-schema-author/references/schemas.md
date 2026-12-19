@@ -1190,7 +1190,7 @@ $defs:
                 MaxTargets:
                   type: integer
                   minimum: 0
-                  description: Cap after ordering by distance then GC identifier; 0 = unbounded
+                  description: Cap after ordering by distance then creation order; 0 = unbounded
       - if:
           required:
             - Type

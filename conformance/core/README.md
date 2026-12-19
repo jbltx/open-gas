@@ -409,7 +409,7 @@ that the rest of the scenario uses.
     names. Two controllers with the same `team` are `Allied`, with different teams
     `Hostile`, and a controller without one is `Neutral` to every other. This is the
     default team model: a consumer runs the scenarios with it.
-- Declared order is also the order of the GC identifiers (§17.2): of two candidates
+- Declared order is also creation order (§17.2): of two candidates
   equally near, a query returns the one declared first. `E08` pins it.
 - Controllers are created in declared order, each one completely (its owned tags,
   then its startup effects, applied by itself to itself) before the next, all at
@@ -581,7 +581,7 @@ loader. Its placements are the controllers.
   the schema refuses them inline, and the runner refuses a pack scene that extends
   another or has a disabled placement.
 - **The placements are the controllers.** The `InstanceId` is the controller's id
-  everywhere else in the scenario, and declared order is GC identifier order (§17.2).
+  everywhere else in the scenario, and declared order is creation order (§17.2).
   `Position` is the anchor, and a placement without one is a non-spatial controller
   (§17.1). `Team` is the controller's team, and `AttributeOverrides` are Base Values in
   place of the configuration's.

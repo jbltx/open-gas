@@ -498,7 +498,7 @@ instigator and the ability as `SourceAbility` (§9.9).
 | `EffectClass` (required), `Radius` (required, number > 0), `Affiliation`, `RequireTags`,
   `ExcludeTags`, `MaxTargets`
 | Instantaneous. Applies the effect to every GC returned by `OverlapSphere` (§17.2) around the
-  owner's anchor, ordered by distance then GC identifier and truncated to `MaxTargets` when it is
+  owner's anchor, ordered by distance then creation order and truncated to `MaxTargets` when it is
   greater than `0` (the §17.3 order). An owner without an anchor affects nobody.
 
 | `WaitAny`
