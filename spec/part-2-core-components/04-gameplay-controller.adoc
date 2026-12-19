@@ -100,6 +100,18 @@ rule 4, §10.7 rule 8). Until then the GC is unchanged. Several requests are car
 order they were made. A request for a GC that is destroyed, or whose destruction is requested or
 under way, does nothing.
 
+The request is the call made on the runtime. A host that tears down its own object for a GC (an
+engine object destroyed at the end of a frame) does not make the request by that: a teardown of a
+GC already destroyed does nothing, and a teardown of a GC not yet destroyed is a request made at
+that moment. A title that wants the destruction before the next event of the instant makes the
+call itself.
+
+A call of the runtime that destroys several GCs, such as a scene unload (§18.3), carries the
+destructions out in creation order (§17.2), one whole cleanup after another. When a host tears down
+several GCs at once without such a call, each teardown is a request at the moment the runtime
+learns of it, and the order of that batch is the host's; a runtime that can see the batch as one
+SHOULD carry it out in creation order.
+
 From the start of the cleanup the GC accepts nothing: an application to it fails (§9.1), a grant
 is refused, an activation fails, and no task selects it (§10.8). The cleanup is, in this order:
 

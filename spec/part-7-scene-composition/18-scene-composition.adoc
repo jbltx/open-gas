@@ -161,8 +161,8 @@ Loading a Scene MUST follow this order so that dependencies are satisfied as eac
   restore a save makes no first evaluation: each restored instance takes its memberships from its
   snapshot (§14.4, §14.6).
 
-Unloading a Scene reverses this: despawn placed instances (releasing their spatial registration and
-tags), then tear down regions. An instance's persistable state MAY be captured (§14) before unload so a
+Unloading a Scene reverses this: its placed instances are destroyed as §4.3 says, in creation order
+(§17.2), one whole cleanup after another, then its regions are torn down. An instance's persistable state MAY be captured (§14) before unload so a
 later reload resumes it.
 
 ==== 18.4 Spawn Points
