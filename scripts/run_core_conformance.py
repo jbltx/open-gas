@@ -16,7 +16,8 @@ entry loads a document written in the scenario: the reference makes the checks o
 
 The format also writes what only a full runtime executes: several controllers,
 an `AttributeBased` magnitude written inline, ability activation, a scene with
-its regions, moves and region evaluations. Those are the
+its regions, moves and region evaluations, a world save (§14.6) and the snapshot
+of one controller among several. Those are the
 scenarios of series E, kept in `conformance/engine/`. The reference
 implementation refuses each of them by name; they are checked with `--results`.
 
@@ -107,12 +108,14 @@ ATTRIBUTE_SET = "attributes"
 GC_SNAPSHOT_SCHEMA = ROOT / "schemas" / "gc_snapshot.json"
 # Fields of an `ActiveEffectRecord` that an expected record of a `saved` check
 # compares, and the document field each is read from. A field the expectation
-# leaves out must be absent from the document. `Handle`, `ActivationOrder` and
-# `SourceLastValues` are not compared: handle numbers are the runtime's, and the
-# other two are not written for one controller that applies to itself.
+# leaves out must be absent from the document, but `Stream` and `SourceLastValues`,
+# which then assert nothing. `Handle` and `ActivationOrder` are not compared: handle
+# numbers are the runtime's, and only the order of the ranks is fixed (a world
+# save's `order`).
 RECORD_FIELDS = ("EffectClass", "DurationPolicy", "Level", "InstigatorGC", "SourceAbility",
                  "RemainingDuration", "PeriodicState", "QueueIndex", "CapturedAttributes",
-                 "SetByCallerMagnitudes", "Stream", "GrantHandles")
+                 "SetByCallerMagnitudes", "Stream", "GrantHandles", "SourceLastValues")
+WORLD_SAVE_SCHEMA = ROOT / "schemas" / "world_save.json"
 # The simulator has no application that fails for its magnitudes. An application
 # whose curve cannot be resolved (§9.4.2) is given this required tag, which no
 # controller holds, so it fails as §9.1 says: rejected, and nothing changes.
@@ -317,7 +320,30 @@ def engine_parts(scenario: dict) -> list:
         parts.append("a controller `seed`")
     if any("activate" in step and "seed" in step for step in scenario["timeline"]):
         parts.append("a `seed` on an `activate` entry")
+    if has_scene(scenario) and (
+            any(("save" in step and "controller" not in step) or "load" in step
+                or "advance" in step for step in scenario["timeline"])
+            or any(e["check"] in ("saved", "load", "advance", "missed")
+                   for e in scenario["expect"])):
+        parts.append("a world save")
+    if any("save" in step and "controller" in step for step in scenario["timeline"]):
+        parts.append("a snapshot of one controller among several")
     return parts
+
+
+def has_scene(scenario: dict) -> bool:
+    """Whether the scenario's world is a scene: its saves are world saves (§14.6)."""
+    return "scene" in scenario.get("world", {}) or "scene" in scenario.get("pack", {})
+
+
+def written_world_saves(scenario: dict) -> list:
+    """The documents a scene scenario writes in its timeline, as `load` or
+    `advance` values. The format does not validate them: a scenario may hold one a
+    runtime must refuse."""
+    if not has_scene(scenario):
+        return []
+    return [step[key] for step in scenario["timeline"] for key in ("load", "advance")
+            if isinstance(step.get(key), dict)]
 
 
 def controller_entries(scenario: dict) -> list:
@@ -386,6 +412,20 @@ def engine_problems(scenario: dict, genres: Path | None = None) -> list:
         placements = scene.get("Placements", [])
         controllers = [p.get("InstanceId") for p in placements]
         anchored = {p.get("InstanceId") for p in placements if "Position" in p}
+        # An instance a written world save creates that is no placement: its
+        # InstanceId names a controller from the load on (README, "World saves").
+        # Kept out of the duplicate check: a written document lists ids again.
+        spawned = []
+        for document in written_world_saves(scenario):
+            entries = document.get("Instances")
+            for entry in entries if isinstance(entries, list) else []:
+                if not isinstance(entry, dict) or not isinstance(entry.get("Controller"), str):
+                    continue
+                handle = entry.get("InstanceId")
+                if isinstance(handle, str) and handle not in controllers + spawned:
+                    spawned.append(handle)
+                    if "Position" in entry:
+                        anchored.add(handle)
         regions = scene.get("Regions", [])
         if index is None:
             world = scenario["world"]
@@ -425,6 +465,8 @@ def engine_problems(scenario: dict, genres: Path | None = None) -> list:
                         "the timeline is empty and the duration is 0")
     for duplicate in sorted({c for c in controllers if controllers.count(c) > 1}):
         problems.append(f"duplicate controller id {duplicate!r}")
+    if scene is not None:
+        controllers = controllers + spawned
 
     def known(name, what):
         if name is not None and name not in controllers:
@@ -461,6 +503,8 @@ def engine_problems(scenario: dict, genres: Path | None = None) -> list:
     for number, expectation in enumerate(scenario["expect"], start=1):
         where = f"expect[{number}]"
         known(expectation.get("controller"), f"{where}: controller")
+        for entry in expectation.get("list", []) if expectation["check"] == "missed" else []:
+            known(entry.get("owner"), f"{where}: owner")
         if expectation.get("at", 0) > scenario["duration"]:
             problems.append(f"{where}: at t={expectation['at']} is past the "
                             f"scenario's duration")
@@ -642,6 +686,11 @@ def persistence_problems(scenario: dict) -> list:
         if "load" in step:
             if same_instant:
                 problems.append(f"{where}: a load is the last entry of its instant")
+        for key in ("load", "advance"):
+            if has_scene(scenario) and isinstance(step.get(key), dict) and \
+                    not isinstance(step[key].get("Instances"), list):
+                problems.append(f"{where}: a `{key}` in a scenario with a scene takes a world "
+                                f"save, a document with `Instances`")
         if "apply" in step and "remove_at" in step and any(
                 step["at"] <= load["at"] < step["remove_at"] for load in loads):
             problems.append(f"{where}: a removal after a load names a handle of the state "
@@ -1162,6 +1211,9 @@ def record_problems(expected: dict, observed: dict, rel_tol: float, abs_tol: flo
             # Left out asserts nothing; null asserts the record has none.
             if key in want:
                 problems += stream_check_problems(want[key], observed.get(key), "Stream")
+            continue
+        if key == "SourceLastValues" and key not in want:
+            # Left out asserts nothing (§14.3.2: written only for another instigator).
             continue
         if key not in want:
             if key in observed:
@@ -2085,12 +2137,13 @@ def numbers_equal(actual, expected, rel_tol: float = REL_TOL,
 
 
 def compare(expectation: dict, observed, rel_tol: float = REL_TOL,
-            abs_tol: float = ABS_TOL, sets=None) -> list:
+            abs_tol: float = ABS_TOL, sets=None, scenario: dict | None = None) -> list:
     """Differences between one expectation and its observation (empty = pass).
 
     The tolerances apply to attribute values and event times only; counts,
     outcomes, event names and booleans are always compared exactly. `sets` is the
     names of the Attribute Sets a snapshot of the scenario registers, in order.
+    `scenario` says what kind of document a `saved` check reads (`saved_problems`).
     """
     if not isinstance(observed, dict):
         return [f"observation must be an object, got {observed!r}"]
@@ -2160,7 +2213,8 @@ def compare(expectation: dict, observed, rel_tol: float = REL_TOL,
                 problems.append(f"{key}: expected {expectation.get(key)!r}, got "
                                 f"{observed.get(key)!r}")
     elif check == "saved":
-        problems += saved_problems(expectation, observed.get("document"), rel_tol, abs_tol, sets)
+        problems += saved_problems(expectation, observed.get("document"), rel_tol, abs_tol, sets,
+                                   scenario)
     elif check == "advance":
         for key in ("outcome", "reason"):
             if observed.get(key) != expectation.get(key):
@@ -2223,9 +2277,44 @@ def grants_equal(want: list, got) -> bool:
 
 
 def saved_problems(expectation: dict, document, rel_tol: float, abs_tol: float,
-                   sets=None) -> list:
-    """Differences between a `saved` check and the document a runtime wrote."""
-    problems = document_problems(document)
+                   sets=None, scenario: dict | None = None) -> list:
+    """Differences between a `saved` check and the document a runtime wrote.
+
+    `scenario` says what the document is. In a scenario with a scene it is a world
+    save (§14.6): checked by `world_document_problems`, then read whole, or, with
+    `controller`, on that instance's `Snapshot`. With several controllers and no
+    scene it is the snapshot of the controller its `save` names. Otherwise, and
+    without `scenario`, it is the snapshot of the one controller."""
+    if scenario is not None and has_scene(scenario):
+        problems = world_document_problems(document, scenario)
+        if problems:
+            return problems
+        if "controller" not in expectation:
+            return world_key_problems(expectation, document, rel_tol, abs_tol)
+        entry = next((e for e in document["Instances"]
+                      if e["InstanceId"] == expectation["controller"]), None)
+        if entry is None:
+            return [f"the world save lists no instance {expectation['controller']!r}"]
+        snapshot = entry["Snapshot"]
+        problems = snapshot_problems(expectation, snapshot, rel_tol, abs_tol,
+                                     inline_sets(scenario, entry), entry["InstanceId"])
+        if "regions" in expectation:
+            problems += region_problems(expectation["regions"], snapshot)
+        return problems
+    owner = OWNER
+    if scenario is not None and "controllers" in scenario.get("world", scenario.get("pack", {})):
+        owner = next(step.get("controller") for step in scenario["timeline"]
+                     if step.get("save") == expectation["save"])
+        if sets is None:
+            sets = inline_sets(scenario, {"InstanceId": owner})
+    return snapshot_problems(expectation, document, rel_tol, abs_tol, sets, owner)
+
+
+def snapshot_problems(expectation: dict, document, rel_tol: float, abs_tol: float,
+                      sets, owner: str) -> list:
+    """Differences between the snapshot keys of a `saved` check and one snapshot,
+    owned by `owner`."""
+    problems = document_problems(document, owner)
     if problems:
         return problems
     names = [s["Name"] for s in document["AttributeSets"]]
@@ -2290,6 +2379,161 @@ def saved_problems(expectation: dict, document, rel_tol: float, abs_tol: float,
             for number, (w, g) in enumerate(zip(want, got)):
                 problems += [f"effects[{number}] ({w['EffectClass']}): {p}"
                              for p in record_problems(w, g, rel_tol, abs_tol)]
+    return problems
+
+
+def inline_sets(scenario: dict, entry: dict):
+    """The Attribute Sets a snapshot of one controller of an inline world holds: one
+    set named `attributes`, with the attributes of the controller's entry or of its
+    configuration (README, "World saves"). None for a pack world, whose sets are its
+    controller's."""
+    world = scenario.get("world")
+    if world is None:
+        return None
+    handle = entry["InstanceId"]
+    for declared in world.get("controllers", []):
+        if declared["id"] == handle:
+            return [(ATTRIBUTE_SET, [a["Name"] for a in declared["attributes"]])]
+    name = entry.get("Controller")
+    for placement in world.get("scene", {}).get("Placements", []):
+        if placement["InstanceId"] == handle:
+            name = placement["Controller"]
+    for configuration in world.get("configurations", []):
+        if configuration["name"] == name:
+            return [(ATTRIBUTE_SET, [a["Name"] for a in configuration["attributes"]])]
+    return None
+
+
+_WORLD_SAVE_VALIDATOR = None
+
+
+def world_save_validator() -> Draft7Validator:
+    global _WORLD_SAVE_VALIDATOR
+    if _WORLD_SAVE_VALIDATOR is None:
+        schema = load_json(WORLD_SAVE_SCHEMA)
+        Draft7Validator.check_schema(schema)
+        _WORLD_SAVE_VALIDATOR = Draft7Validator(schema)
+    return _WORLD_SAVE_VALIDATOR
+
+
+def world_document_problems(document, scenario: dict, genres: Path | None = None) -> list:
+    """What makes a world save a runtime reported not a save of the scenario's world
+    (§14.6, §14.4.1, README "World saves"): it does not validate against
+    `schemas/world_save.json`; its `Scene` is not the scene's `Name`; it lists an
+    `InstanceId` twice; a snapshot breaks a rule of `document_problems` with its
+    `InstanceId` as owner; a running record has no `ActivationOrder`, or two share
+    one; a placement's entry has `Controller` or `Team`; another entry has no
+    `Controller` that names a configuration. Empty for a well-formed world save."""
+    errors = sorted(world_save_validator().iter_errors(document), key=lambda e: list(e.path))
+    if errors:
+        where = "/".join(str(p) for p in errors[0].path) or "(root)"
+        return [f"the world save does not validate against schemas/world_save.json at "
+                f"{where}: {errors[0].message}"]
+    scene, index, _ = scene_of(scenario, genres)
+    problems = []
+    if scene is not None and document["Scene"] != scene["Name"]:
+        problems.append(f"Scene is {document['Scene']!r}, expected {scene['Name']!r}")
+    placements = {p.get("InstanceId") for p in (scene or {}).get("Placements", [])}
+    if index is None:
+        configurations = {c["name"] for c in scenario.get("world", {}).get("configurations", [])}
+    else:
+        configurations = set(index.get("gameplay_controller", {}))
+    ids = [entry["InstanceId"] for entry in document["Instances"]]
+    for duplicate in sorted({i for i in ids if ids.count(i) > 1}):
+        problems.append(f"InstanceId {duplicate!r} is listed twice")
+    ranks = []
+    for entry in document["Instances"]:
+        handle, snapshot = entry["InstanceId"], entry["Snapshot"]
+        problems += [f"instance {handle!r}: {p}" for p in document_problems(snapshot, handle)]
+        if handle in placements:
+            problems += [f"instance {handle!r} is a placement and has {key}"
+                         for key in ("Controller", "Team") if key in entry]
+        elif entry.get("Controller") not in configurations:
+            problems.append(f"instance {handle!r} is no placement and names no configuration "
+                            f"with Controller ({entry.get('Controller')!r})")
+        for record in snapshot["ActiveEffects"]:
+            if queue_index(record) > 0:
+                continue
+            if "ActivationOrder" not in record:
+                problems.append(f"instance {handle!r}: running record {record['Handle']} has "
+                                f"no ActivationOrder")
+            else:
+                ranks.append(record["ActivationOrder"])
+    if len(set(ranks)) != len(ranks):
+        problems.append("two running records share an ActivationOrder")
+    return problems
+
+
+def world_key_problems(expectation: dict, document: dict, rel_tol: float,
+                       abs_tol: float) -> list:
+    """Differences between the world keys of a `saved` check and a well-formed world
+    save: `time`, `instances`, `order`, `copies`, `capture_timestamp`."""
+    problems = []
+    if "time" in expectation and not numbers_equal(document["Time"], expectation["time"],
+                                                   rel_tol, abs_tol):
+        problems.append(f"time: expected {expectation['time']!r}, got {document['Time']!r}")
+    if "instances" in expectation:
+        want, got = expectation["instances"], document["Instances"]
+        if [w["id"] for w in want] != [g["InstanceId"] for g in got]:
+            problems.append(f"instances: expected {[w['id'] for w in want]}, got "
+                            f"{[g['InstanceId'] for g in got]}")
+        else:
+            for w, g in zip(want, got):
+                where = f"instances {w['id']!r}"
+                if "position" in w:
+                    have = g.get("Position")
+                    if w["position"] is None:
+                        if have is not None:
+                            problems.append(f"{where}: Position is {have!r}, expected none")
+                    elif have is None or not all(numbers_equal(h, p, rel_tol, abs_tol)
+                                                 for h, p in zip(have, w["position"])):
+                        problems.append(f"{where}: Position is {have!r}, expected "
+                                        f"{w['position']!r}")
+                for key, member in (("controller", "Controller"), ("team", "Team")):
+                    if g.get(member) != w.get(key):
+                        problems.append(f"{where}: {member} is {g.get(member)!r}, expected "
+                                        f"{w.get(key)!r}")
+    if "order" in expectation:
+        running = sorted(((r["ActivationOrder"], e["InstanceId"], r["EffectClass"])
+                          for e in document["Instances"] for r in e["Snapshot"]["ActiveEffects"]
+                          if queue_index(r) == 0), key=lambda item: item[0])
+        got = [{"controller": c, "effect": n} for _, c, n in running]
+        if got != expectation["order"]:
+            problems.append(f"order: expected {expectation['order']!r}, got {got!r}")
+    if "copies" in expectation:
+        copies = any("CurrentValue" in a for e in document["Instances"]
+                     for s in e["Snapshot"]["AttributeSets"] for a in s["Attributes"])
+        if copies is not expectation["copies"]:
+            problems.append(f"copies: expected {expectation['copies']!r}, got {copies!r}")
+    if "capture_timestamp" in expectation:
+        # A world capture writes its CaptureTimestamp on the world save and on every
+        # snapshot in it, the same value, or none anywhere (§14.6, §14.5).
+        want = expectation["capture_timestamp"]
+        held = [("the world save", document.get("CaptureTimestamp"))]
+        held += [(f"instance {e['InstanceId']!r}", e["Snapshot"].get("CaptureTimestamp"))
+                 for e in document["Instances"]]
+        for where, have in held:
+            if (want is None) != (have is None) or (
+                    want is not None and not numbers_equal(have, want, rel_tol, abs_tol)):
+                problems.append(f"capture_timestamp: expected {want!r} on {where}, got {have!r}")
+    return problems
+
+
+def region_problems(want: list, snapshot: dict) -> list:
+    """Differences between the `regions` of a `saved` check and a snapshot's
+    `Regions` (absent read as none). A handle a membership names is read as the
+    position, from 0, of the record of `ActiveEffects` that has it."""
+    positions = {r["Handle"]: n for n, r in enumerate(snapshot["ActiveEffects"])}
+    got, problems = [], []
+    for membership in snapshot.get("Regions", []):
+        missing = [h for h in membership["AppliedEffects"] if h not in positions]
+        if missing:
+            problems.append(f"regions: {membership['Region']!r} names handle(s) {missing} that "
+                            f"no record has")
+        got.append({"Region": membership["Region"],
+                    "AppliedEffects": [positions.get(h) for h in membership["AppliedEffects"]]})
+    if got != want:
+        problems.append(f"regions: expected {want!r}, got {got!r}")
     return problems
 
 
@@ -3105,7 +3349,7 @@ def run(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None, results=None,
         for number, (expectation, observed) in enumerate(
                 zip(scenario["expect"], observations), start=1):
             checks += 1
-            for problem in compare(expectation, observed, rel_tol, abs_tol, sets):
+            for problem in compare(expectation, observed, rel_tol, abs_tol, sets, scenario):
                 failures.append(f"{sid}: expect[{number}] ({where_of(expectation)}): "
                                 f"{problem}")
     return {"scenarios": len(scenarios), "checks": checks, "failures": failures, "hint": hint}
