@@ -1057,14 +1057,10 @@ struct EffectSpec {
 
   /** SetByCaller magnitude overrides */
   SetByCallerMagnitudes: Map<string, float>;
-
-  /** Duration override (if any) */
-  DurationOverride?: float;
-
-  /** Period override (if any) */
-  PeriodOverride?: float;
 }
 ----
+
+The duration and the period of an application are those of the effect's definition: its `Duration` is evaluated once, at application, as §9.2 and §9.4.2 say (a `SetByCaller` `Duration` reads its key from `SetByCallerMagnitudes`), and its `Period` schedules executions as §9.3 says. A spec carries no override of either.
 
 ===== Level (normative)
 
@@ -1115,7 +1111,7 @@ struct EffectContext {
 }
 ----
 
-An application made with no instigator named is self-applied: the target GC is its instigator, as for a scene instance's startup effects (§18.2). Only a region-applied effect has no instigator (§17.4). When the instigator GC no longer exists, every late `Source` read keeps its last value (§9.4.2; §4.3 step 2 says when) and a cue notification has no instigator (§12.4).
+An application made with no instigator named is self-applied: the target GC is its instigator, as for a scene instance's startup effects (§18.2). Only a region-applied effect is applied with no instigator (§17.4); an instance can also lose its instigator later, when that GC no longer exists (§4.3 step 2). When the instigator GC no longer exists, every late `Source` read keeps its last value (§9.4.2; §4.3 step 2 says when) and a cue notification has no instigator (§12.4).
 
 ===== Handle Patterns
 
