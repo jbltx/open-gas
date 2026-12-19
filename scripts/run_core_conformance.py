@@ -313,7 +313,19 @@ def engine_parts(scenario: dict) -> list:
         parts.append("a region evaluation")
     if any("destroy" in step for step in scenario["timeline"]):
         parts.append("a `destroy` entry")
+    if any("seed" in c for c in controller_entries(scenario)):
+        parts.append("a controller `seed`")
+    if any("activate" in step and "seed" in step for step in scenario["timeline"]):
+        parts.append("a `seed` on an `activate` entry")
     return parts
+
+
+def controller_entries(scenario: dict) -> list:
+    """The entries that declare a controller and may give it a `seed`: the
+    `controllers` of a world and the `configurations` of a scene. A pack world
+    gives no Seed: its effects with `Executions` are refused."""
+    world = scenario.get("world", {})
+    return world.get("controllers", []) + world.get("configurations", [])
 
 
 def scene_of(scenario: dict, genres: Path | None = None) -> tuple:
@@ -357,6 +369,12 @@ def engine_problems(scenario: dict, genres: Path | None = None) -> list:
     if not engine_parts(scenario):
         return []
     problems = []
+    seeds = [(f"controller {c.get('id', c.get('name'))!r}", c["seed"])
+             for c in controller_entries(scenario) if "seed" in c]
+    seeds += [(f"timeline[{number}]", step["seed"])
+              for number, step in enumerate(scenario["timeline"]) if "seed" in step]
+    problems += [f"{where}: seed {seed} is above 2^64 - 1" for where, seed in seeds
+                 if int(seed) > S.Stream.MASK64]
     declared = scenario.get("world", scenario.get("pack")).get("controllers", [])
     controllers = [c["id"] for c in declared]
     # Controllers with an anchor: a `move` names one of them.

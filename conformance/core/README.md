@@ -42,7 +42,7 @@ renumbered, and its file is `<id>.json`.
 | **S** | Saves and restores: the snapshot a capture writes (record order, remaining duration, period phase, `ExecutionCount`, queue positions, the level of a merge, no generated effect), a capture that closes its instant, and a restore that executes nothing again, keeps the handles, never issues one twice, stores Base Values verbatim and generates the owned tags again; a load of a document written in the scenario, accepted or refused with each reason one controller can show, a refused load that changes nothing, and the snapshot of a pack world. `S45` to `S53` save grants: the grants no instance holds and the grant handles of each record, a waiting record that holds none, grant order and grant handles kept by a restore, and the load refusals about grant handles. `S54` to `S68` advance a document (§14.5): an advance by 0 and a refused one, the copies an expiry removes, starts at one instant in their predecessors' order, a starter's execution on application, a starter that also expires, executions due at an expiry and at the end of the gap, thirty days in one entry, the order of the list, the `ActivationOrder` of a starter, the clock reading, an advanced save that goes on as live play, the last handles an advance writes, and an advance that does not check the owner a load checks. `S69` to `S76` save random streams (§14.3.6): a restored instance and a restored controller stream that go on where they were, a waiting record that holds its seed with `Draws` 0, a written record's stream installed as written and a document without `Stream` that leaves the controller stream as it was, the load refusals about streams (a record without its `Stream`, a `Stream` on an effect that does not draw, an unknown `Profile`, a `State` above 64 bits), and an advance that lists the executions of a `Roll` effect and leaves every `Stream` as saved | §9.9, §14 |
 | **H** | Abilities granted by an effect: a grant made when an instance becomes active and removed when it ends, the entry's level, one set of grants per running instance under each execution policy, no grant from a waiting, failed or capped application, grant order across configuration, title-code and effect grants, a second grant of an ability already held, the order of one instant, and the grant of an instance that executes on application (`H15`) | §4.5, §8.1, §9.3, §9.6, §9.8 |
 | **D** | Random draws: a controller stream from `world.seed`, a derived seed taken by each application of an effect with `Executions` before the application tests (a rejected, queued or merged application included), one effect stream per instance that every execution continues, one per Instant application, a waiting instance that keeps the seed it took, a merged application whose seed is unused; `D07` and `D08` an execution that writes its `Modifiers`, then its results, in one Base Value write clamped once. A save of a world that draws is series S (`S69` to `S76`), and series D takes part in the round-trip and advance passes | §9.1, §9.5, §9.5.1, §9.6 |
-| **E** | Scenarios that use an [engine part](#engine-parts). Kept in `../engine/`; this corpus holds none | §8, §9.4.2, §10, §17, §18 |
+| **E** | Scenarios that use an [engine part](#engine-parts). Kept in `../engine/`; this corpus holds none. `E62` to `E67` pin the streams of activations and of several controllers, `E68` the clamp order of one Base Value write | §5.2, §8, §9.4.2, §9.5, §10, §17, §18 |
 
 `manifest.json` lists every scenario id. The runner requires the directory to hold
 exactly those files plus `README.md`, `format.schema.json` and `manifest.json`, so a
@@ -132,8 +132,9 @@ Exactly one of `world` and `pack`.
   Sub 0 (§9.5 rule 3). Required when an effect of the world has `Executions`; allowed
   without, and then nothing draws from it. A world without `seed` still has a
   controller stream, of a Seed the runtime picks (§9.5 rule 5): the reference picks
-  `0`. No scenario names that stream's state. One controller only: a world with
-  `controllers` or a `scene` has no `seed`, so it has no `Executions` either.
+  `0`. No scenario names that stream's state. One controller only: with
+  `controllers` or a `scene` each controller has its own `seed`, an
+  [engine part](#random-streams-of-several-controllers-and-of-activations).
 - An effect's `Executions`: a list of `{"Roll": {"Attribute", "Min", "Max",
   "Scale"}}`. `Roll` is the one calculation the format defines. On each execution it
   draws `NextInt(Min, Max)` from `context.RNG` (the instance's effect stream; `Min`
@@ -545,6 +546,7 @@ A timeline entry is an application (`apply`) or an activation (`activate`):
 | `target` | Optional. The target given to `TryActivateAbilityByName` (§4.5): the supplied target of §10.8, and the target of the §8.3 range check. |
 | `id` | Optional handle that expectations refer to. |
 | `cancel_at` | Optional. When the attempt this entry started is cancelled (`CancelAbility`). Nothing happens if the attempt was rejected or the ability has already ended. |
+| `seed` | Optional. The `PredictionKey.Seed` of the attempt, `Sub` 0: see [Random streams of several controllers and of activations](#random-streams-of-several-controllers-and-of-activations). |
 | `comment` | What the entry stands for. |
 
 Two checks:
@@ -690,6 +692,36 @@ and `startup_effects` name effects, that a `move` names a controller with a posi
 the move-then-evaluate rule, and that a `scene` check stands alone.
 `test_core_conformance.py` also checks that every inline scene of the corpus is a valid
 `scene` entity (`schemas/scene.yaml`).
+
+### Random streams of several controllers and of activations
+
+Two keys give Seeds where the single-controller `world.seed` cannot (§9.5 rules 3
+and 5). Both are written as `world.seed` is, unsigned 64-bit decimal text, and both
+are engine parts.
+
+- **A `seed` per controller.** Each entry of `world.controllers`, and each
+  configuration of `world.configurations`, may have a `seed`: the Seed the controller is given when it is created. Its controller stream
+  is the stream of that Seed and Sub 0. Placements of one configuration share its
+  Seed, so a scene whose controllers need different Seeds names one configuration
+  for each. In a world whose effects have `Executions`, every controller has a
+  `seed`: the schema requires it on each `world.controllers` entry and on each
+  configuration. A world with `controllers` or a `scene` has no `world.seed`.
+  A pack world has no effect with `Executions` (they are refused), so it gives no
+  Seed: `seed` exists on `world.seed`, on `world.controllers` entries and on
+  `world.configurations` entries only.
+- **A `seed` on an `activate` entry.** The `PredictionKey.Seed` of the attempt, with
+  `Sub` 0: its activation stream is the stream of (Seed, 0). Without it the attempt
+  has no `PredictionKey`, and takes a derived seed from its controller's stream at
+  the start of Commit (§9.5 rule 3). A `seed` on any other entry is invalid.
+  An `activate` entry with a `seed` either has a `handle`, or names an ability its
+  controller holds by exactly one grant at that instant; a scenario does not use a
+  `seed` otherwise, since the entry would not say which attempt holds the stream.
+
+Which stream gives an effect its seed follows §9.5 rule 3: an application a Commit or
+a task of an activation makes takes it from that activation's stream, every other
+application (by the host, by a region, by a startup effect) from the target's
+controller stream. `E62` to `E67` pin it. The runner refuses a `seed` above
+2^64 − 1.
 
 ### Destroying a controller
 
@@ -1173,6 +1205,7 @@ for the reference implementation, not for the format: see [Engine parts](#engine
   of one controller's document (§14.5, [the advance pass](#the-advance-pass)), world
   saves (§14.6) and the world-save half of §14.5, region memberships in a snapshot,
   and abilities active at a capture. Random streams of one controller are in the
-  format (`S69` to `S76`); the activation streams of abilities are engine parts.
+  format (`S69` to `S76`); the streams of several controllers and the activation
+  streams of abilities are engine parts (`../engine/` `E62` to `E67`).
 - **Update-step independence** is required of a runtime (step 2 above) but cannot be
   expressed in a scenario; test it by running the corpus at several step sizes.
