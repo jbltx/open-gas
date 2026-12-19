@@ -28,7 +28,7 @@
                 {"if": {"required": ["apply"]}, "then": {"required": ["target"]}},
                 {"if": {"required": ["activate"]}, "then": {"required": ["controller"]}},
                 {"if": {"required": ["trigger"]}, "then": {"required": ["controller"]}},
-                {"not": {"anyOf": [{"required": ["save"]}, {"required": ["restore"]}, {"required": ["load"]}, {"required": ["grant"]}, {"required": ["ungrant"]}]}}
+                {"not": {"anyOf": [{"required": ["grant"]}, {"required": ["ungrant"]}]}}
               ]
             }
           },
@@ -36,7 +36,7 @@
             "items": {
               "if": {"properties": {"check": {"enum": ["state", "executions", "events", "affordable", "active"]}}},
               "then": {"required": ["controller"]},
-              "else": {"properties": {"check": {"not": {"enum": ["saved", "load", "grants", "ungrant"]}}}}
+              "else": {"properties": {"check": {"not": {"enum": ["grants", "ungrant"]}}}}
             }
           }
         }
@@ -53,7 +53,71 @@
               }
             }
           },
-          "expect": {"items": {"not": {"required": ["controller"]}}}
+          "expect": {
+            "items": {
+              "not": {"required": ["controller"]},
+              "if": {"properties": {"check": {"const": "saved"}}},
+              "then": {
+                "not": {"anyOf": [{"required": ["time"]}, {"required": ["instances"]}, {"required": ["order"]}, {"required": ["regions"]}]},
+                "properties": {"effects": {"items": {"required": ["InstigatorGC"], "properties": {"InstigatorGC": {"const": "controller"}}}}}
+              },
+              "else": {"properties": {"list": {"items": {"not": {"required": ["owner"]}}}}}
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "A scenario with a scene saves its world (14.6): a `save` is a world save and has no `controller`, and a `load` and an `advance` take a world save (the runner checks these entries). A `saved` check with `controller` reads that instance's snapshot; without it, the world save. Each entry of a `missed` list names its `owner`.",
+      "if": {
+        "anyOf": [
+          {"required": ["world"], "properties": {"world": {"required": ["scene"]}}},
+          {"required": ["pack"], "properties": {"pack": {"required": ["scene"]}}}
+        ]
+      },
+      "then": {
+        "properties": {
+          "expect": {
+            "items": {
+              "allOf": [
+                {
+                  "if": {"properties": {"check": {"const": "saved"}}, "required": ["controller"]},
+                  "then": {"not": {"anyOf": [{"required": ["time"]}, {"required": ["instances"]}, {"required": ["order"]}, {"required": ["copies"]}, {"required": ["capture_timestamp"]}, {"required": ["activation_order"]}, {"required": ["report"]}]}}
+                },
+                {
+                  "if": {"properties": {"check": {"const": "saved"}}, "not": {"required": ["controller"]}},
+                  "then": {"not": {"anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["stream"]}, {"required": ["last_handles"]}, {"required": ["regions"]}, {"required": ["activation_order"]}, {"required": ["report"]}]}}
+                },
+                {
+                  "if": {"properties": {"check": {"const": "missed"}}},
+                  "then": {"not": {"required": ["report"]}, "properties": {"list": {"items": {"required": ["owner"]}}}}
+                },
+                {
+                  "if": {"properties": {"check": {"const": "advance"}}},
+                  "then": {"not": {"required": ["issues_grant_handles"]}}
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "A scenario with several controllers and no scene saves one controller at a time: a `save` names it with `controller`, a `restore` puts it back, and there is no `load`, no `advance` and no `load`, `advance` or `missed` check (the runner checks these). A `saved` check reads the snapshot as with one controller.",
+      "if": {
+        "anyOf": [
+          {"required": ["world"], "properties": {"world": {"required": ["controllers"]}}},
+          {"required": ["pack"], "properties": {"pack": {"required": ["controllers"]}}}
+        ]
+      },
+      "then": {
+        "properties": {
+          "expect": {
+            "items": {
+              "if": {"properties": {"check": {"const": "saved"}}},
+              "then": {"not": {"anyOf": [{"required": ["controller"]}, {"required": ["time"]}, {"required": ["instances"]}, {"required": ["order"]}, {"required": ["regions"]}]}}
+            }
+          }
         }
       }
     },
@@ -107,28 +171,13 @@
           "expect": {"items": {"properties": {"check": {"not": {"enum": ["activation", "active", "ungrant"]}}}}}
         }
       }
-    },
-    {
-      "description": "An advance (14.5) is of one controller's document: a scenario with several controllers or a scene has no `advance` entry and no `advance` or `missed` check.",
-      "if": {
-        "anyOf": [
-          {"required": ["world"], "properties": {"world": {"anyOf": [{"required": ["controllers"]}, {"required": ["scene"]}]}}},
-          {"required": ["pack"], "properties": {"pack": {"anyOf": [{"required": ["controllers"]}, {"required": ["scene"]}]}}}
-        ]
-      },
-      "then": {
-        "properties": {
-          "timeline": {"items": {"not": {"required": ["advance"]}}},
-          "expect": {"items": {"properties": {"check": {"not": {"enum": ["advance", "missed"]}}}}}
-        }
-      }
     }
   ],
   "properties": {
     "id": {
-      "description": "Stable identifier; equals the file name without .json.",
+      "description": "Stable identifier; equals the file name without .json. Two digits, or three past 99.",
       "type": "string",
-      "pattern": "^[CBPXTMGSHDE][0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
+      "pattern": "^[CBPXTMGSHDE][0-9]{2,3}-[a-z0-9]+(-[a-z0-9]+)*$"
     },
     "series": {"enum": ["C", "B", "P", "X", "T", "M", "G", "S", "H", "D", "E"]},
     "title": {"type": "string", "minLength": 1},
@@ -143,7 +192,7 @@
     "world": {"$ref": "#/definitions/world"},
     "pack": {"$ref": "#/definitions/pack"},
     "timeline": {
-      "description": "Effect applications, ability grants, ability activations, moves, region evaluations, saves, restores and loads in time order. Entries sharing an instant are processed in file order; a save, a restore or a load is processed after every event due at its instant.",
+      "description": "Effect applications, ability grants, ability activations, moves, region evaluations, saves, restores, loads and advances in time order. Entries sharing an instant are processed in file order; a save, a restore or a load is processed after every event due at its instant.",
       "type": "array",
       "items": {"$ref": "#/definitions/step"}
     },
@@ -776,7 +825,7 @@
           "not": {
             "anyOf": [
               {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
-              {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
+              {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["cancel_at"]},
               {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]}, {"required": ["restore"]}, {"required": ["load"]},
               {"required": ["grant"]}, {"required": ["input"]}, {"required": ["ungrant_at"]}, {"required": ["trigger"]}, {"required": ["ungrant"]},
               {"required": ["handle"]}
@@ -913,7 +962,7 @@
           }
         },
         "controller": {
-          "description": "With `activate` or `trigger` and several controllers: the controller that activates, or on which the Input Action triggers.",
+          "description": "With `activate` or `trigger` and several controllers: the controller that activates, or on which the Input Action triggers. With `save` in a scenario with several controllers and no scene: the controller the snapshot is of.",
           "$ref": "#/definitions/id"
         },
         "seed": {
@@ -942,15 +991,15 @@
           "$ref": "#/definitions/id"
         },
         "save": {
-          "description": "Capture the controller (14.2) once every event due at this instant is processed, as a snapshot of this name. One controller only. It is the last entry of its instant, or is followed by a restore only.",
+          "description": "Capture once every event due at this instant is processed, as a document of this name: the controller as a snapshot (14.2) with one controller; the world as a WorldSave (14.6) in a scenario with a scene; with several controllers and no scene, the one `controller` names, alone, as a snapshot. It is the last entry of its instant, or is followed by advances and restores only.",
           "$ref": "#/definitions/id"
         },
         "restore": {
-          "description": "Replace the controller's state with the snapshot of this name (14.4), at this time, which is that of the save or later. One controller only. It is the last entry of its instant.",
+          "description": "Load the document of this name, at this time, which is that of the save or later: a snapshot replaces the state of the controller it was captured from (14.4), a world save replaces the world (14.6). It is the last entry of its instant.",
           "$ref": "#/definitions/id"
         },
         "advance": {
-          "description": "The document to advance (14.5): the name of a save, or of an earlier advance's `as`, or a GCSnapshot written in the scenario (a free object, as for `load`). The advance is made at this time, after every event due at it, and changes nothing in the controller. One controller only. It is the last entry of its instant, or is followed by advances and restores only.",
+          "description": "The document to advance (14.5): the name of a save, or of an earlier advance's `as`, or a document written in the scenario (a free object, as for `load`): a GCSnapshot with one controller, a WorldSave in a scenario with a scene, which advances as one document. The advance is made at this time, after every event due at it, and changes nothing in the world. Not with several controllers and no scene. It is the last entry of its instant, or is followed by advances and restores only.",
           "oneOf": [{"$ref": "#/definitions/id"}, {"type": "object"}]
         },
         "by": {
@@ -966,7 +1015,7 @@
           "type": "number"
         },
         "load": {
-          "description": "A GCSnapshot written in the scenario, which the runtime loads into the controller (14.4) at this time: accepted, or refused with a reason of 14.4.1 and nothing changed. A free object: the format does not validate it, so a scenario can hold a document a runtime must refuse. One controller only. It is the last entry of its instant, and it needs an `id`, which a `load` check names.",
+          "description": "A document written in the scenario, which the runtime loads at this time: a GCSnapshot into the controller with one controller (14.4), a WorldSave into the world in a scenario with a scene (14.6). Accepted, or refused with a reason of 14.4.1 and nothing changed. A free object: the format does not validate it, so a scenario can hold a document a runtime must refuse. Not with several controllers and no scene. It is the last entry of its instant, and it needs an `id`, which a `load` check names.",
           "type": "object"
         },
         "comment": {"type": "string"}
@@ -984,15 +1033,23 @@
       "additionalProperties": {"type": "integer", "minimum": 0}
     },
     "saved_record": {
-      "description": "An expected ActiveEffectRecord (14.3) with the schema's field names, QueueIndex written flat for ExecutionPolicyState. Every application of a one-controller scenario is self-applied, so InstigatorGC is the controller's fixed identity.",
+      "description": "An expected ActiveEffectRecord (14.3) with the schema's field names, QueueIndex written flat for ExecutionPolicyState. Every application of a one-controller scenario is self-applied, so InstigatorGC is the controller's fixed identity, `controller`. With several controllers or a scene it is the id of the instigator, and a record without one (a region's, 14.3.2) leaves it out.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["EffectClass", "DurationPolicy", "Level", "InstigatorGC"],
+      "required": ["EffectClass", "DurationPolicy", "Level"],
       "properties": {
         "EffectClass": {"$ref": "#/definitions/name"},
         "DurationPolicy": {"enum": ["HasDuration", "Infinite"]},
         "Level": {"type": "integer", "minimum": 1},
-        "InstigatorGC": {"const": "controller"},
+        "InstigatorGC": {"description": "Left out: the record has none.", "$ref": "#/definitions/id"},
+        "SourceLastValues": {"description": "The values the record keeps of its instigator for a late Source read (9.4.2, 14.3.2), each within the tolerance, exactly these keys. Left out: asserts nothing.", "$ref": "#/definitions/values"},
+        "CapturedAttributes": {
+          "description": "The values captured at application (14.3.2), by side, each within the tolerance. Left out: the record has none.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {"Source": {"$ref": "#/definitions/values"}, "Target": {"$ref": "#/definitions/values"}}
+        },
         "RemainingDuration": {"type": "number", "exclusiveMinimum": 0},
         "PeriodicState": {
           "type": "object",
@@ -1183,17 +1240,61 @@
           }
         },
         {
-          "description": "The snapshot a `save` entry wrote (14.2, 14.3): its Base Values, and its records in order, each compared field by field. One controller only.",
+          "description": "The document a `save` entry or an advance wrote (14.2, 14.3, 14.6): a snapshot, its Base Values and its records in order, each compared field by field; or a world save, read whole without `controller` and on the snapshot of one instance with it.",
           "type": "object",
           "additionalProperties": false,
           "required": ["check", "save"],
-          "oneOf": [{"allOf": [{"not": {"required": ["report"]}}], "anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["copies"]}, {"required": ["activation_order"]}, {"required": ["capture_timestamp"]}, {"required": ["last_handles"]}, {"required": ["stream"]}]}, {"required": ["report"], "not": {"anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["copies"]}, {"required": ["activation_order"]}, {"required": ["capture_timestamp"]}, {"required": ["last_handles"]}, {"required": ["stream"]}]}}],
+          "oneOf": [{"allOf": [{"not": {"required": ["report"]}}], "anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["copies"]}, {"required": ["activation_order"]}, {"required": ["capture_timestamp"]}, {"required": ["last_handles"]}, {"required": ["stream"]}, {"required": ["time"]}, {"required": ["instances"]}, {"required": ["order"]}, {"required": ["regions"]}]}, {"required": ["report"], "not": {"anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["copies"]}, {"required": ["activation_order"]}, {"required": ["capture_timestamp"]}, {"required": ["last_handles"]}, {"required": ["stream"]}, {"required": ["time"]}, {"required": ["instances"]}, {"required": ["order"]}, {"required": ["regions"]}]}}],
+          "allOf": [
+            {"if": {"anyOf": [{"required": ["time"]}, {"required": ["instances"]}, {"required": ["order"]}]}, "then": {"not": {"required": ["controller"]}}},
+            {"if": {"required": ["regions"]}, "then": {"required": ["controller"]}}
+          ],
           "properties": {
             "check": {"const": "saved"},
+            "controller": {"description": "In a scenario with a scene: the instance of the world save whose Snapshot the check reads, with the keys of a snapshot and `regions`.", "$ref": "#/definitions/id"},
+            "time": {"description": "A world save's Time, on the world's clock (14.6), within the tolerance.", "type": "number", "minimum": 0},
+            "instances": {
+              "description": "A world save's whole Instances list, in order. `position`: the anchor within the tolerance, null for no Position, left out asserts nothing. `controller` and `team`: exactly; left out, the entry has no Controller and no Team.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id"],
+                "properties": {
+                  "id": {"$ref": "#/definitions/id"},
+                  "position": {"oneOf": [{"$ref": "#/definitions/vec3"}, {"type": "null"}]},
+                  "controller": {"$ref": "#/definitions/name"},
+                  "team": {"type": "string", "minLength": 1}
+                }
+              }
+            },
+            "order": {
+              "description": "The running records of every snapshot of a world save, in ascending ActivationOrder, each by its instance and its EffectClass, exactly.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["controller", "effect"],
+                "properties": {"controller": {"$ref": "#/definitions/id"}, "effect": {"$ref": "#/definitions/name"}}
+              }
+            },
+            "regions": {
+              "description": "With `controller`: the snapshot's Regions in order, absent read as []. Each AppliedEffects entry is the position, from 0, of the record in ActiveEffects whose Handle the membership names.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["Region", "AppliedEffects"],
+                "properties": {
+                  "Region": {"$ref": "#/definitions/name"},
+                  "AppliedEffects": {"type": "array", "items": {"type": "integer", "minimum": 0}}
+                }
+              }
+            },
             "report": {"description": "The observation is reported and asserts nothing by itself: the runner compares it with other observations of the run (the advance pass). In place of the asserted values.", "const": true},
-            "copies": {"description": "Whether the document holds CurrentValue copies (14.2, 14.5).", "type": "boolean"},
+            "copies": {"description": "Whether the document holds CurrentValue copies (14.2, 14.5); for a world save, whether any of its snapshots does.", "type": "boolean"},
             "activation_order": {"description": "true: every running record carries an ActivationOrder; false: none does (14.3.5).", "type": "boolean"},
-            "capture_timestamp": {"description": "The document's CaptureTimestamp; null: it has none (14.5).", "type": ["number", "null"]},
+            "capture_timestamp": {"description": "The document's CaptureTimestamp; null: it has none (14.5). For a world save: it and every one of its snapshots have this value, or, null, none has one.", "type": ["number", "null"]},
             "last_handles": {"description": "The document's LastEffectHandle (effect) and LastGrantHandle (grant) (14.5): an integer, the value written, or null, the member is absent. A key left out asserts nothing.", "type": "object", "additionalProperties": false, "minProperties": 1, "properties": {"effect": {"type": ["integer", "null"], "minimum": 1}, "grant": {"type": ["integer", "null"], "minimum": 1}}},
             "stream": {"description": "The snapshot's Stream, the controller stream (14.3.6): its State and Draws. Left out: asserts nothing. A scenario whose world has no `seed` does not assert it: that Seed is the runtime's choice (9.5 rule 5).", "$ref": "#/definitions/saved_stream"},
             "save": {"$ref": "#/definitions/id"},
@@ -1213,7 +1314,7 @@
               }
             },
             "effects": {
-              "description": "Every record of ActiveEffects, in order. A field a record leaves out must be absent from the document, except Handle, ActivationOrder and SourceLastValues, which are not written here, and Stream, which then asserts nothing.",
+              "description": "Every record of ActiveEffects, in order. A field a record leaves out must be absent from the document, except Handle and ActivationOrder, which are not written here, and Stream and SourceLastValues, which then assert nothing.",
               "type": "array",
               "items": {"$ref": "#/definitions/saved_record"}
             },
@@ -1221,7 +1322,7 @@
           }
         },
         {
-          "description": "What a `load` entry did (14.4, 14.4.1): `loaded` when the document replaced the controller's state, `refused` with the reason the runtime reported when it changed nothing. One controller only.",
+          "description": "What a `load` entry did (14.4, 14.4.1, 14.6): `loaded` when the document replaced the controller's state, or the world, `refused` with the reason the runtime reported when it changed nothing.",
           "type": "object",
           "additionalProperties": false,
           "required": ["check", "id", "outcome"],
@@ -1237,7 +1338,7 @@
           "else": {"not": {"required": ["reason"]}}
         },
         {
-          "description": "What an `advance` entry did (14.5): `advanced`, or `refused` (no list, nothing changed), with the 14.4.1 reason when the document check refused it and none for an elapsed time that is negative. One controller only.",
+          "description": "What an `advance` entry did (14.5): `advanced`, or `refused` (no list, nothing changed), with the 14.4.1 reason when the document check refused it and none for an elapsed time that is negative. Not with several controllers and no scene; no `issues_grant_handles` in a scenario with a scene.",
           "type": "object",
           "additionalProperties": false,
           "required": ["check", "as", "outcome"],
@@ -1254,7 +1355,7 @@
           "else": {"not": {"required": ["issues_grant_handles"]}}
         },
         {
-          "description": "The list an `advance` entry returned (14.5 MissedExecutions): one entry per instance with at least one listed execution, in the order the instances became active. One controller only.",
+          "description": "The list an `advance` entry returned (14.5 MissedExecutions): one entry per instance with at least one listed execution, in the order the instances became active. In a scenario with a scene it is one list for the world save, across controllers, and each entry has `owner`. Not with several controllers and no scene.",
           "type": "object",
           "additionalProperties": false,
           "required": ["check", "as"],
@@ -1270,6 +1371,7 @@
                 "additionalProperties": false,
                 "required": ["effect", "apply", "first_at", "period", "count", "on_application"],
                 "properties": {
+                  "owner": {"description": "In a scenario with a scene: the controller the entry's Owner names. Required there, absent with one controller.", "$ref": "#/definitions/id"},
                   "effect": {"description": "The EffectClass of the entry's Record.", "$ref": "#/definitions/name"},
                   "apply": {"description": "The `id` of the `apply` entry whose application made the instance; null for an instance no timeline entry applied (a startup effect's, or a record of a document written in the scenario).", "oneOf": [{"$ref": "#/definitions/id"}, {"type": "null"}]},
                   "first_at": {"description": "FirstAt: the tick time after the capture of the first listed execution, not a scenario time.", "type": "number", "exclusiveMinimum": 0},

@@ -78,12 +78,29 @@
         "events": {
           "items": {
             "required": [
-              "controller",
               "states"
             ],
             "not": {
               "required": [
                 "state"
+              ]
+            },
+            "if": {
+              "properties": {
+                "event": {
+                  "enum": [
+                    "saved",
+                    "restored",
+                    "loaded",
+                    "refused",
+                    "advanced"
+                  ]
+                }
+              }
+            },
+            "else": {
+              "required": [
+                "controller"
               ]
             }
           }
@@ -223,7 +240,7 @@
           "type": "string"
         },
         "save": {
-          "description": "The name of the snapshot, for `saved` (the capture wrote it) and `restored` (the restore read it).",
+          "description": "The name of the document, a snapshot or a world save, for `saved` (the capture wrote it) and `restored` (the restore read it).",
           "type": "string"
         },
         "load": {
@@ -251,7 +268,7 @@
           "minimum": 0
         },
         "controller": {
-          "description": "Several controllers: the controller the effect is on, that owns the ability, that moved, that entered or left the region, or that was destroyed.",
+          "description": "Several controllers: the controller the effect is on, that owns the ability, that moved, that entered or left the region, or that was destroyed. For `saved`, `restored`, `loaded`, `refused` and `advanced`: the controller of a snapshot of one controller; absent for a world save, which is of the world.",
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]*$"
         },
@@ -260,7 +277,7 @@
           "$ref": "#/definitions/state"
         },
         "states": {
-          "description": "Several controllers: the state of every controller after the event. A controller that is not created yet (the event is a startup effect of a controller declared before it) has its `initial_states` entry. A destroyed controller, from its `destroyed` event on, has its final state: Base Values as both `current` and `base`, no tags, no grants, no `position`, and `regions: []` in a scene.",
+          "description": "Several controllers: the state of every controller after the event. After a `restored` or `loaded` event of a world save, exactly the instances the document lists: an instance that is no placement appears there, and an identity the load ended and the document does not list is absent from that event on. A controller that is not created yet (the event is a startup effect of a controller declared before it) has its `initial_states` entry. A destroyed controller, from its `destroyed` event on, has its final state: Base Values as both `current` and `base`, no tags, no grants, no `position`, and `regions: []` in a scene.",
           "type": "object",
           "minProperties": 1,
           "propertyNames": {

@@ -648,6 +648,26 @@ def expect_engine_failure(label, scenario_id, change, *needles):
     text = "\n".join(problems)
     check(label, bool(problems) and all(n in text for n in needles), f"got {problems[:3]!r}")
 check("an untouched copy of the engine corpus loads", engine_broken(lambda corpus: None) == [])
+# Ids are in numeric order: by series letter, then by number, so `E100` follows `E69`.
+def three_digit_id(first):
+    def mutate(corpus):
+        source = "E69-a-saved-state-with-a-cycle-is-refused"
+        scenario = json.loads((corpus / f"{source}.json").read_text(encoding="utf-8"))
+        scenario["id"] = "E100-a-three-digit-id"
+        (corpus / "E100-a-three-digit-id.json").write_text(json.dumps(scenario), encoding="utf-8")
+        manifest = json.loads((corpus / "manifest.json").read_text(encoding="utf-8"))
+        if first:
+            manifest["scenarios"].insert(manifest["scenarios"].index(source), scenario["id"])
+        else:
+            manifest["scenarios"].append(scenario["id"])
+        (corpus / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return mutate
+after = engine_broken(three_digit_id(False))
+check("a three-digit id after a two-digit one is in order: the corpus loads, and only "
+      "its missing results fail", bool(after) and all(p.startswith("E100-") for p in after),
+      f"got {after[:3]!r}")
+check("a three-digit id before a two-digit one is not",
+      any("sorted and unique" in p for p in engine_broken(three_digit_id(True))))
 BOLT = "E01-source-attribute-scales-an-instant"
 expect_engine_failure("with several controllers an application must name its target",
                       BOLT, lambda s: s["timeline"][1].pop("target"), "timeline/1")
@@ -1343,7 +1363,7 @@ check("an expiry on the instance's own execution is written so the two agree exa
 for scenario in saving:
     trace = traces[scenario["id"]]
     calls = [e for e in trace["events"] if "save" in e]
-    check(f"{scenario['id'][:3]}: the trace has one saved and one restored event, each naming "
+    check(f"{scenario['id'].split('-')[0]}: the trace has one saved and one restored event, each naming "
           f"its save and its timeline entry",
           [e["event"] for e in calls] == ["saved", "restored"]
           and [e["timeline"] for e in calls] == [i for i, step in enumerate(scenario["timeline"])
@@ -1545,10 +1565,12 @@ expect_failure("an application check does not name a save",
                edit(S05, lambda s: s["expect"].append(
                    {"check": "application", "id": "load", "outcome": "applied"})),
                "is a save, a restore or a load, not an application")
-expect_engine_failure("several controllers do not save (a world save is not in the format yet)",
-                      DUEL, lambda s: s["timeline"].append({"at": 2, "save": "x"}), "timeline/")
-expect_engine_failure("nor check a snapshot",
-                      DUEL, lambda s: s["expect"].append({"check": "saved", "save": "x", "base": {"A": 1}}),
+expect_engine_failure("several controllers and no scene save one controller, named with `controller`",
+                      DUEL, lambda s: s["timeline"].append({"at": 2, "save": "x"}),
+                      "names the controller it captures with `controller`")
+expect_engine_failure("and a `saved` check there names no controller: the snapshot is of one",
+                      DUEL, lambda s: s["expect"].append({"check": "saved", "save": "x", "controller": "hero",
+                                                          "base": {"A": 1}}),
                       "expect/")
 
 # A runtime's documents (--results).
@@ -1579,6 +1601,16 @@ check("a snapshot of another controller fails",
 failures = with_results(lambda r: document(r, S01)["AttributeSets"][0].update({"Name": "Default"}))
 check("an inline world's one Attribute Set is named attributes",
       len(failures) == 1 and "AttributeSets are ['Default'], expected ['attributes']" in failures[0],
+      f"got {failures!r}")
+# Without a Reference (an engine scenario of one controller), the inline world still names it.
+ONE_SAVED = next(s for s in scenarios if s["id"] == S01)
+renamed = copy.deepcopy(document(good, S01))
+renamed["AttributeSets"][0]["Name"] = "Default"
+failures = R.saved_problems(check_of_saved := next(e for e in ONE_SAVED["expect"] if e["check"] == "saved"),
+                            renamed, R.REL_TOL, R.ABS_TOL, None, ONE_SAVED)
+check("with one controller and no Reference, the inline world's set is still named attributes",
+      "AttributeSets are ['Default'], expected ['attributes']" in failures
+      and R.saved_problems(check_of_saved, document(good, S01), R.REL_TOL, R.ABS_TOL, None, ONE_SAVED) == [],
       f"got {failures!r}")
 failures = with_results(lambda r: document(r, S01)["ActiveEffects"][0]["PeriodicState"].update(
     {"ExecutionCount": 2.0}))
@@ -1639,7 +1671,7 @@ check("every refused document fails one check, the one its scenario names (14.4.
 
 # The trace: one `loaded` or `refused` event, naming the entry; a refused load
 # leaves the state as it was.
-for sid, scenario in sorted(LOADS.items()):
+for sid, scenario in sorted(LOADS.items(), key=lambda item: R.id_order(item[0])):
     # S71 loads twice: the first load is checked here, the second by its scenario.
     events = [e for e in traces[sid]["events"] if "load" in e][:1]
     position = next(i for i, st in enumerate(scenario["timeline"]) if "load" in st)
@@ -1649,7 +1681,7 @@ for sid, scenario in sorted(LOADS.items()):
     if want == "refused":
         index = traces[sid]["events"].index(events[0])
         ok = ok and events[0]["state"] == traces[sid]["events"][index - 1]["state"]
-    check(f"{sid[:3]}: the trace has one {want} event naming the load"
+    check(f"{sid.split('-')[0]}: the trace has one {want} event naming the load"
           + (", and the state after it is the state before" if want == "refused" else ""), ok,
           f"got {events}")
 check("a load emits no applied and no execution on application (S13)",
@@ -1781,10 +1813,10 @@ expect_failure("a wrong reason fails",
                "reason: expected 'malformed', got 'value-mismatch'")
 expect_engine_failure("several controllers do not load",
                       DUEL, lambda s: s["timeline"].append({"at": 2, "id": "x", "load": {}}),
-                      "timeline/")
+                      "several controllers and no scene has no `load`")
 expect_engine_failure("nor check a load",
                       DUEL, lambda s: s["expect"].append({"check": "load", "id": "x", "outcome": "loaded"}),
-                      "expect/")
+                      "several controllers and no scene has no `load` check")
 
 # A runtime's observations (--results).
 def load_observation(results, scenario_id):
@@ -2079,7 +2111,7 @@ check("or by the application whose instance holds it",
       engine_broken(edit(E03, lambda s: (targeted({"held_by": "x", "entry": 1})(s), next(
           st for st in s["timeline"] if "apply" in st).update({"id": "x"})))) == [])
 expect_engine_failure("a handle that names an unknown entry", E03, targeted({"held_by": "nope"}),
-                      "handle held_by 'nope' is not the id of a `apply` entry")
+                      "handle held_by 'nope' is not the id of an `apply` entry")
 expect_engine_failure("a handle names one grant one way", E03,
                       targeted({"position": 0, "held_by": "x"}), "timeline/")
 expect_failure("only an activation names a handle",
@@ -2402,7 +2434,7 @@ expect_engine_failure("an ungrant names a grant an instance holds, never by posi
                       lambda s: s["timeline"][2].update({"handle": {"position": 0}}), "timeline/2")
 expect_engine_failure("an ungrant's handle names an application", DROP,
                       lambda s: s["timeline"][2]["handle"].update({"held_by": "strike"}),
-                      "handle held_by 'strike' is not the id of a `apply` entry")
+                      "handle held_by 'strike' is not the id of an `apply` entry")
 expect_engine_failure("an ungrant names an ability of the world", DROP,
                       lambda s: s["timeline"][2].update({"ungrant": "Slash"}),
                       "ungrant names unknown ability 'Slash'")
@@ -3368,6 +3400,253 @@ check("and the round-trip pass on D05", D05 in failing, f"got {sorted(failing)}"
 mutation("a controller stream not restored fails S71 (the next application takes the wrong seed)",
          E, "restore", keep_controller_stream, S71)
 check("the reference is left as it was", R.run(CORPUS, GENRES)["failures"] == [])
+
+print("== World saves (14.6) and one controller's snapshot among several ==")
+# The format writes a world save in a scenario with a scene, and a snapshot of one
+# controller with several controllers and no scene. The engine corpus has none yet:
+# these cases write them into copies of E01 and E23.
+STARTER = "S58-a-starter-executes-on-application"
+SAVED_ONE = "S01-a-round-trip-mid-period"
+def check_of(scenario, kind):
+    return next(e for e in scenario["expect"] if e["check"] == kind)
+expect_engine_failure("a `save` without `controller` needs a scene",
+                      BOLT, lambda s: s["timeline"].append({"at": 4, "save": "s"}),
+                      "timeline[4]: a `save` in a scenario with several controllers and no scene "
+                      "names the controller it captures with `controller`")
+expect_engine_failure("a `save` with `controller` is not written in a scene: a scene saves its world",
+                      SWAMP, lambda s: s["timeline"].append({"at": 5, "save": "w", "controller": "walker"}),
+                      "a `save` in a scenario with a scene saves the world and names no `controller`")
+expect_engine_failure("several controllers and no scene have no `load`",
+                      BOLT, lambda s: s["timeline"].append({"at": 4, "id": "l", "load": {}}),
+                      "timeline[4]: a scenario with several controllers and no scene has no `load`")
+expect_engine_failure("nor an `advance`",
+                      BOLT, lambda s: s["timeline"].append({"at": 4, "advance": {}, "by": 1, "as": "late"}),
+                      "timeline[4]: a scenario with several controllers and no scene has no `advance`")
+expect_engine_failure("nor an `advance` check",
+                      BOLT, lambda s: s["expect"].append({"check": "advance", "as": "late", "outcome": "advanced"}),
+                      "expect[6]: a scenario with several controllers and no scene has no `advance` check")
+expect_engine_failure("nor a `missed` check",
+                      BOLT, lambda s: s["expect"].append({"check": "missed", "as": "late", "list": []}),
+                      "expect[6]: a scenario with several controllers and no scene has no `missed` check")
+expect_engine_failure("a `saved` check with `controller` reads a world save, not a snapshot of one controller",
+                      BOLT, lambda s: s["timeline"].append({"at": 4, "save": "s", "controller": "mage"})
+                      or s["expect"].append({"check": "saved", "save": "s", "controller": "mage",
+                                             "base": {"SpellPower": 30}}), "expect/5")
+expect_engine_failure("a world key and `controller` do not go together",
+                      SWAMP, lambda s: s["timeline"].append({"at": 5, "save": "w"})
+                      or s["expect"].append({"check": "saved", "save": "w", "controller": "walker", "time": 5}),
+                      "expect/")
+expect_engine_failure("`regions` needs `controller`",
+                      SWAMP, lambda s: s["timeline"].append({"at": 5, "save": "w"})
+                      or s["expect"].append({"check": "saved", "save": "w", "regions": []}), "expect/")
+expect_engine_failure("a world save's check without `controller` reads no snapshot key",
+                      SWAMP, lambda s: s["timeline"].append({"at": 5, "save": "w"})
+                      or s["expect"].append({"check": "saved", "save": "w", "base": {"Speed": 10}}), "expect/")
+expect_engine_failure("a `missed` entry names its owner in a scene",
+                      SWAMP, lambda s: s["timeline"].append({"at": 5, "save": "w"})
+                      or s["timeline"].append({"at": 5, "advance": "w", "by": 1, "as": "late"})
+                      or s["expect"].append({"check": "missed", "as": "late", "list": [
+                          {"effect": "Slow", "apply": None, "first_at": 1, "period": 1, "count": 1,
+                           "on_application": False}]}), "expect/")
+expect_engine_failure("an owner the scenario does not have",
+                      SWAMP, lambda s: s["timeline"].append({"at": 5, "save": "w"})
+                      or s["timeline"].append({"at": 5, "advance": "w", "by": 1, "as": "late"})
+                      or s["expect"].append({"check": "missed", "as": "late", "list": [
+                          {"owner": "ghost", "effect": "Slow", "apply": None, "first_at": 1, "period": 1,
+                           "count": 1, "on_application": False}]}),
+                      "owner names unknown controller 'ghost'")
+expect_engine_failure("a written `load` in a scene is a world save",
+                      SWAMP, lambda s: s["timeline"].append({"at": 5, "id": "l", "load": {"Version": 1}}),
+                      "takes a world save")
+expect_engine_failure("a restore names an earlier world save",
+                      SWAMP, lambda s: s["timeline"].append({"at": 5, "restore": "w"}),
+                      "restores 'w', which no earlier entry saves")
+expect_engine_failure("an `advance` check in a scene has no `issues_grant_handles`",
+                      SWAMP, lambda s: s["timeline"].append({"at": 5, "save": "w"})
+                      or s["timeline"].append({"at": 5, "advance": "w", "by": 1, "as": "late"})
+                      or s["expect"].append({"check": "advance", "as": "late", "outcome": "advanced",
+                                             "issues_grant_handles": False}), "expect/")
+expect_failure("with one controller a `missed` entry has no owner",
+               edit(STARTER, lambda s: check_of(s, "missed")["list"][0].update({"owner": "controller"})),
+               STARTER)
+expect_failure("with one controller an expected record still names `controller` as its instigator",
+               edit(SAVED_ONE, lambda s: check_of(s, "saved")["effects"][0].pop("InstigatorGC")),
+               SAVED_ONE)
+expect_failure("and a `saved` check reads no world key",
+               edit(SAVED_ONE, lambda s: check_of(s, "saved").update({"time": 1})), SAVED_ONE)
+
+WORLD = copy.deepcopy(by_id[SWAMP])
+WORLD["timeline"].append({"at": 5, "save": "w"})
+WORLD["expect"] += [
+    {"check": "saved", "save": "w", "time": 5,
+     "instances": [{"id": "inside", "position": [10, 0, 0]}, {"id": "walker", "position": [10, 0, 0]}],
+     "order": [{"controller": "inside", "effect": "Slow"}, {"controller": "walker", "effect": "Slow"},
+               {"controller": "walker", "effect": "Slow"}],
+     "copies": False, "capture_timestamp": None},
+    {"check": "saved", "save": "w", "controller": "walker", "base": {"Speed": 10},
+     "effects": [{"EffectClass": "Slow", "DurationPolicy": "Infinite", "Level": 1, "InstigatorGC": "walker"},
+                 {"EffectClass": "Slow", "DurationPolicy": "Infinite", "Level": 1}],
+     "regions": [{"Region": "Swamp", "AppliedEffects": [1]}]}]
+WORLD_CHECK, INSTANCE_CHECK = WORLD["expect"][-2:]
+check("a scene scenario that saves its world is valid and names a world save",
+      not list(R.Draft7Validator(R.load_json(R.DEFAULT_CORPUS / R.FORMAT_SCHEMA)).iter_errors(WORLD))
+      and R.engine_problems(WORLD) == [] and R.persistence_problems(WORLD) == []
+      and "a world save" in R.engine_parts(WORLD))
+def snapshot_of(owner, records, regions=None):
+    snapshot = {"Version": 1, "OwnerActorID": owner, "GrantedAbilities": [],
+                "AttributeSets": [{"Name": "attributes", "Attributes": [
+                    {"Name": n, "BaseValue": v} for n, v in
+                    (("Health", 100), ("Armor", 10), ("Speed", 10), ("Vigor", 12))]}],
+                "ActiveEffects": records}
+    if regions is not None:
+        snapshot["Regions"] = regions
+    return snapshot
+def slow(handle, rank, instigator=None):
+    record = {"Handle": handle, "EffectClass": "Slow", "DurationPolicy": "Infinite", "Level": 1,
+              "ActivationOrder": rank}
+    if instigator:
+        record["InstigatorGC"] = instigator
+    return record
+GOOD_WORLD = {"Version": 1, "Scene": "Marsh", "Time": 5, "Instances": [
+    {"InstanceId": "inside", "Position": [10, 0, 0],
+     "Snapshot": snapshot_of("inside", [slow("1", 1)], [{"Region": "Swamp", "AppliedEffects": ["1"]}])},
+    {"InstanceId": "walker", "Position": [10, 0, 0],
+     "Snapshot": snapshot_of("walker", [slow("1", 3, "walker"), slow("2", 4)],
+                             [{"Region": "Swamp", "AppliedEffects": ["2"]}])}]}
+def world_problems(change, expectation=None):
+    document = copy.deepcopy(GOOD_WORLD)
+    change(document)
+    return "\n".join(R.compare(expectation or WORLD_CHECK, {"document": document}, scenario=WORLD))
+check("a world save that agrees passes, read whole and on one instance",
+      world_problems(lambda d: None) == ""
+      and world_problems(lambda d: None, INSTANCE_CHECK) == "", world_problems(lambda d: None))
+check("a world save that does not validate against schemas/world_save.json fails",
+      "does not validate against schemas/world_save.json" in world_problems(lambda d: d.update({"Time": -1})))
+check("a world save of another scene fails",
+      "Scene is 'Elsewhere', expected 'Marsh'" in world_problems(lambda d: d.update({"Scene": "Elsewhere"})))
+check("an InstanceId listed twice fails",
+      "InstanceId 'inside' is listed twice" in world_problems(
+          lambda d: d["Instances"].append(copy.deepcopy(d["Instances"][0]))))
+check("a snapshot whose OwnerActorID is not its InstanceId fails",
+      "OwnerActorID is 'walker', expected 'inside'" in world_problems(
+          lambda d: d["Instances"][0]["Snapshot"].update({"OwnerActorID": "walker"})))
+check("a running record without ActivationOrder fails",
+      "ActivationOrder" in world_problems(
+          lambda d: d["Instances"][0]["Snapshot"]["ActiveEffects"][0].pop("ActivationOrder")))
+check("two running records of two snapshots that share an ActivationOrder fail",
+      "two running records share an ActivationOrder" in world_problems(
+          lambda d: d["Instances"][1]["Snapshot"]["ActiveEffects"][0].update({"ActivationOrder": 1})))
+check("a placement's entry with a Controller fails",
+      "instance 'inside' is a placement and has Controller" in world_problems(
+          lambda d: d["Instances"][0].update({"Controller": "Walker"})))
+check("an entry that is no placement and names no configuration fails",
+      "instance 'summon' is no placement and names no configuration" in world_problems(
+          lambda d: d["Instances"].append({"InstanceId": "summon", "Controller": "Golem",
+                                           "Snapshot": snapshot_of("summon", [])})))
+check("an entry that is no placement with a configuration is a member of the world",
+      "is no placement" not in world_problems(
+          lambda d: d["Instances"].append({"InstanceId": "summon", "Controller": "Walker",
+                                           "Snapshot": snapshot_of("summon", [])})))
+check("a wrong Time fails", "time: expected 5" in world_problems(lambda d: d.update({"Time": 4})))
+check("an instance list in another order fails",
+      "instances: expected ['inside', 'walker']" in world_problems(lambda d: d["Instances"].reverse()))
+check("a wrong anchor fails, and so does an anchor where none is expected",
+      "Position is [9, 0, 0]" in world_problems(lambda d: d["Instances"][1].update({"Position": [9, 0, 0]}))
+      and "Position is missing" not in world_problems(lambda d: None)
+      and "Position is None" in world_problems(lambda d: d["Instances"][1].pop("Position")))
+SPAWNED = {**WORLD_CHECK, "instances": WORLD_CHECK["instances"] + [{"id": "summon", "controller": "Walker"}]}
+def spawned(entry):
+    return world_problems(lambda d: d["Instances"].append(
+        {"InstanceId": "summon", "Snapshot": snapshot_of("summon", []), **entry}), SPAWNED)
+check("an entry that is no placement is compared on its Controller and its Team, exactly",
+      spawned({"Controller": "Walker"}) == ""
+      and "Team is 'blue', expected None" in spawned({"Controller": "Walker", "Team": "blue"}))
+check("running records in another order across controllers fail",
+      "order: expected" in world_problems(
+          lambda d: d["Instances"][0]["Snapshot"]["ActiveEffects"][0].update({"ActivationOrder": 9})))
+check("a CurrentValue copy in any snapshot is a copy",
+      "copies: expected False, got True" in world_problems(
+          lambda d: d["Instances"][1]["Snapshot"]["AttributeSets"][0]["Attributes"][0].update({"CurrentValue": 1})))
+check("a CaptureTimestamp on a snapshot where the check expects none fails",
+      "capture_timestamp: expected None on instance 'inside'" in world_problems(
+          lambda d: d["Instances"][0]["Snapshot"].update({"CaptureTimestamp": 1000})))
+STAMPED = {**WORLD_CHECK, "capture_timestamp": 1000}
+check("a CaptureTimestamp is on the world save and on every snapshot, the same",
+      world_problems(lambda d: [x.update({"CaptureTimestamp": 1000}) for x in
+                                [d] + [e["Snapshot"] for e in d["Instances"]]], STAMPED) == ""
+      and "on instance 'walker', got 999" in world_problems(
+          lambda d: [x.update({"CaptureTimestamp": 1000 if x is not d["Instances"][1]["Snapshot"] else 999})
+                     for x in [d] + [e["Snapshot"] for e in d["Instances"]]], STAMPED))
+check("a check on an instance the world save does not list fails",
+      "the world save lists no instance 'walker'" in world_problems(lambda d: d["Instances"].pop(), INSTANCE_CHECK))
+check("an instance's one Attribute Set is named `attributes`",
+      "AttributeSets are ['Walker']" in world_problems(
+          lambda d: d["Instances"][1]["Snapshot"]["AttributeSets"][0].update({"Name": "Walker"}), INSTANCE_CHECK))
+check("a membership that names another record fails, read by position",
+      "regions: expected [{'Region': 'Swamp', 'AppliedEffects': [1]}]" in world_problems(
+          lambda d: d["Instances"][1]["Snapshot"].update({"Regions": [{"Region": "Swamp", "AppliedEffects": ["1"]}]}),
+          INSTANCE_CHECK))
+check("a membership that names a handle no record has fails",
+      "names handle(s) ['7'] that no record has" in world_problems(
+          lambda d: d["Instances"][1]["Snapshot"].update({"Regions": [{"Region": "Swamp", "AppliedEffects": ["7"]}]}),
+          INSTANCE_CHECK))
+check("an InstigatorGC on a record the check writes without one fails",
+      "InstigatorGC is 'inside', expected none" in world_problems(
+          lambda d: d["Instances"][1]["Snapshot"]["ActiveEffects"][1].update({"InstigatorGC": "inside"}),
+          INSTANCE_CHECK))
+KEPT = copy.deepcopy(INSTANCE_CHECK)
+KEPT["effects"][0]["SourceLastValues"] = {"Vigor": 12}
+KEPT["effects"][0]["CapturedAttributes"] = {"Source": {"Vigor": 12}, "Target": {"Vigor": 5}}
+def kept(values, captured):
+    def change(d):
+        record = d["Instances"][1]["Snapshot"]["ActiveEffects"][0]
+        record.update({"SourceLastValues": values, "CapturedAttributes": captured})
+    return world_problems(change, KEPT)
+check("SourceLastValues and CapturedAttributes are compared by side and key, within the tolerance",
+      kept({"Vigor": 12}, {"Source": {"Vigor": 12}, "Target": {"Vigor": 5}}) == ""
+      and "SourceLastValues is" in kept({"Vigor": 11}, {"Source": {"Vigor": 12}, "Target": {"Vigor": 5}})
+      and "CapturedAttributes is" in kept({"Vigor": 12}, {"Source": {"Vigor": 5}, "Target": {"Vigor": 12}}))
+check("SourceLastValues left out asserts nothing",
+      world_problems(lambda d: d["Instances"][1]["Snapshot"]["ActiveEffects"][0].update(
+          {"SourceLastValues": {"Vigor": 12}}), INSTANCE_CHECK) == "")
+MISSED = {"check": "missed", "as": "late", "list": [
+    {"owner": "walker", "effect": "Slow", "apply": None, "first_at": 1, "period": 1, "count": 1,
+     "on_application": False}]}
+check("a `missed` entry's owner is compared exactly",
+      R.compare(MISSED, {"list": copy.deepcopy(MISSED["list"])}) == []
+      and R.compare(MISSED, {"list": [{**MISSED["list"][0], "owner": "inside"}]}) != [])
+
+ONE_OF_TWO = copy.deepcopy(by_id_engine[BOLT])
+ONE_OF_TWO["timeline"] += [{"at": 4, "save": "s", "controller": "dummy"}]
+ONE_OF_TWO["expect"].append({"check": "saved", "save": "s", "base": {"Health": 100}})
+check("a scenario with several controllers saves one of them, a snapshot of one controller among several",
+      not list(R.Draft7Validator(R.load_json(R.DEFAULT_CORPUS / R.FORMAT_SCHEMA)).iter_errors(ONE_OF_TWO))
+      and R.engine_problems(ONE_OF_TWO) == [] and R.persistence_problems(ONE_OF_TWO) == []
+      and "a snapshot of one controller among several" in R.engine_parts(ONE_OF_TWO)
+      and "a world save" not in R.engine_parts(ONE_OF_TWO))
+DUMMY = {"Version": 1, "OwnerActorID": "dummy", "GrantedAbilities": [], "ActiveEffects": [],
+         "AttributeSets": [{"Name": "attributes", "Attributes": [{"Name": "Health", "BaseValue": 100}]}]}
+check("its `saved` check reads the snapshot of the controller the save names",
+      R.compare(ONE_OF_TWO["expect"][-1], {"document": DUMMY}, scenario=ONE_OF_TWO) == []
+      and "OwnerActorID is 'mage', expected 'dummy'" in "\n".join(R.compare(
+          ONE_OF_TWO["expect"][-1], {"document": {**DUMMY, "OwnerActorID": "mage"}}, scenario=ONE_OF_TWO)))
+
+SPAWN = copy.deepcopy(by_id[SWAMP])
+SPAWN["timeline"].append({"at": 5, "id": "game", "load": {"Version": 1, "Scene": "Marsh", "Time": 0, "Instances": [
+    {"InstanceId": "summon", "Controller": "Walker", "Position": [0, 0, 0], "Snapshot": {}}]}})
+SPAWN["expect"].append({"check": "state", "controller": "summon", "after": "game", "current": {"Speed": 10}})
+check("an instance a written world save creates is a controller id of the scenario",
+      R.engine_problems(SPAWN) == [] and R.persistence_problems(SPAWN) == [])
+TRACED = {"scenario": "x", "duration": 1, "initial_states": {"a": {"current": {}, "base": {}, "tags": {}}},
+          "events": [{"at": 1, "event": "restored", "save": "w", "timeline": 0,
+                      "states": {"a": {"current": {}, "base": {}, "tags": {}}}}]}
+check("a trace event of a world save has no controller; an effect event still needs one",
+      not list(R.trace_validator().iter_errors(TRACED))
+      and list(R.trace_validator().iter_errors(
+          {**TRACED, "events": [{**TRACED["events"][0], "event": "applied", "effect": "E"}]})))
+check("an id has three digits past 99",
+      not list(R.Draft7Validator(R.load_json(R.DEFAULT_CORPUS / R.FORMAT_SCHEMA)).iter_errors(
+          {**ONE_OF_TWO, "id": "E100-one-of-two"})))
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)
