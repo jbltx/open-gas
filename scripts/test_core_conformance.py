@@ -1978,5 +1978,185 @@ check("the trace schema rejects a granted event that names an effect", bool(erro
 errors, _ = trace_problems(lambda t: t["events"][-1]["state"]["grants"][0].update({"handle": 3}), H06)
 check("and a listed grant with a handle", bool(errors))
 
+print("== 20. The round-trip pass (14.1): a save and a restore change nothing ==")
+plan = R.round_trip_corpus(scenarios)
+RT = "P01-duration-over-period-executions"
+ran = {original["id"]: (rewritten, instants, inserted)
+       for original, rewritten, instants, inserted in plan["runs"]}
+check("no scenario that saves, restores or loads takes part, and every other one with a "
+      "state or grants check before its duration does",
+      all(not any(k in step for k in ("save", "restore", "load")) for s in scenarios
+          if s["id"] in ran for step in s["timeline"])
+      and plan["skipped"].get(R.SKIP_PERSISTENCE) == len(by_series["S"])
+      and set(plan["skipped"]) <= {R.SKIP_PERSISTENCE, R.SKIP_NO_INSTANT},
+      f"got {plan['skipped']!r}")
+P01_RT, P01_INSTANTS, P01_INSERTED = ran[RT]
+check("an insertion is a save and its restore after the last entry of its instant",
+      all(P01_RT["timeline"][i]["at"] == t and "save" in P01_RT["timeline"][i]
+          and P01_RT["timeline"][i + 1].get("restore") == P01_RT["timeline"][i]["save"]
+          for i, t in zip(P01_INSERTED[::2], P01_INSTANTS))
+      and all(step["at"] <= P01_RT["timeline"][i]["at"] for i in P01_INSERTED[::2]
+              for step in P01_RT["timeline"][:i])
+      and R.persistence_problems(P01_RT) == [], f"got {P01_RT['timeline']!r}")
+check("the instants are the state checks' below the duration",
+      P01_INSTANTS == sorted({e["at"] for e in read(CORPUS, RT)["expect"]
+                              if e["check"] == "state" and "at" in e
+                              and e["at"] < read(CORPUS, RT)["duration"]}))
+outcome = R.run_round_trip(CORPUS, GENRES)
+check("the reference passes the round-trip pass", outcome["failures"] == [],
+      f"got {outcome['failures'][:3]!r}")
+code, out, err = cli("--round-trip")
+check("--round-trip prints the skips by reason and a summary with the counts",
+      code == 0 and out[-1].startswith("core conformance (round-trip, reference): ok")
+      and f"{outcome['scenarios']} scenarios, {outcome['insertions']} insertions" in out[-1]
+      and any(R.SKIP_PERSISTENCE in line for line in out[:-1]), f"got {out!r} {err!r}")
+
+# An ability: no insertion at or after the first activation (engine scenarios).
+activating = {"id": "E99-x", "world": {}, "timeline": [{"at": 0, "apply": "A"},
+              {"at": 2, "activate": "Fire", "controller": "c"}], "duration": 5,
+              "expect": [{"check": "state", "at": t} for t in (1, 2, 3)]}
+instants, lost, reason = R.round_trip_plan(activating)
+check("no insertion at an instant at or after an activation",
+      instants == [1] and lost == {R.SKIP_ABILITY: 2} and reason is None, f"got {instants} {lost}")
+check("a scenario with several controllers or a scene is skipped",
+      R.round_trip_plan(dict(activating, world={"controllers": []}))[2] == R.SKIP_WORLD
+      and R.round_trip_plan(dict(activating, world={"scene": {}}))[2] == R.SKIP_WORLD)
+
+
+def round_trip_failing(name, replacement, target=None):
+    """Scenario ids the round-trip pass fails when `Engine.name` is replaced."""
+    target = target or E
+    stored = vars(target)[name]
+    setattr(target, name, replacement(getattr(target, name)))
+    try:
+        return {f.split(":")[0] for f in R.run_round_trip(CORPUS, GENRES)["failures"]}
+    finally:
+        setattr(target, name, stored)
+
+
+def restored_as(change):
+    """A mutation of `Engine.restore` that restores `change(document)` instead."""
+    def wrap(original):
+        def restore(self, document, now, definition):
+            document = copy.deepcopy(document)
+            change(document)
+            return original(self, document, now, definition)
+        return restore
+    return wrap
+
+
+def no_phase(document):
+    for record in document["ActiveEffects"]:
+        if "PeriodicState" in record:
+            record["PeriodicState"]["PeriodElapsed"] = 0
+
+
+def reversed_records(document):
+    running = [r for r in document["ActiveEffects"]
+               if r.get("ExecutionPolicyState", {}).get("QueueIndex", 0) == 0]
+    document["ActiveEffects"] = running[::-1] + [r for r in document["ActiveEffects"]
+                                                 if r not in running]
+
+
+def renumbered(document):
+    for record in document["ActiveEffects"]:
+        record["Handle"] = str(int(record["Handle"]) + 100)
+    document.pop("LastEffectHandle", None)
+
+
+def no_grant_handles(document):
+    for record in document["ActiveEffects"]:
+        record.pop("GrantHandles", None)
+
+
+by_prefix = {s["id"][:3]: s["id"] for s in scenarios}
+for label, change, expected in [
+        ("a restore that loses the period phase", no_phase, ("P01", "G12")),
+        ("a restore that reorders the records", reversed_records, ("C09", "P06", "X20")),
+        ("a restore that renumbers the handles", renumbered, ("C06", "G11")),
+        ("a restore that drops an instance's grants", no_grant_handles, ("H01", "H04"))]:
+    failing = round_trip_failing("restore", restored_as(change))
+    wanted = {by_prefix[prefix] for prefix in expected}
+    check(f"{label} fails the pass on scenarios with no save of their own ({', '.join(expected)})",
+          wanted <= failing and not any(f.startswith("S") for f in failing),
+          f"got {sorted(failing)}")
+check("and the reference is left as it was after the round-trip mutations",
+      R.run_round_trip(CORPUS, GENRES)["failures"] == [])
+
+# A runtime's observations and traces of the rewritten scenarios.
+rt_good = {o["id"]: [R.Reference(rw, GENRES).observe(e) for e in rw["expect"]]
+           for o, rw, _, _ in plan["runs"]}
+check("a runtime that observes what the reference does passes (--results --round-trip)",
+      R.run_round_trip(CORPUS, GENRES, rt_good)["failures"] == [])
+bad = copy.deepcopy(rt_good)
+bad[RT][0]["current"]["Health"] = 1.0
+failures = R.run_round_trip(CORPUS, GENRES, bad)["failures"]
+check("one wrong observation of a rewritten scenario fails, and only that one",
+      len(failures) == 1 and failures[0].startswith(f"{RT}: round trip"), f"got {failures!r}")
+bad = dict(rt_good, **{S01: []})
+failures = R.run_round_trip(CORPUS, GENRES, bad)["failures"]
+check("results for a scenario that is not in the pass fail",
+      any("not in the round-trip pass" in f for f in failures), f"got {failures!r}")
+with tempfile.TemporaryDirectory(prefix="ugas-rt-") as tmp:
+    code, out, _ = cli("--round-trip-corpus", tmp)
+    written = sorted(p.name for p in Path(tmp).iterdir())
+    check("--round-trip-corpus writes every rewritten scenario for an adapter",
+          code == 0 and len(written) == len(ran)
+          and json.loads((Path(tmp) / f"{RT}.json").read_text()) == P01_RT, f"got {out!r}")
+with tempfile.TemporaryDirectory(prefix="ugas-rt-traces-") as tmp:
+    for o, rw, _, _ in plan["runs"]:
+        (Path(tmp) / f"{o['id']}.trace.json").write_text(
+            json.dumps(R.Reference(rw, GENRES).trace_document()), encoding="utf-8")
+    code, out, _ = cli("--traces", tmp, "--round-trip")
+    check("the reference's traces of the rewritten scenarios pass --traces --round-trip",
+          code == 0 and out[-1].startswith("core conformance (round-trip, traces): ok")
+          and f"{len(ran)} trace(s) compared" in out[-1], f"got {out!r}")
+    path = Path(tmp) / f"{RT}.trace.json"
+    trace = json.loads(path.read_text())
+    saved = next(i for i, e in enumerate(trace["events"]) if e["event"] == "saved")
+    trace["events"][saved + 1]["state"]["current"]["Health"] += 1
+    path.write_text(json.dumps(trace))
+    code, out, _ = cli("--traces", tmp, "--round-trip")
+    check("a restore that changes the state fails the traces",
+          code == 1 and any("the restore changed the state" in line for line in out), f"got {out!r}")
+    del trace["events"][saved:saved + 2]
+    path.write_text(json.dumps(trace))
+    code, out, _ = cli("--traces", tmp, "--round-trip")
+    check("a trace without its saved and restored events fails",
+          code == 1 and any("expected a saved event and then a restored event" in line
+                            for line in out), f"got {out!r}")
+
+# A pack world's snapshot writes every Attribute Set its controller registers, a set
+# with no kept attribute included, written with no attributes.
+with tempfile.TemporaryDirectory(prefix="ugas-genres-") as tmp:
+    genres = Path(tmp) / "genres"
+    shutil.copytree(GENRES, genres)
+    entities = genres / "shooter" / "entities"
+    sets_file = entities / "attribute_set.yaml"
+    sets_file.write_text(sets_file.read_text(encoding="utf-8") + (
+        "\n---\n$schema: https://ugas.jbltx.com/%%UGAS_VERSION%%/schemas/attribute_set.json\n"
+        "Name: ShooterExtraSet\nAttributes:\n  - Name: Stamina\n    DefaultBaseValue: 50.0\n"),
+        encoding="utf-8")
+    controller_file = entities / "gameplay_controller.yaml"
+    controller_file.write_text(controller_file.read_text(encoding="utf-8").replace(
+        "  - Name: ShooterCombatSet\n", "  - Name: ShooterCombatSet\n  - Name: ShooterExtraSet\n", 1),
+        encoding="utf-8")
+    two = R.run(CORPUS, genres)
+    saved_doc = R.Reference(next(s for s in scenarios if s["id"] == PACK_SAVE),
+                            genres).saves["mid"]
+    check("a pack world's snapshot writes a registered set with no kept attribute, empty",
+          two["failures"] == [] and [(s["Name"], s["Attributes"]) for s in
+                                     saved_doc["AttributeSets"]][1:] == [("ShooterExtraSet", [])],
+          f"got {two['failures'][:2]!r} {saved_doc['AttributeSets']!r}")
+    results = {s["id"]: [R.Reference(s, genres).observe(e) for e in s["expect"]]
+               for s in scenarios if not R.engine_parts(s)}
+    observed = next(o for e, o in zip(read(CORPUS, PACK_SAVE)["expect"], results[PACK_SAVE])
+                    if e["check"] == "saved")["document"]
+    observed["AttributeSets"].pop()
+    failures = R.run(CORPUS, genres, results)["failures"]
+    check("a runtime's snapshot that drops the empty set fails",
+          len(failures) == 1 and "AttributeSets are ['ShooterCombatSet']" in failures[0],
+          f"got {failures!r}")
+
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

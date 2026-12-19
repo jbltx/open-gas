@@ -248,6 +248,8 @@ The harness around the runtime is part of what a save means:
   Attribute Sets its controller registers, in order, each with the attributes the
   scenario keeps (`pack.attributes`) and no other: the world has no other attribute,
   and a snapshot that named one could not be loaded back into it (`unknown-reference`).
+  It writes every Attribute Set its controller registers, a set with none of the kept
+  attributes included: that set is written with no attributes.
   The reference makes no grant in a pack world (see `pack` above), so it grants none
   of the controller's `GrantedAbilities` and its snapshot holds none; the `saved`
   check does not compare them (`S44`).
@@ -793,6 +795,51 @@ The expectations of a scenario stay the authority, and a trace adds nothing to t
 Not in a trace today: when an instance will expire, Gameplay Cues and presentation
 tasks.
 
+## The round-trip pass
+
+A save is faithful (§14.1): a world captured at an instant and restored from the
+capture produces, from the same later calls, the same later events as the world that
+was never saved. So every scenario is also a test of §14.1. The round-trip pass runs it
+again with a save and an immediate restore of that save inserted, and requires what
+the plain run gives. It adds no expected value.
+
+- **Where.** At every distinct `at` of a `state` or `grants` check below the
+  scenario's `duration`, all in one run: `{"at": t, "save": "round-trip-<n>"}` and
+  `{"at": t, "restore": "round-trip-<n>"}`, numbered from 1 in time order, after the
+  last timeline entry of that instant (before the first entry of a later one). They
+  follow the [writing rules](#saves-and-restores) of saves and restores: a save and its
+  restore close their instant. Ids, expectations and `duration` are unchanged.
+- **What is compared.** Every expectation of the scenario, as in the plain run. On the
+  reference, also the trace: at each instant one `saved` event of the inserted save,
+  then its `restored` event, the restore changing nothing in the state; with these two
+  events taken out and every `timeline` position (and `held_by`) read back in the
+  plain timeline, the trace is the plain run's, compared as [run traces](#run-traces)
+  are. Handle numbers are never observed, so a runtime numbers them as it likes.
+- **Which scenarios.** A scenario that already saves, restores or loads is skipped
+  (series S pins those cases itself), and so is one with several controllers or a
+  scene, which does not save in this format. No insertion is made at an instant at or
+  after the scenario's first `activate` entry: a save holds no ability in progress
+  (§14.2, as if cancelled at capture), so the continuation rule does not cover an
+  attempt that is active there, and dedicated scenarios pin that case. A scenario left
+  with no instant is skipped. The runner prints how many scenarios ran, how many
+  insertions it made, and how many scenarios and instants it skipped, by reason.
+
+```sh
+python scripts/run_core_conformance.py --round-trip                           # the reference
+python scripts/run_core_conformance.py --round-trip-corpus rewritten/         # what an adapter runs
+python scripts/run_core_conformance.py --results observed.json --round-trip   # a runtime's observations
+python scripts/run_core_conformance.py --traces observed/ --round-trip        # a runtime's traces
+```
+
+A runtime's adapter takes part as it does for the plain run, on the rewritten
+scenarios: `--round-trip-corpus DIR` writes `DIR/<id>.json` for every scenario of the
+pass, and the adapter runs them as any scenario with saves and restores. Its
+observations are `{scenario id: [observation, …]}`, one per entry of `expect`, for
+exactly the scenarios of the pass; its traces are `<id>.trace.json`, the trace of the
+rewritten scenario with its `saved` and `restored` events and `timeline` positions in
+the rewritten timeline. `--rel-tol` and `--abs-tol` apply as in the plain run. A
+conformance claim for §14 quotes the summary lines of both the plain run and the pass.
+
 ## Reference implementation
 
 The runner executes scenarios with the simulator bundled with the `ugas-schema-author`
@@ -843,7 +890,7 @@ for the reference implementation, not for the format: see [Engine parts](#engine
 - **Replication and prediction.**
 - **Persistence beyond one controller's save and restore.** Loading a document written
   in a scenario and the reasons a load is refused (§14.4.1), a save and restore inserted
-  into every scenario, world saves (§14.6), region memberships in a snapshot, random
+  into every scenario ([the round-trip pass](#the-round-trip-pass)), world saves (§14.6), region memberships in a snapshot, random
   streams (§14.3.6) and abilities active at a capture.
 - **Update-step independence** is required of a runtime (step 2 above) but cannot be
   expressed in a scenario; test it by running the corpus at several step sizes.

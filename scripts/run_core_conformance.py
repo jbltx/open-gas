@@ -26,6 +26,7 @@ Run from anywhere:
     python scripts/run_core_conformance.py --results observed.json
     python scripts/run_core_conformance.py --results observed.json --rel-tol 1e-5 --abs-tol 1e-5
     python scripts/run_core_conformance.py --corpus conformance/engine --results observed.json
+    python scripts/run_core_conformance.py --round-trip
 
 Without `--results` the scenarios are executed by the reference implementation,
 the simulator bundled with the `ugas-schema-author` skill. With `--results` the
@@ -34,6 +35,11 @@ expectations are compared against observations produced by another runtime:
 `expect` list, in order (see "Consuming the corpus" in the README). `--rel-tol`
 and `--abs-tol` loosen the number comparison for a runtime that computes in single
 precision; the summary line then states the tolerance the result was obtained at.
+
+`--round-trip` is the round-trip pass of §14.1: every scenario that does not save,
+restore or load runs again with a save and an immediate restore inserted at the
+instants of its `state` and `grants` checks, and must give the same observations and
+trace ("The round-trip pass" in the README).
 
 Expectations are authored by hand from the specification. This runner never
 writes them.
@@ -1721,6 +1727,263 @@ def check_traces(directory: Path, corpus: Path = DEFAULT_CORPUS, genres: Path | 
     return {"traces": compared, "validated": validated, "failures": failures}
 
 
+# ------------------------------------------------------------- round-trip pass
+# §14.1: a save is faithful. The round-trip pass runs a scenario again with a save
+# and an immediate restore of that save inserted at chosen instants, and requires
+# the same observations and the same trace (README, "The round-trip pass").
+ROUND_TRIP_SAVE = "round-trip-{}"
+# Why a scenario, or one instant of it, takes no insertion.
+SKIP_PERSISTENCE = "it saves, restores or loads already (series S)"
+SKIP_WORLD = "several controllers or a scene: no save in the format"
+SKIP_NO_INSTANT = "no `state` or `grants` check `at` an instant before its duration"
+SKIP_HARNESS = "an insertion breaks a writing rule of saves and restores"
+SKIP_ABILITY = "an ability may be active (§14.2: a save holds no attempt in progress)"
+
+
+def round_trip_plan(scenario: dict) -> tuple:
+    """`(instants, skipped instants by reason, reason the scenario is skipped or None)`.
+
+    The instants are every distinct `at` of a `state` or `grants` check (the two
+    checks of the controller's state at a moment) below the scenario's duration. An instant at or after the scenario's first `activate` entry takes no
+    insertion: an attempt may be in progress there, and a save holds none (§14.2,
+    as if cancelled), so the continuation rule does not cover it."""
+    world, pack = scenario.get("world", {}), scenario.get("pack", {})
+    if any(k in world or k in pack for k in ("controllers", "scene")):
+        return [], {}, SKIP_WORLD
+    if any(k in step for step in scenario["timeline"] for k in ("save", "restore", "load")) \
+            or any(e["check"] in ("saved", "load") for e in scenario["expect"]):
+        return [], {}, SKIP_PERSISTENCE
+    activations = [step["at"] for step in scenario["timeline"] if "activate" in step]
+    instants, skipped = [], {}
+    for t in sorted({e["at"] for e in scenario["expect"]
+                     if e["check"] in ("state", "grants") and "at" in e and e["at"] < scenario["duration"]}):
+        if activations and t >= min(activations):
+            skipped[SKIP_ABILITY] = skipped.get(SKIP_ABILITY, 0) + 1
+        else:
+            instants.append(t)
+    if not instants:
+        return [], skipped, SKIP_NO_INSTANT
+    return instants, skipped, None
+
+
+def round_trip_scenario(scenario: dict, instants: list) -> tuple:
+    """`(rewritten scenario, timeline positions of the inserted entries)`.
+
+    At each instant a `save` named `round-trip-<n>` and a `restore` of it are
+    inserted after the last timeline entry of that instant (before the first entry
+    of a later one). Nothing else changes: ids, expectations and duration stay."""
+    rewritten = copy.deepcopy(scenario)
+    timeline, pending, inserted = [], list(instants), []
+
+    def insert(t):
+        name = ROUND_TRIP_SAVE.format(len(inserted) // 2 + 1)
+        for entry in ({"at": t, "save": name}, {"at": t, "restore": name}):
+            inserted.append(len(timeline))
+            timeline.append({**entry, "comment": "round-trip pass (§14.1)"})
+
+    for step in scenario["timeline"]:
+        while pending and step["at"] > pending[0]:
+            insert(pending.pop(0))
+        timeline.append(copy.deepcopy(step))
+    while pending:
+        insert(pending.pop(0))
+    rewritten["timeline"] = timeline
+    return rewritten, inserted
+
+
+def round_trip_corpus(scenarios: list) -> dict:
+    """The pass over a corpus: `{"runs": [(original, rewritten, instants,
+    inserted positions)], "skipped": {reason: scenarios}, "skipped_instants":
+    {reason: instants}}`."""
+    runs, skipped, skipped_instants = [], {}, {}
+    for scenario in scenarios:
+        instants, lost, reason = round_trip_plan(scenario)
+        for key, count in lost.items():
+            skipped_instants[key] = skipped_instants.get(key, 0) + count
+        if reason is None:
+            rewritten, inserted = round_trip_scenario(scenario, instants)
+            if persistence_problems(rewritten):
+                reason = SKIP_HARNESS
+            else:
+                runs.append((scenario, rewritten, instants, inserted))
+                continue
+        skipped[reason] = skipped.get(reason, 0) + 1
+    return {"runs": runs, "skipped": skipped, "skipped_instants": skipped_instants}
+
+
+def round_trip_trace_problems(plain: dict, observed: dict, instants: list, inserted: list,
+                              rel_tol: float = REL_TOL, abs_tol: float = ABS_TOL) -> list:
+    """Problems that make the trace of a rewritten scenario a different run from the
+    plain trace. At each instant there must be one `saved` event and then one
+    `restored` event of its save, adjacent, the restore changing nothing; with them
+    taken out and timeline positions read back in the plain timeline, the trace
+    must be the plain one."""
+    problems = []
+    names = {ROUND_TRIP_SAVE.format(n) for n in range(1, len(instants) + 1)}
+    events = observed["events"]
+    for number, t in enumerate(instants, start=1):
+        name = ROUND_TRIP_SAVE.format(number)
+        at = [i for i, e in enumerate(events) if e.get("save") == name]
+        kinds = [events[i]["event"] for i in at]
+        if kinds != ["saved", "restored"] or at[1] != at[0] + 1:
+            problems.append(f"round trip {number} at {t:g}: events {kinds}, expected a "
+                            f"saved event and then a restored event")
+            continue
+        if not numbers_equal(events[at[0]]["at"], t, rel_tol, abs_tol):
+            problems.append(f"round trip {number}: saved at {events[at[0]]['at']!r}, "
+                            f"expected {t!r}")
+        problems += [f"round trip {number} at {t:g}: the restore changed the state: {p}"
+                     for p in state_problems(events[at[0]]["state"], events[at[1]]["state"],
+                                             rel_tol, abs_tol)]
+
+    def back(position):
+        return position - sum(1 for p in inserted if p < position)
+
+    def state(found):
+        found = copy.deepcopy(found)
+        for grant in found.get("grants", []):
+            if "held_by" in grant:
+                grant["held_by"] = back(grant["held_by"])
+        return found
+
+    stripped = copy.deepcopy(observed)
+    stripped["events"] = []
+    for event in events:
+        if event.get("save") in names:
+            continue
+        event = dict(event, state=state(event["state"]))
+        if "timeline" in event:
+            event["timeline"] = back(event["timeline"])
+        stripped["events"].append(event)
+    stripped["initial"] = state(observed["initial"])
+    return problems + compare_traces(plain, stripped, rel_tol, abs_tol)
+
+
+def run_round_trip(corpus: Path = DEFAULT_CORPUS, genres: Path | None = None, results=None,
+                   rel_tol: float = REL_TOL, abs_tol: float = ABS_TOL) -> dict:
+    """The round-trip pass. Returns `{"scenarios", "insertions", "checks",
+    "failures", "skipped", "skipped_instants"}`.
+
+    On the reference: each rewritten scenario's observations are compared with the
+    scenario's expectations, and its trace with the plain run's
+    (`round_trip_trace_problems`). With `results`: a runtime's observations of the
+    rewritten scenarios (`--round-trip-corpus`), one key per scenario of the pass."""
+    if results is None and (rel_tol, abs_tol) != (REL_TOL, ABS_TOL):
+        raise ValueError("a tolerance applies to `results` only: the reference "
+                         "implementation is held to the corpus's own")
+    genres = genres or corpus.parent.parent / "genres"
+    plan = round_trip_corpus(load_corpus(corpus, genres))
+    failures, checks, insertions = [], 0, 0
+    if results is not None:
+        unknown = sorted(set(results) - {original["id"] for original, *_ in plan["runs"]})
+        if unknown:
+            failures.append(f"results name scenario(s) not in the round-trip pass {unknown}")
+    for original, rewritten, instants, inserted in plan["runs"]:
+        sid = original["id"]
+        insertions += len(instants)
+        try:
+            reference = None
+            if results is None or not engine_parts(rewritten):
+                reference = Reference(rewritten, genres)
+            if results is None:
+                observations = [reference.observe(e) for e in rewritten["expect"]]
+                plain = Reference(original, genres).trace_document()
+                failures += [f"{sid}: round-trip trace: {p}" for p in round_trip_trace_problems(
+                    plain, reference.trace_document(), instants, inserted)]
+            else:
+                observations = results.get(sid)
+                if not isinstance(observations, list) or \
+                        len(observations) != len(rewritten["expect"]):
+                    failures.append(f"{sid}: results must hold one observation per "
+                                    f"expectation ({len(rewritten['expect'])})")
+                    continue
+        except CorpusError as exc:
+            failures.append(f"{sid}: round trip: {exc}")
+            continue
+        sets = reference.world["sets"] if reference else None
+        for number, (expectation, observed) in enumerate(
+                zip(rewritten["expect"], observations), start=1):
+            checks += 1
+            for problem in compare(expectation, observed, rel_tol, abs_tol, sets):
+                failures.append(f"{sid}: round trip: expect[{number}] "
+                                f"({where_of(expectation)}): {problem}")
+    return {"scenarios": len(plan["runs"]), "insertions": insertions, "checks": checks,
+            "failures": failures, "skipped": plan["skipped"],
+            "skipped_instants": plan["skipped_instants"]}
+
+
+def check_round_trip_traces(directory: Path, corpus: Path = DEFAULT_CORPUS,
+                            genres: Path | None = None, rel_tol: float = REL_TOL,
+                            abs_tol: float = ABS_TOL) -> dict:
+    """Compare a runtime's traces of the rewritten scenarios with the reference's
+    plain traces (`round_trip_trace_problems`). Every run of the pass the reference
+    can run needs `<id>.trace.json` in `directory`; one with engine parts is
+    validated against the schema only."""
+    genres = genres or corpus.parent.parent / "genres"
+    validator = trace_validator()
+    plan = round_trip_corpus(load_corpus(corpus, genres))
+    runs = plan["runs"]
+    known = {original["id"] for original, *_ in runs}
+    failures, compared, validated = [], 0, 0
+    for path in sorted(directory.iterdir()):
+        if not path.name.endswith(".trace.json") or path.name[:-11] not in known:
+            failures.append(f"{path.name}: not the trace of a scenario of the round-trip pass")
+    for original, rewritten, instants, inserted in runs:
+        sid = original["id"]
+        path = directory / f"{sid}.trace.json"
+        engine = bool(engine_parts(original))
+        if not path.is_file():
+            if not engine:
+                failures.append(f"{sid}: no trace ({path.name})")
+            continue
+        try:
+            observed = load_json(path)
+        except CorpusError as exc:
+            failures.append(str(exc))
+            continue
+        errors = sorted(validator.iter_errors(observed), key=lambda e: list(e.path))
+        if errors:
+            location = "/".join(str(p) for p in errors[0].path) or "(root)"
+            failures.append(f"{sid}: trace does not match trace.schema.json at "
+                            f"{location}: {errors[0].message}")
+            continue
+        if engine:
+            validated += 1
+            continue
+        compared += 1
+        try:
+            plain = Reference(original, genres).trace_document()
+        except CorpusError as exc:
+            failures.append(str(exc))
+            continue
+        failures += [f"{sid}: round-trip trace: {p}" for p in round_trip_trace_problems(
+            plain, observed, instants, inserted, rel_tol, abs_tol)]
+    return {"traces": compared, "validated": validated, "failures": failures,
+            "skipped": plan["skipped"], "skipped_instants": plan["skipped_instants"]}
+
+
+def round_trip_summary(outcome: dict) -> list:
+    """The lines the pass prints before its summary: what was skipped, by reason."""
+    lines = [f"round trip: {count} scenario(s) skipped: {reason}"
+             for reason, count in sorted(outcome["skipped"].items())]
+    lines += [f"round trip: {count} instant(s) skipped: {reason}"
+              for reason, count in sorted(outcome["skipped_instants"].items())]
+    return lines
+
+
+def write_round_trip(out: Path, corpus: Path = DEFAULT_CORPUS,
+                     genres: Path | None = None) -> int:
+    """Write the rewritten scenario of every run of the pass to `out/<id>.json`:
+    what a runtime's adapter executes for `--results ... --round-trip`."""
+    genres = genres or corpus.parent.parent / "genres"
+    out.mkdir(parents=True, exist_ok=True)
+    runs = round_trip_corpus(load_corpus(corpus, genres))["runs"]
+    for _, rewritten, _, _ in runs:
+        (out / f"{rewritten['id']}.json").write_text(
+            json.dumps(rewritten, indent=2) + "\n", encoding="utf-8")
+    return len(runs)
+
+
 def where_of(expectation: dict) -> str:
     for key in ("at", "after", "before", "until", "id"):
         if key in expectation:
@@ -1816,7 +2079,29 @@ def main(argv=None) -> int:
     parser.add_argument("--abs-tol", type=tolerance, default=ABS_TOL, metavar="TOL",
                         help="absolute tolerance for attribute values and event times "
                              f"in --results (default and minimum: {ABS_TOL:g})")
+    parser.add_argument("--round-trip", action="store_true",
+                        help="the round-trip pass (§14.1): run every eligible scenario "
+                             "again with a save and a restore inserted at the instants of "
+                             "its state checks, and require the same observations and "
+                             "trace; with --results or --traces, check a runtime's run "
+                             "of the rewritten scenarios")
+    parser.add_argument("--round-trip-corpus", type=Path, metavar="DIR",
+                        help="write the rewritten scenario of every run of the round-trip "
+                             "pass to DIR/<id>.json, for a runtime's adapter")
     args = parser.parse_args(argv)
+    if args.round_trip_corpus:
+        try:
+            written = write_round_trip(args.round_trip_corpus, args.corpus, args.genres)
+        except CorpusError as exc:
+            for line in str(exc).splitlines():
+                print(f"FAIL {line}")
+            print("core conformance: FAILED — the corpus could not be loaded")
+            return 1
+        print(f"wrote {written} round-trip scenario(s) to {args.round_trip_corpus}")
+        if not args.round_trip:
+            return 0
+    if args.round_trip and args.trace:
+        parser.error("--trace cannot be combined with --round-trip")
     loosened = (args.rel_tol, args.abs_tol) != (REL_TOL, ABS_TOL)
     if loosened and not (args.results or args.traces):
         parser.error("--rel-tol and --abs-tol apply to --results and --traces only: "
@@ -1828,8 +2113,8 @@ def main(argv=None) -> int:
         try:
             if not args.traces.is_dir():
                 raise CorpusError(f"trace directory {args.traces} does not exist")
-            outcome = check_traces(args.traces, args.corpus, args.genres,
-                                   args.rel_tol, args.abs_tol)
+            check = check_round_trip_traces if args.round_trip else check_traces
+            outcome = check(args.traces, args.corpus, args.genres, args.rel_tol, args.abs_tol)
         except CorpusError as exc:
             for line in str(exc).splitlines():
                 print(f"FAIL {line}")
@@ -1837,13 +2122,42 @@ def main(argv=None) -> int:
             return 1
         for failure in outcome["failures"]:
             print(f"FAIL {failure}")
-        mode = "traces"
+        mode = "round-trip, traces" if args.round_trip else "traces"
+        if args.round_trip:
+            for line in round_trip_summary(outcome):
+                print(line)
         if loosened:
             mode += f", rel-tol {args.rel_tol:g}, abs-tol {args.abs_tol:g}"
         status = "FAILED" if outcome["failures"] else "ok"
         print(f"core conformance ({mode}): {status} — {outcome['traces']} trace(s) "
               f"compared, {outcome['validated']} validated only, "
               f"{len(outcome['failures'])} failure(s)")
+        return 1 if outcome["failures"] else 0
+    if args.round_trip:
+        try:
+            results = load_json(args.results) if args.results else None
+            if results is not None and not isinstance(results, dict):
+                raise CorpusError(f"{args.results.name}: expected an object keyed by "
+                                  f"scenario id")
+            outcome = run_round_trip(args.corpus, args.genres, results, args.rel_tol,
+                                     args.abs_tol)
+        except CorpusError as exc:
+            for line in str(exc).splitlines():
+                print(f"FAIL {line}")
+            print("core conformance: FAILED — the corpus could not be loaded")
+            return 1
+        for failure in outcome["failures"]:
+            print(f"FAIL {failure}")
+        for line in round_trip_summary(outcome):
+            print(line)
+        mode = "round-trip, " + ("results" if args.results else "reference")
+        if loosened:
+            mode += f", rel-tol {args.rel_tol:g}, abs-tol {args.abs_tol:g}"
+        status = "FAILED" if outcome["failures"] else "ok"
+        skipped = sum(outcome["skipped"].values())
+        print(f"core conformance ({mode}): {status} — {outcome['scenarios']} scenarios, "
+              f"{outcome['insertions']} insertions, {outcome['checks']} checks, "
+              f"{skipped} scenarios skipped, {len(outcome['failures'])} failure(s)")
         return 1 if outcome["failures"] else 0
     try:
         results = load_json(args.results) if args.results else None
