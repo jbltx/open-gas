@@ -56,6 +56,16 @@ flowchart LR
     GC -->|Avatar reference| Avatar["Player Character<br/>(destroyed on death)"]
 ----
 
+===== Identity
+
+A GC that a document or a message names has an _identity_: a non-empty string, given when the GC is created. For a scene placement it is the `InstanceId` (§18.2); for a GC created by code it is the identity that code gives. It is what `OwnerActorID`, `InstanceId` and `InstigatorGC` hold in a save (§14) and what `GCIdentity` is on the wire (§13.8.1).
+
+. Among the GCs that exist in one world, an identity names at most one.
+. An identity is not the GC. When a GC is destroyed (§4.3) its identity is free. A GC created later with it, by a respawn, a chunk loaded again (§18.5) or a world load (§14.6), is another GC.
+. State refers to the GC. An instigator (§9.9), a supplied target (§10.8), the source of a live magnitude (§9.4.2) and the GC a player controls (§11.9) each refer to one GC. When that GC no longer exists they refer to none, and they are never linked to a later GC of the same identity.
+. A document refers to the identity. A save, and a State sent by the authority, name another GC by its identity. The name is resolved when the document is loaded, against the GCs that exist then (§14.3.2, §13.8.6).
+. An identity is not an order. The order of the GCs of a world is their creation order (§17.2).
+
 ==== 4.3 Lifecycle
 
 ===== Initialization Sequence
