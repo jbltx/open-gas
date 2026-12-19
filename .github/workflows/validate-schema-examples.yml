@@ -120,6 +120,7 @@ jobs:
       - name: Run core behavioural conformance and runner regressions
         run: |
           python scripts/run_core_conformance.py
+          python scripts/run_core_conformance.py --round-trip
           python scripts/test_core_conformance.py
 
       - name: Grade the authoring eval reference solutions
