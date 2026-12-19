@@ -3442,6 +3442,26 @@ expect_engine_failure("nor an `advance` check",
 expect_engine_failure("nor a `missed` check",
                       BOLT, lambda s: s["expect"].append({"check": "missed", "as": "late", "list": []}),
                       "expect[6]: a scenario with several controllers and no scene has no `missed` check")
+# The schema alone states these four rules too: a scenario validated without the
+# runner is refused for each of them.
+def schema_refuses(scenario_id, change):
+    scenario = json.loads((ENGINE / f"{scenario_id}.json").read_text(encoding="utf-8"))
+    change(scenario)
+    return bool(list(format_validator.iter_errors(scenario)))
+check("the schema alone refuses a `save` without `controller` among several controllers",
+      schema_refuses(BOLT, lambda s: s["timeline"].append({"at": 4, "save": "s"})))
+check("the schema alone refuses a `save` with `controller` in a scene",
+      schema_refuses(SWAMP, lambda s: s["timeline"].append({"at": 5, "save": "w", "controller": "walker"})))
+check("the schema alone refuses a `load` or an `advance` among several controllers",
+      schema_refuses(BOLT, lambda s: s["timeline"].append({"at": 4, "id": "l", "load": {}}))
+      and schema_refuses(BOLT, lambda s: s["timeline"].append({"at": 4, "advance": {}, "by": 1, "as": "late"})))
+check("the schema alone refuses a `load`, `advance` or `missed` check among several controllers",
+      all(schema_refuses(BOLT, lambda s, c=c: s["expect"].append(c)) for c in (
+          {"check": "load", "id": "x", "outcome": "loaded"},
+          {"check": "advance", "as": "late", "outcome": "advanced"},
+          {"check": "missed", "as": "late", "list": []})))
+check("and the untouched scenarios pass it", not schema_refuses(BOLT, lambda s: None)
+      and not schema_refuses(SWAMP, lambda s: None))
 expect_engine_failure("a `saved` check with `controller` reads a world save, not a snapshot of one controller",
                       BOLT, lambda s: s["timeline"].append({"at": 4, "save": "s", "controller": "mage"})
                       or s["expect"].append({"check": "saved", "save": "s", "controller": "mage",
