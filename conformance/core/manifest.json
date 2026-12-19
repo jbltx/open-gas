@@ -37,6 +37,8 @@
     "D04-an-instant-effect-takes-a-seed-each-time",
     "D05-a-waiting-instance-keeps-its-seed",
     "D06-a-merge-keeps-the-first-stream",
+    "D07-an-instant-execution-writes-modifiers-then-results",
+    "D08-a-periodic-execution-writes-modifiers-then-results",
     "G01-strategy-unit-energy",
     "G02-strategy-commander-minerals",
     "G03-survival-sprint-drains-stamina",

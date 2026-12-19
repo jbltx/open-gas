@@ -1642,12 +1642,23 @@ class Engine:
         self._out[-1].title = grant.key
 
     # ------------------------------------------------------------ transitions
-    def _calculate(self, effect: ActiveEffect, stream: Optional[Stream]) -> None:
-        """Run the effect's calculations, in declaration order, from `stream`:
-        each writes its modifiers to the Base Values (§9.5)."""
+    def _write_execution(self, effect: ActiveEffect, stream: Optional[Stream],
+                         periodic: bool = False) -> None:
+        """One execution of `effect`: one Base Value write (§5.2, §9.5).
+
+        Every calculation is called first, in declaration order, from `stream`,
+        before anything is written. Then one write: re-clamp, the effect's
+        `Modifiers` in authored order, then the calculations' results in
+        declaration and returned order, with no clamp between two operations,
+        then clamp. On a periodic execution the effect's `Multiply` Modifiers are
+        not a base write (§5.2)."""
+        results: List[Modifier] = []
         for calculation in effect.executions:
-            written = self._execute_calculation(calculation, stream)
-            write_base_values(list(written), self.attributes, self.clamp_rules)
+            results.extend(self._execute_calculation(calculation, stream))
+        modifiers = list(effect.modifiers)
+        if periodic:
+            modifiers = [m for m in modifiers if m.operation != "Multiply"]
+        write_base_values(modifiers + results, self.attributes, self.clamp_rules)
 
     def _apply(self, effect: ActiveEffect, now: float) -> None:
         # The effect stream's seed is drawn before the tests and whatever their
@@ -1669,9 +1680,8 @@ class Engine:
 
         if effect.duration_policy == "Instant":
             self._handles[effect.instance_id] = self._issue_handle(effect)
-            write_base_values(effect.modifiers, self.attributes, self.clamp_rules)
             # An Instant effect's stream lives for its one execution.
-            self._calculate(effect, stream)
+            self._write_execution(effect, stream)
             self._emit(now, "apply", effect.name)
             return
 
@@ -1791,12 +1801,8 @@ class Engine:
     def _execute(self, inst: EffectInstance, now: float) -> None:
         """One periodic execution: a Base Value write (§5.2: Add / AddPost /
         Override only — Multiply is skipped so it cannot compound per tick)."""
-        write_base_values(
-            inst.definition.modifiers, self.attributes, self.clamp_rules,
-            periodic=True,
-        )
         # Every execution continues the instance's own stream (§9.5 rule 3).
-        self._calculate(inst.definition, inst.stream)
+        self._write_execution(inst.definition, inst.stream, periodic=True)
         self._emit(now, "tick", inst.definition.name)
 
     def _tick(self, inst: EffectInstance, n: int, now: float) -> None:

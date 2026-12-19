@@ -41,7 +41,7 @@ renumbered, and its file is `<id>.json`.
 | **G** | Genre-pack signature mechanics, built from each pack's real entity files; `G17` the grants of a pack controller's configuration, `G18` the grant a startup effect holds (`held_by` null) | pack specs, §4.3, §8.1, §9.8 |
 | **S** | Saves and restores: the snapshot a capture writes (record order, remaining duration, period phase, `ExecutionCount`, queue positions, the level of a merge, no generated effect), a capture that closes its instant, and a restore that executes nothing again, keeps the handles, never issues one twice, stores Base Values verbatim and generates the owned tags again; a load of a document written in the scenario, accepted or refused with each reason one controller can show, a refused load that changes nothing, and the snapshot of a pack world. `S45` to `S53` save grants: the grants no instance holds and the grant handles of each record, a waiting record that holds none, grant order and grant handles kept by a restore, and the load refusals about grant handles. `S54` to `S68` advance a document (§14.5): an advance by 0 and a refused one, the copies an expiry removes, starts at one instant in their predecessors' order, a starter's execution on application, a starter that also expires, executions due at an expiry and at the end of the gap, thirty days in one entry, the order of the list, the `ActivationOrder` of a starter, the clock reading, an advanced save that goes on as live play, the last handles an advance writes, and an advance that does not check the owner a load checks | §9.9, §14 |
 | **H** | Abilities granted by an effect: a grant made when an instance becomes active and removed when it ends, the entry's level, one set of grants per running instance under each execution policy, no grant from a waiting, failed or capped application, grant order across configuration, title-code and effect grants, a second grant of an ability already held, the order of one instant, and the grant of an instance that executes on application (`H15`) | §4.5, §8.1, §9.3, §9.6, §9.8 |
-| **D** | Random draws: a controller stream from `world.seed`, a derived seed taken by each application of an effect with `Executions` before the application tests (a rejected, queued or merged application included), one effect stream per instance that every execution continues, one per Instant application, a waiting instance that keeps the seed it took, a merged application whose seed is unused | §9.1, §9.5, §9.5.1, §9.6 |
+| **D** | Random draws: a controller stream from `world.seed`, a derived seed taken by each application of an effect with `Executions` before the application tests (a rejected, queued or merged application included), one effect stream per instance that every execution continues, one per Instant application, a waiting instance that keeps the seed it took, a merged application whose seed is unused; `D07` and `D08` an execution that writes its `Modifiers`, then its results, in one Base Value write clamped once | §9.1, §9.5, §9.5.1, §9.6 |
 | **E** | Scenarios that use an [engine part](#engine-parts). Kept in `../engine/`; this corpus holds none | §8, §9.4.2, §10, §17, §18 |
 
 `manifest.json` lists every scenario id. The runner requires the directory to hold
@@ -148,8 +148,13 @@ Exactly one of `world` and `pack`.
   instance holds the stream of that seed and Sub 0 for its life, the time it waits in
   a queue included; a merged application's seed is unused, and an Instant
   application's stream lives for its one execution. An effect without `Executions`
-  draws nothing. Series D writes its effects with `Executions` and no `Modifiers`:
-  the order of the two within one execution is not pinned here.
+  draws nothing. An execution of an effect with both `Modifiers` and `Executions` is
+  one Base Value write (§5.2, §9.5): re-clamp, the `Modifiers` in authored order, then
+  each `Roll` result, with no clamp between two operations, then one clamp. `D07` pins
+  this for an Instant effect (an `Override` then a result, and the example of §9.5
+  clamped once), `D08` for each execution of a periodic effect. `Roll` reads no
+  Attribute, so that every calculation runs before anything is written is not
+  observable in this format.
 
 A core world defines no ability: an ability is known by its name only. (An engine
 scenario may write its abilities in `world.abilities`: see [Ability activation](#ability-activation).) The abilities
