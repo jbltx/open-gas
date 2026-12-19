@@ -481,7 +481,7 @@ An advance reads the game data: `Period`, `ExecuteOnApplication` and `GrantedAbi
 
 `elapsed` is finite and not negative. An advance by `0` changes nothing and returns an empty list. An advance by a negative `elapsed`, or by one that is not finite, is refused: it returns no list and changes nothing. A clock that went backwards gives a negative gap. What that means is the title's decision; a title that wants no change passes `0`.
 
-An advance checks the document as a load does (§14.4.1), except `value-mismatch` and `dependency-cycle`, which need a restored world. A document that fails is refused with the same reason: the advance returns no list and changes nothing.
+An advance checks the document as a load does (§14.4.1), except `value-mismatch` and `dependency-cycle`, which need a restored world. A document that fails is refused with the same reason: the advance returns no list and changes nothing. An advance refuses only what can be checked against the document and the game data, since it does not know the GC or the world the document will be loaded into. What needs that target is checked at the load, not at the advance: that a snapshot is of the GC it is restored into (`unknown-reference`), that its Attribute Sets are those the target registers, and that its regions are regions of the loading world.
 
 An advance compares times as the runtime does (§9.3 rule 7), at the time resolution the runtime has at a clock of `elapsed` for a lone snapshot, and at a clock of `Time + elapsed` for a world save.
 
