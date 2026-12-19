@@ -112,8 +112,10 @@ interface TagContainer {
 
   /**
    * @internal Reserved for the GC Effect application pipeline.
-   * Sets all counts to 0 and dispatches OnTagChanged for every tag whose
-   * count was > 0. Used during GC teardown only.
+   * Sets all counts to 0 and dispatches no event. Releases the container of
+   * a GC that no longer exists, after the destruction cleanup of §4.3. It is
+   * not a step of that cleanup: tags leave through the removals of the
+   * effects that granted them, each with its tag changes and events.
    */
   Clear(): void;
 }

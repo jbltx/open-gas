@@ -222,14 +222,14 @@ struct ActiveEffectRecord {
    * Attribute values captured at application: the Current Value each `Snapshot: true` magnitude
    * read (§9.4.2), and each `OnApplication` capture of an Execution Calculation (§9.5). Keyed by
    * the side the magnitude or capture names, then by attribute name. A `Source` entry of an
-   * instance with no instigator was read from the target (§9.4.2). Live magnitudes are
+   * instance that never had an instigator was read from the target (§9.4.2). Live magnitudes are
    * recomputed on restore and are never stored here.
    */
   CapturedAttributes?: { Source?: Map<string, number>; Target?: Map<string, number> };
 
   /**
-   * Last value read by each live `Source` magnitude whose instigator is another GC, keyed by
-   * the backing attribute name (§14.3.2)
+   * Value of each Attribute the instance's late `Source` reads read (§9.4.2) when its instigator
+   * is another GC, keyed by attribute name (§14.3.2)
    */
   SourceLastValues?: Map<string, number>;
 
@@ -272,7 +272,7 @@ Rationale: absolute timestamps couple serialized state to the clock source. A re
 
 `SourceAbility` is the `Name` of the ability whose Commit or task applied the instance (§8.4, §10.8). It is written whenever there is one. After a `RunInMerge` re-application both fields describe the latest application (§9.6).
 
-`SourceLastValues` holds, for each live `Source` magnitude that reads a GC other than the target, the Current Value of its backing Attribute as it was last read. It is written when the instigator is another GC, whether that GC still exists or not. An `InstigatorGC` that names no GC of the restoring world is an instigator that no longer exists: the instance is restored with no instigator, and each live `Source` magnitude keeps the value in `SourceLastValues` (§9.4.2). The value stays for the rest of the instance's life: a later capture writes the same `SourceLastValues` again, with no `InstigatorGC`.
+`SourceLastValues` holds, for each Attribute the instance reads from an instigator that is another GC by a late `Source` read (a live `Source` magnitude, a `Source` magnitude evaluated at a periodic execution, an `OnExecution` `Source` capture, §9.4.2), its Current Value at the capture, or the kept value when the instigator no longer exists. It is written when the instigator is another GC, whether that GC still exists or not. An `InstigatorGC` that names no GC of the restoring world is an instigator that no longer exists: the instance is restored with no instigator, and every late `Source` read uses the value in `SourceLastValues` for its Attribute (§9.4.2). The value stays for the rest of the instance's life: a later capture writes the same `SourceLastValues` again, with no `InstigatorGC`.
 
 Of the `EffectContext` (§9.9) a record holds these fields and no other. A restored instance has no `EffectCauser`, `SourceObject` or `HitResult`. The `WorldOrigin` of an instance a region applied is again that region's `Origin`.
 
@@ -481,7 +481,7 @@ An advance reads the game data: `Period`, `ExecuteOnApplication` and `GrantedAbi
 
 `elapsed` is finite and not negative. An advance by `0` changes nothing and returns an empty list. An advance by a negative `elapsed`, or by one that is not finite, is refused: it returns no list and changes nothing. A clock that went backwards gives a negative gap. What that means is the title's decision; a title that wants no change passes `0`.
 
-An advance checks the document as a load does (§14.4.1), except `value-mismatch` and `dependency-cycle`, which need a restored world. A document that fails is refused with the same reason: the advance returns no list and changes nothing.
+An advance checks the document as a load does (§14.4.1), except `value-mismatch` and `dependency-cycle`, which need a restored world. A document that fails is refused with the same reason: the advance returns no list and changes nothing. An advance refuses only what can be checked against the document and the game data, since it does not know the GC or the world the document will be loaded into. What needs that target is checked at the load, not at the advance: that a snapshot is of the GC it is restored into (`unknown-reference`), that its Attribute Sets are those the target registers, and that its regions are regions of the loading world.
 
 An advance compares times as the runtime does (§9.3 rule 7), at the time resolution the runtime has at a clock of `elapsed` for a lone snapshot, and at a clock of `Time + elapsed` for a world save.
 
@@ -663,7 +663,7 @@ Normative:
 . *Instances.* `Instances` lists every GC of the world, in the order they were created. That order is the creation order of the restored world (§17.2). A placement of the scene that `Instances` does not list is not instantiated by the load: it was destroyed, or never enabled. An entry that is not a placement of the scene is created from its `Controller` and `Team`. An entry without `Controller` is read as a placement: when the scene has no placement of that `InstanceId`, the load is refused (`unknown-reference`, §14.4.1). A writer does not write `Controller` or `Team` on an entry that is a placement, and a loader ignores them there. A runtime MUST support both: a placement that is not listed, and an entry that is not a placement. An instance the load creates from `Controller` and `Team` gets the configuration's `OwnedTags` effect and no `StartupTags` effect, since it has no placement. No instance, placement or not, has its startup effects applied or its startup abilities granted again by a load.
 . *Order.* Every running record carries an `ActivationOrder` (§14.3.5). The load ranks the restored instances of all the controllers by it.
 . *Offline time.* A world save may be advanced before it is loaded, every snapshot by the same time (§14.5).
-. *Load.* A world load checks the whole document first, every snapshot included, and is refused as a whole when any part of it is (§14.4.1). It then replaces the state of the world: the world's clock is set to `Time`, each instance takes its anchor and is restored from its snapshot (§14.4), and memberships come from the snapshots. No region is evaluated and no event is emitted (§18.3). What the world held before the load plays no part in the result. A GC the host keeps outside the world is not restored by the load, and its own state stays as it is. Seen from it, every instance the load replaced no longer exists, and what this specification says of a GC that no longer exists applies (§9.9 for an instigator, §10 "Target selection" for a supplied target). An effect on it that one of them instigated has no instigator (§9.9), and each of its live `Source` magnitudes keeps the value it last read before the load (§9.4.2), not a value of the capture. It is not linked to the restored instance of the same identity.
+. *Load.* A world load checks the whole document first, every snapshot included, and is refused as a whole when any part of it is (§14.4.1). It then replaces the state of the world: the world's clock is set to `Time`, each instance takes its anchor and is restored from its snapshot (§14.4), and memberships come from the snapshots. No region is evaluated and no event is emitted (§18.3). What the world held before the load plays no part in the result. A GC the host keeps outside the world is not restored by the load, and its own state stays as it is. Seen from it, every instance the load replaced no longer exists, and what this specification says of a GC that no longer exists applies (§9.9 for an instigator, §10 "Target selection" for a supplied target). An effect on it that one of them instigated has no instigator (§9.9), and each of its late `Source` reads keeps the value its Attribute had just before the load (§9.4.2), not a value of the capture. It is not linked to the restored instance of the same identity.
 . *Not in a world save.* Input, and which GC a player controls (§11.9). Abilities in progress (§14.2). `Team` and `PlayerIndex` of a placement, which come from the scene again.
 . *Control after a load.* A world load sets which GC each local player controls as a scene load does (§11.9): a placement the load instantiates with `PlayerIndex: n` is the GC player `n` controls, and a player whose placement the load does not instantiate controls no GC. What each player controlled before the load plays no part in the result. For every local player this is a change of GC, even when the instance has the same `InstanceId` as before, and rule _A player changes GC_ of §11.9 applies. A host that had given a player another GC, such as a vehicle or a possessed creature, gives it again after the load: that is host state, not saved (§11.9).
 

@@ -574,7 +574,8 @@ check("the engine scenarios cover every engine part",
                      "ability activation", "an `active` check",
                      "an AttributeBased Duration written inline", "a scene", "a `move` entry",
                      "a region evaluation", "abilities written inline", "an input trigger",
-                     "an `ungrant` entry", "an `ungrant` check"}, f"got {sorted(parts_seen)}")
+                     "an `ungrant` entry", "an `ungrant` check", "a `destroy` entry"},
+      f"got {sorted(parts_seen)}")
 check("an AttributeBased Duration written inline is an engine part, a curve Duration is not",
       R.engine_parts({"world": {"effects": [{"Duration": {"Type": "AttributeBased",
                                                           "BackingAttribute": "Focus"}}]},
@@ -2338,7 +2339,97 @@ expect_failure("no core scenario triggers an input",
                edit(H["H01"], lambda s: s["timeline"].append({"at": 4.5, "trigger": "Special"})),
                "timeline/")
 
-print("\n== 22. The offline advance of a save (14.5), series S from S54, and the advance pass ==")
+# The destruction of a controller (E53 to E58): the `destroy` entry.
+print("\n== 22. The destruction of a controller: the `destroy` entry (E53 to E58) ==")
+DESTROY_IDS = {s["id"][:3]: s["id"] for s in engine if "E53" <= s["id"][:3] <= "E58"}
+check("the destruction scenarios are E53 to E58, each with a `destroy` entry",
+      sorted(DESTROY_IDS) == [f"E{n}" for n in range(53, 59)]
+      and all("a `destroy` entry" in R.engine_parts(by_id[i]) for i in DESTROY_IDS.values()),
+      f"got {sorted(DESTROY_IDS)}")
+check("they are the only scenarios that destroy",
+      [s["id"] for s in engine if "a `destroy` entry" in R.engine_parts(s)] == sorted(DESTROY_IDS.values()))
+ENGINE_MANIFEST = json.loads((ENGINE / "manifest.json").read_text(encoding="utf-8"))["scenarios"]
+ENGINE_README = (ENGINE / "README.md").read_text(encoding="utf-8")
+CORE_README = (CORPUS / "README.md").read_text(encoding="utf-8")
+check("the manifest lists each of them, and the engine README has a row for each",
+      all(i in ENGINE_MANIFEST and f"| `{i[:3]}` |" in ENGINE_README for i in DESTROY_IDS.values()))
+check("the core README describes the entry and puts it in the order of one instant",
+      "### Destroying a controller" in CORE_README
+      and "region evaluations and destructions alike" in CORE_README
+      and "`E53` to `E58`" in CORE_README)
+QUEUE, KEPT, GONE = DESTROY_IDS["E53"], DESTROY_IDS["E54"], DESTROY_IDS["E55"]
+CALLS, ORDER = DESTROY_IDS["E56"], DESTROY_IDS["E57"]
+check("the reference refuses a `destroy` entry by name",
+      any(QUEUE in f and "a `destroy` entry" in f for f in R.run(ENGINE, GENRES)["failures"]))
+expect_engine_failure("a destroy names a controller of the scenario", QUEUE,
+                      lambda s: s["timeline"][-1].update({"destroy": "nobody"}),
+                      "destroy names unknown controller 'nobody'")
+expect_engine_failure("so does one in a scene", GONE,
+                      lambda s: s["timeline"][1].update({"destroy": "troll"}),
+                      "destroy names unknown controller 'troll'")
+expect_engine_failure("a destroy is the destruction and nothing else", QUEUE,
+                      lambda s: s["timeline"][-1].update({"target": "bystander"}), "timeline/5")
+expect_engine_failure("a destroy is not an application", QUEUE,
+                      lambda s: s["timeline"][-1].update({"apply": "Ward"}), "timeline/5")
+expect_engine_failure("a destroy names its controller as a handle", QUEUE,
+                      lambda s: s["timeline"][-1].update({"destroy": "Victim"}), "timeline/5")
+expect_engine_failure("one controller does not destroy (an engine scenario with one)", CLEANUP,
+                      lambda s: s["timeline"].append({"at": 14, "destroy": "controller"}), "timeline/6")
+expect_failure("a core scenario does not destroy",
+               edit(H["H01"], lambda s: s["timeline"].append({"at": 4.5, "destroy": "controller"})),
+               "timeline/")
+expect_engine_failure("a destroyed controller is not moved afterwards", ORDER,
+                      lambda s: s["timeline"].append({"at": 1.8, "move": "r1", "to": [5, 0, 0]}),
+                      "a `move` names 'r1', which a `destroy` entry before it destroyed")
+check("but an entry before its destroy at the same instant may name it, and so may a later "
+      "`apply` or `activate`",
+      engine_broken(edit(ORDER, lambda s: s["timeline"].insert(
+          0, {"at": 0.5, "move": "r1", "to": [5, 0, 0]}))) == []
+      and R.engine_problems(by_id[CALLS]) == [])
+expect_engine_failure("a destroy's id is a timeline id that `after` can name", QUEUE,
+                      lambda s: s["expect"][3].update({"after": "gone"}),
+                      "after names unknown timeline id 'gone'")
+check("a runtime that lets a waiting instance start when its controller is destroyed fails E53",
+      "count: expected 2" in engine_results(
+          lambda r: observation(r, QUEUE, "executions").update({"count": 3}))
+      and "sequence" in engine_results(lambda r: observation(r, QUEUE, "events")["sequence"].insert(
+          5, {"event": "applied", "at": 2})))
+check("and so does one that processes the expiry due at that instant first",
+      "events" in engine_results(lambda r: observation(r, QUEUE, "events")["sequence"].__setitem__(
+          slice(5, 8), [{"event": "executed", "at": 2}, {"event": "expired", "at": 2},
+                        {"event": "removed", "at": 2}, {"event": "removed", "at": 2}])))
+def kept(value):
+    def change(results):
+        scenario = by_id[KEPT]
+        index = next(n for n, e in enumerate(scenario["expect"])
+                     if e["check"] == "state" and e.get("after") == "d" and e["controller"] == "ally")
+        results[KEPT][index]["current"]["Health"] = value
+    return change
+check("a runtime that keeps the value at the call (95) fails E54",
+      "current.Health: expected 90" in engine_results(kept(95.0)))
+check("and one that keeps the value after the effects are removed (80)",
+      "current.Health: expected 90" in engine_results(kept(80.0)))
+check("a runtime that refuses an activation naming a destroyed target without a MaxRange fails E55",
+      "outcome: expected 'activated'" in engine_results(
+          lambda r: next(o for e, o in zip(by_id[GONE]["expect"], r[GONE])
+                         if e.get("id") == "strike").update({"outcome": "rejected"})))
+check("a runtime that applies in the name of a destroyed instigator fails E56",
+      "outcome: expected 'rejected'" in engine_results(
+          lambda r: next(o for e, o in zip(by_id[CALLS]["expect"], r[CALLS])
+                         if e.get("id") == "from-goblin").update({"outcome": "applied"})))
+TRACE_SCHEMA_V = R.trace_validator()
+def destroy_trace(event):
+    state = {"current": {"Health": 90}, "base": {"Health": 90}, "tags": {}}
+    return {"scenario": QUEUE, "duration": 3,
+            "initial_states": {"victim": state, "bystander": state},
+            "events": [dict({"at": 2, "controller": "victim", "timeline": 5,
+                             "states": {"victim": state, "bystander": state}}, **event)]}
+check("a trace has a `destroyed` event on the controller",
+      not list(TRACE_SCHEMA_V.iter_errors(destroy_trace({"event": "destroyed"}))))
+check("and it names no effect",
+      bool(list(TRACE_SCHEMA_V.iter_errors(destroy_trace({"event": "destroyed", "effect": "Bleed"})))))
+
+print("\n== 23. The offline advance of a save (14.5), series S from S54, and the advance pass ==")
 S54 = "S54-an-advance-by-zero-changes-nothing"
 S55 = "S55-an-advance-is-refused"
 S56 = "S56-an-advance-past-an-expiry-removes-the-copies"

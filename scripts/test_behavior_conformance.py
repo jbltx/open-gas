@@ -365,6 +365,15 @@ class BehaviorConformanceTests(unittest.TestCase):
                 model.attempts = dict(reversed(list(model.attempts.items())))
             change(model, **args)
 
+        def ungrant_in_commit_order(model, **args):
+            if args.get("granted") is False:
+                # The committed attempts take each other's places in commit order;
+                # a pending one keeps its place.
+                committed = iter(id for id in model.commits if id in model.attempts)
+                order = [next(committed) if id in model.commits else id for id in model.attempts]
+                model.attempts = {id: model.attempts[id] for id in order}
+            change(model, **args)
+
         observe_async, observe_prediction = AsyncActivation.observe, Prediction.observe
         def fold_case(model):
             observation = observe_async(model)
@@ -421,7 +430,10 @@ class BehaviorConformanceTests(unittest.TestCase):
 
         self.assertEqual(failing(), [])
         self.assertEqual(failing(A__advance=advance_in_start_order), ["A3-timeouts-in-deadline-order"])
-        self.assertEqual(failing(A__change=ungrant_in_reverse_order), ["A4-ungrant-retires-in-start-order"])
+        self.assertEqual(failing(A__change=ungrant_in_reverse_order),
+                         ["A4-ungrant-retires-in-start-order-not-commit-order", "A4-ungrant-retires-in-start-order"])
+        self.assertEqual(failing(A__change=ungrant_in_commit_order),
+                         ["A4-ungrant-retires-in-start-order-not-commit-order"])
         self.assertEqual(failing(A__observe=fold_case), ["A6-ids-in-code-point-order"])
         self.assertEqual(failing(A__observe=numeric_ids), ["A6-ids-in-code-point-order"])
         self.assertEqual(failing(A__start=budget_of_live_attempts), ["A6-request-budget-counts-every-attempt"])

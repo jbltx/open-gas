@@ -289,6 +289,8 @@ def engine_parts(scenario: dict) -> list:
         parts.append("a `move` entry")
     if any("evaluate" in step for step in scenario["timeline"]):
         parts.append("a region evaluation")
+    if any("destroy" in step for step in scenario["timeline"]):
+        parts.append("a `destroy` entry")
     return parts
 
 
@@ -394,7 +396,7 @@ def engine_problems(scenario: dict, genres: Path | None = None) -> list:
         if step["at"] < previous:
             problems.append(f"{where}: timeline is not in time order at t={step['at']}")
         previous = step["at"]
-        for key in ("source", "target", "controller", "move"):
+        for key in ("source", "target", "controller", "move", "destroy"):
             known(step.get(key), f"{where}: {key}")
         if "move" in step and step["move"] in controllers and step["move"] not in anchored:
             problems.append(f"{where}: moves {step['move']!r}, which has no position")
@@ -406,7 +408,7 @@ def engine_problems(scenario: dict, genres: Path | None = None) -> list:
                 problems.append(f"{where}: duplicate timeline id {step['id']!r}")
             kinds[step["id"]] = next(k for k in ("activate", "apply", "move", "evaluate",
                                                  "save", "restore", "load", "advance", "grant",
-                                                 "trigger", "ungrant") if k in step)
+                                                 "trigger", "ungrant", "destroy") if k in step)
     for number, step in enumerate(scenario["timeline"], start=1):
         # An activation that names one grant names it by a timeline entry.
         target = step.get("handle", {})
@@ -414,6 +416,7 @@ def engine_problems(scenario: dict, genres: Path | None = None) -> list:
             if key in target and kinds.get(target[key]) != wanted:
                 problems.append(f"timeline[{number}]: handle {key} {target[key]!r} is not the "
                                 f"id of a `{wanted}` entry")
+    problems += destroy_problems(scenario)
     problems += ability_problems(scenario, kinds)
     for number, expectation in enumerate(scenario["expect"], start=1):
         where = f"expect[{number}]"
@@ -443,6 +446,26 @@ def engine_problems(scenario: dict, genres: Path | None = None) -> list:
             if last_evaluate.get(at, 0) < number:
                 problems.append(f"timeline[{number}]: the last `move` at t={at:g} is not "
                                 f"followed by an `evaluate` at that instant")
+    return problems
+
+
+def destroy_problems(scenario: dict) -> list:
+    """After its `destroy` entry a controller is named only by checks, which read its
+    final state, and by `apply` and `activate`, which are then rejected (README,
+    "Destroying a controller"). A `move` or a `trigger` of a controller that no longer
+    exists is something the specification does not describe, so the format does not
+    write one."""
+    problems, destroyed = [], set()
+    for number, step in enumerate(scenario["timeline"], start=1):
+        for key in ("move", "controller"):
+            if key == "controller" and "trigger" not in step:
+                continue
+            if step.get(key) in destroyed:
+                kind = "move" if key == "move" else "trigger"
+                problems.append(f"timeline[{number}]: a `{kind}` names {step[key]!r}, which a "
+                                f"`destroy` entry before it destroyed")
+        if "destroy" in step:
+            destroyed.add(step["destroy"])
     return problems
 
 

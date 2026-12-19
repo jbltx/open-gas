@@ -438,7 +438,9 @@ Magnitude:
 
 `AttributeValue` is the backing Attribute's Current Value. `Source` selects the GC it is read from:
 `Source` (the default) is the instigator, `Target` is the GC the effect is applied to. When the
-effect has no instigator (a region-applied effect, §17.4), `Source` reads from the target.
+effect never had an instigator (a region-applied effect, §17.4), `Source` reads from the target.
+An instance whose instigator no longer exists does not: its late `Source` reads keep their last
+value (below).
 
 When the value is read depends on how the magnitude is used:
 
@@ -454,6 +456,17 @@ When the value is read depends on how the magnitude is used:
   therefore changes no value on another GC.
 * `Snapshot: true` evaluates the magnitude once, when the effect is applied, and keeps it for the
   effect's lifetime; a `RunInMerge` re-application captures it again (§9.6). The captured value is part of the effect's persisted state (§14.3).
+
+A *late `Source` read* is a read of an instigator's Attribute that an instance makes other than
+once at application: a live `Source` magnitude, a `Source` magnitude evaluated at a periodic
+execution, and a `Source` capture with `CaptureTime: OnExecution` (§9.5). When the instigator GC no
+longer exists, every late `Source` read of the instance keeps a last value: for each Attribute of
+the instigator the instance can still read, its Current Value at the moment the instigator stopped
+existing (for a destroyed GC, step 2 of the cleanup, §4.3). There is one value per Attribute, and
+every later read of that Attribute by that instance uses it: a magnitude evaluated at a later
+execution uses it, an `OnExecution` capture returns it. A poison whose damage reads its caster's
+`AttackPower` at each tick goes on dealing the damage of the caster's last `AttackPower`, and never
+reads its victim's.
 
 A live magnitude creates a dependency from the modified Attribute to the backing Attribute. These
 dependencies, together with attribute-referenced bounds (§5.4), MUST NOT form a cycle.
@@ -563,7 +576,7 @@ struct AttributeCapture {
 _Capture vs Snapshot Semantics_
 
 - `OnApplication`: Attribute value is captured when Effect is first applied
-- `OnExecution`: Attribute value is captured each time Effect executes
+- `OnExecution`: Attribute value is captured each time Effect executes. A `Source` capture of this kind is a late `Source` read: once the instigator no longer exists it returns the last value (§9.4.2)
 
 Example: Armor Penetration Calculation
 
@@ -1102,7 +1115,7 @@ struct EffectContext {
 }
 ----
 
-An application made with no instigator named is self-applied: the target GC is its instigator, as for a scene instance's startup effects (§18.2). Only a region-applied effect has no instigator (§17.4). When the instigator GC no longer exists, a live `Source` read keeps its last value (§9.4.2; §4.3 step 2 says when) and a cue notification has no instigator (§12.4).
+An application made with no instigator named is self-applied: the target GC is its instigator, as for a scene instance's startup effects (§18.2). Only a region-applied effect has no instigator (§17.4). When the instigator GC no longer exists, every late `Source` read keeps its last value (§9.4.2; §4.3 step 2 says when) and a cue notification has no instigator (§12.4).
 
 ===== Handle Patterns
 

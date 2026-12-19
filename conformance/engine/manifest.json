@@ -51,6 +51,12 @@
     "E49-activation-by-name-takes-the-first-grant-that-activates",
     "E50-a-grant-an-instance-holds-is-not-removed-by-handle",
     "E51-a-title-grant-made-first-is-attempted-first",
-    "E52-activation-by-handle-runs-the-grant-it-names"
+    "E52-activation-by-handle-runs-the-grant-it-names",
+    "E53-a-destroyed-controller-removes-its-queue-and-starts-nothing",
+    "E54-a-live-source-keeps-its-value-after-the-attempts-are-cancelled",
+    "E55-a-supplied-target-that-no-longer-exists",
+    "E56-calls-on-a-destroyed-controller-change-nothing",
+    "E57-a-destruction-does-not-reorder-the-others",
+    "E58-an-effect-outlives-its-destroyed-instigator"
   ]
 }

@@ -58,6 +58,20 @@
       }
     },
     {
+      "description": "A `destroy` entry needs several controllers or a scene: the destroyed controller's id is still named afterwards, by checks that read its final state and by calls that are then rejected.",
+      "if": {
+        "not": {
+          "anyOf": [
+            {"required": ["world"], "properties": {"world": {"required": ["controllers"]}}},
+            {"required": ["pack"], "properties": {"pack": {"required": ["controllers"]}}},
+            {"required": ["world"], "properties": {"world": {"required": ["scene"]}}},
+            {"required": ["pack"], "properties": {"pack": {"required": ["scene"]}}}
+          ]
+        }
+      },
+      "then": {"properties": {"timeline": {"items": {"not": {"required": ["destroy"]}}}}}
+    },
+    {
       "description": "Only a scenario with a scene evaluates regions or has a `scene` check.",
       "if": {
         "not": {
@@ -619,7 +633,7 @@
       "type": "boolean"
     },
     "step": {
-      "description": "One timeline entry: an effect application (`apply`), a grant made by title code (`grant`), an ability activation (`activate`), an Input Action that triggers (`trigger`), a call that removes a grant (`ungrant`), a move (`move`), a region evaluation (`evaluate`), a capture (`save`), a restore (`restore`) or a load of a document written in the scenario (`load`).",
+      "description": "One timeline entry: an effect application (`apply`), a grant made by title code (`grant`), an ability activation (`activate`), an Input Action that triggers (`trigger`), a call that removes a grant (`ungrant`), a move (`move`), a region evaluation (`evaluate`), the destruction of a controller (`destroy`), a capture (`save`), a restore (`restore`), a load of a document written in the scenario (`load`) or an offline advance of a document (`advance`).",
       "type": "object",
       "additionalProperties": false,
       "required": ["at"],
@@ -637,10 +651,15 @@
                 {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
                 {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]}, {"required": ["save"]}, {"required": ["restore"]}, {"required": ["load"]},
                 {"required": ["grant"]}, {"required": ["input"]}, {"required": ["ungrant_at"]}, {"required": ["trigger"]}, {"required": ["ungrant"]},
-                {"required": ["handle"]}
+                {"required": ["handle"]}, {"required": ["destroy"]}
               ]
             }
           }
+        },
+        {
+          "description": "A `destroy` entry is the destruction and nothing else.",
+          "if": {"required": ["destroy"]},
+          "then": {"propertyNames": {"enum": ["at", "destroy", "id", "comment"]}}
         }
       ],
       "oneOf": [
@@ -690,6 +709,9 @@
               {"required": ["handle"]}
             ]
           }
+        },
+        {
+          "required": ["destroy"]
         },
         {
           "required": ["save"],
@@ -852,6 +874,10 @@
         "evaluate": {
           "description": "One evaluation of region membership (17.4) at this instant, at its place in file order.",
           "const": "regions"
+        },
+        "destroy": {
+          "description": "The controller the title destroys at this time (4.3): the request made from outside any operation, carried out at once, processed with the timeline entries of its instant in file order. Afterwards the id may still be named by checks, which read its final state, and by `apply` (as `target` or `source`) and `activate`, which are then rejected. Several controllers or a scene. Engine part.",
+          "$ref": "#/definitions/id"
         },
         "save": {
           "description": "Capture the controller (14.2) once every event due at this instant is processed, as a snapshot of this name. One controller only. It is the last entry of its instant, or is followed by a restore only.",

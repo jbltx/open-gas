@@ -269,7 +269,7 @@
           "additionalProperties": {
             "type": "number"
           },
-          "description": "Last value read by each live Source magnitude whose instigator is another GC, keyed by the backing attribute name (§14.3.2)"
+          "description": "Value of each Attribute the instance reads from an instigator that is another GC by a late Source read (live or execution-time Source magnitude, OnExecution Source capture), keyed by attribute name (§9.4.2, §14.3.2)"
         },
         "SetByCallerMagnitudes": {
           "type": "object",
