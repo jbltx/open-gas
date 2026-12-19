@@ -81,14 +81,16 @@ derived seed drawn for the application, when the effect has `Executions` (§9.5 
 An application is made to a GC that exists, in the name of an instigator that exists. When the
 target no longer exists (§4.3), or the instigator the application names no longer exists, no
 application is made: the call returns the invalid handle, changes nothing, takes no handle (§9.9)
-and draws no seed (§9.5 rule 3).
+and draws no seed (§9.5 rule 3). The same holds for an application that names a GC on another clock
+(§9.3 rule 4).
 
 An application MUST fail when any of the following holds, tested in this order against the target at the moment of
 application:
 
 . the target does not have all tags in `ApplicationRequiredTags`;
 . the target has any tag in `ApplicationBlockedTags`;
-. a magnitude cannot be evaluated (§9.4.2: a missing `SetByCaller` key, an unknown Attribute), or
+. a magnitude cannot be evaluated (§9.4.2: a missing `SetByCaller` key, an unknown Attribute, an
+  Attribute a calculation captures that its side does not register), or
   the `Duration` of a `HasDuration` effect evaluates to a value that is not finite and greater
   than zero;
 . a live magnitude of the effect would close a dependency cycle (§9.4.2);
@@ -225,7 +227,7 @@ Let stem:[t_0] be the time the instance became active, stem:[P] its period and s
 GCs that can affect one another share one tick-time clock, and this rule orders the events of all of
 them together, not GC by GC. A GC names as instigator, as supplied target or as the source of a
 magnitude only a GC on its own clock: an application or an activation that names another fails and
-changes nothing. At one due time every periodic execution, on whichever GC, precedes
+changes nothing (an application is not made, §9.1). At one due time every periodic execution, on whichever GC, precedes
 every expiry, on whichever GC; within each group the instances are processed in the order they
 became active, across all the GCs. The order in which the GCs were created plays no part. So a
 buff that expires on one GC at the instant a periodic execution on another GC reads it (a live
@@ -233,7 +235,7 @@ magnitude, §9.4.2) still counts for that execution, as it does when both are on
 . *Operations.* An execution applies `Add`, `AddPost` and `Override` modifiers to the Base Value;
   `Multiply` modifiers of a periodic effect are not applied on executions and remain Current-Value
   modifiers while the effect is active (§5.2). The results of the effect's Execution Calculations
-  are written the same way, after the Modifiers (§9.5).
+  are written in the same Base Value write, after the Modifiers (§5.2, §9.5).
 . *Removal.* An explicit removal at the same instant as a due execution or expiry is processed after
   applications and before executions: an effect removed at an instant performs none of the scheduled
   executions due at it. The execution added by `ExecuteOnApplication` is not one of them: it is part
@@ -587,6 +589,8 @@ _Capture vs Snapshot Semantics_
 - `OnApplication`: Attribute value is captured when Effect is first applied
 - `OnExecution`: Attribute value is captured each time Effect executes. A `Source` capture of this kind is a late `Source` read: once the instigator no longer exists it returns the last value (§9.4.2)
 
+Whatever its `CaptureTime`, a capture of an Attribute that the side it names does not register fails the application under test 3 of §9.1, and a `Source` capture of an effect that never had an instigator (a region-applied effect, §17.4) reads the target, as a `Source` magnitude does (§9.4.2). A `RunInMerge` merge takes the `OnApplication` captures again, and the instance keeps the stream of its first application (§9.6, rule 3 below).
+
 Example: Armor Penetration Calculation
 
 [source,typescript]
@@ -622,11 +626,13 @@ class ExecCalc_PhysicalDamage extends ExecutionCalculation {
 _When a calculation runs and how its results are written (Normative)_
 
 . *Execute before any write.* In one execution (an `Instant` application or one periodic execution), every magnitude of the effect's `Modifiers` is evaluated, every `OnExecution` capture is read and every `Execute` is called before anything of that execution is written (§9.4.2). The calculations run in declaration order, which is also their draw order (rule 3 of "Randomness in Execution Calculations" below). A calculation therefore sees the values from before the execution, also for an Attribute the effect's own `Modifiers` write. A Modifier's magnitude does not see what a calculation returns.
-. *Order of the writes.* Then the execution writes, each write a Base Value write (§5.2): first the effect's `Modifiers` in authored order, then the results of each calculation, calculations in declaration order, the results of one calculation in the order `Execute` returned them.
+. *Order of the writes.* Then the execution makes its one Base Value write (§5.2). Its operations are applied in this order, with no clamp between two of them: first the effect's `Modifiers` in authored order, then the results of each calculation, calculations in declaration order, the results of one calculation in the order `Execute` returned them.
 . *How a result is written.* A result is written to the Base Value as an Instant Modifier is (§5.2), whatever the effect's duration policy: `Add` and `AddPost` add, `Override` sets, and `Multiply` scales the Base Value by stem:[(1 + m)]. A result is made by one execution and is never held as a Current-Value modifier. The rule of §9.3 rule 5 that keeps a periodic effect's `Multiply` off its executions is about the effect's `Modifiers`, not about results. A result whose `Attribute` the target GC does not register is skipped, as a Modifier is (§9.1).
 . *Same rule for every effect.* An effect with `Executions` and no `Modifiers` follows these rules, and so does one with both. An execution with no calculation is unchanged.
 
-For example, an `Instant` effect has a Modifier `Override Health 50` and a calculation that reads the target's `Health` and returns `Add Health -Health/10`. With `Health` at 100 before the execution, the calculation reads 100 and returns `Add Health -10`. The writes give 50, then 40.
+For example, an `Instant` effect has a Modifier `Override Health 50` and a calculation that reads the target's `Health` and returns `Add Health -Health/10`. With `Health` at 100 before the execution, the calculation reads 100 and returns `Add Health -10`. The operations give 50, then 40.
+
+For another example, `Health` is at 100 with a maximum of 100. An `Instant` effect has a Modifier `Add Health 50` and a calculation that returns `Add Health -60`. The operations give 150, then 90, and the write clamps once: `Health` is 90, not 40.
 
 _Randomness in Execution Calculations (Normative)_
 
@@ -639,7 +645,7 @@ Execution Calculations frequently make randomized decisions — a critical-hit r
 --
 * The _controller stream_. Each GC holds one. It is the stream of the Seed the GC is given when it is created, and Sub 0. On a network the authority gives the Seed; in standalone play the host does (rule 5).
 * The _activation stream_. Each attempt that commits holds one. For an attempt with a `PredictionKey` it is the stream of (`Seed`, `Sub`) (§13.8.1). An attempt with no `PredictionKey` (standalone play, an activation the authority starts, a request whose seed is missing, §13.4) takes a derived seed (§9.5.1) from its GC's controller stream at the start of Commit; its stream is the stream of that seed and Sub 0. An attempt that does not commit draws nothing.
-* The _effect stream_. Each application of an effect that has `Executions` is given one: the stream of a derived seed and Sub 0. The applier draws that seed. When a Commit or a task of an activation makes the application, the seed comes from that activation's stream. Every other application (by the host, by a region, by a controller's startup effects) takes it from the target GC's controller stream. The seed is drawn before the application tests of §9.1 and whatever their result: an application that fails, is queued or is merged has drawn its seed. An application to several targets draws one seed per target, in §17.2 order. An effect without `Executions` draws no seed and has no stream.
+* The _effect stream_. Each application of an effect that has `Executions` is given one: the stream of a derived seed and Sub 0. The applier draws that seed. When a Commit or a task of an activation makes the application, the seed comes from that activation's stream. Every other application (by the host, by a region, by a controller's startup effects) takes it from the target GC's controller stream. The seed is drawn before the application tests of §9.1 and whatever their result: an application that fails, is queued or is merged has drawn its seed. An application to several targets draws one seed per target, in §17.2 order. An effect without `Executions` draws no seed and has no stream. A durational effect with `Executions` and no `Period` never executes, so its calculations never run; its application still draws a seed, and its instance holds a stream. An `AuthoritativeOnly` effect that a predicting client refuses to apply (§13.7) has drawn its seed on that client all the same, since the seed is drawn before every test, so client and authority stay at the same position of the stream.
 --
 +
 `context.RNG` is the effect stream of the application being executed. A calculation never reads a controller stream or an activation stream: those give derived seeds and nothing else. An Instant effect's stream lives for its one execution. A `HasDuration` or `Infinite` instance holds its stream for as long as it exists, the time it waits in a queue included (§9.6), and every execution it makes continues it. A `RunInMerge` instance keeps the stream of its first application; the seed of a merged application is drawn and unused. Creating a fresh stream for every `Execute()` is forbidden, and so is one stream drawn by two holders.
