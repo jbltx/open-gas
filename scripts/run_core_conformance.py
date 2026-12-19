@@ -1501,10 +1501,11 @@ def pack_world(scenario: dict, genres: Path) -> dict:
             startup_levels.append(active.get("Level", 1))
     used = set(startup) | {step["apply"] for step in scenario["timeline"] if "apply" in step}
     used |= {e["cost"] for e in scenario["expect"] if e["check"] == "affordable"}
-    # The effects a loaded document names, when the pack has them: one it does not
-    # have is an unknown reference the load refuses.
-    used |= {r.get("EffectClass") for step in scenario["timeline"] if "load" in step
-             for r in step["load"].get("ActiveEffects", []) if isinstance(r, dict)
+    # The effects a document written in a `load` or an `advance` names, when the pack
+    # has them: one it does not have is an unknown reference the entry refuses.
+    used |= {r.get("EffectClass") for step in scenario["timeline"]
+             for key in ("load", "advance") if isinstance(step.get(key), dict)
+             for r in step[key].get("ActiveEffects", []) if isinstance(r, dict)
              and r.get("EffectClass") in pack.get("gameplay_effect", {})}
     effects = []
     for name in sorted(used):

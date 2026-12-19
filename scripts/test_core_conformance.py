@@ -3735,5 +3735,31 @@ check("an id has three digits past 99",
       not list(R.Draft7Validator(R.load_json(R.DEFAULT_CORPUS / R.FORMAT_SCHEMA)).iter_errors(
           {**ONE_OF_TWO, "id": "E100-one-of-two"})))
 
+# A pack world knows the effects a document written in an `advance` names, as it does
+# for one written in a `load`: nothing else here names GE_FlameStrikeCooldown.
+COOLING = {"Version": 1, "OwnerActorID": "controller", "GrantedAbilities": [],
+           "AttributeSets": [{"Name": "RPGCoreAttributes",
+                              "Attributes": [{"Name": "Strength", "BaseValue": 50}]}],
+           "ActiveEffects": [{"Handle": "1", "EffectClass": "GE_FlameStrikeCooldown",
+                              "DurationPolicy": "HasDuration", "Level": 1,
+                              "InstigatorGC": "controller", "RemainingDuration": 4}]}
+
+
+def cooling(load):
+    def change(scenario):
+        scenario["pack"].update({"startup_effects": False, "attributes": ["Strength"]})
+        scenario["timeline"] = [{"at": 1, "advance": copy.deepcopy(COOLING), "by": 1, "as": "a"}]
+        scenario["expect"] = [{"check": "advance", "as": "a", "outcome": "advanced"}]
+        if load:
+            scenario["timeline"].insert(0, {"at": 0, "id": "l", "load": copy.deepcopy(COOLING)})
+            scenario["expect"].append({"check": "load", "id": "l", "outcome": "loaded"})
+    return edit("G10-rpg-weapon-damage", change)
+
+
+check("a pack world knows the effect a document written in an advance names",
+      broken(cooling(False)) == [], f"got {broken(cooling(False))[:2]!r}")
+check("and still does when a load names it too",
+      broken(cooling(True)) == [], f"got {broken(cooling(True))[:2]!r}")
+
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)
