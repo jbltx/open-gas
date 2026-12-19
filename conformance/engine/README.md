@@ -99,6 +99,38 @@ scenario is wrong, and the specification decides which.
 | `E67` | An attempt whose Commit fails gives back the seed it took: the next application takes the first derived seed | §8.4, §9.1, §9.5 |
 | `E68` | The clamps of one Base Value write follow every dependency (a bound, then a live magnitude), whatever the authored order | §5.2, §5.4, §9.4.2 |
 | `E69` | A document whose records are each valid and whose live magnitudes together form a cycle is refused as dependency-cycle | §9.4.2, §14.4, §14.4.1 |
+| `E70` | A world save holds the clock, every instance in creation order with the anchor it has, each membership, and one order for the running records of all the controllers | §14.3.5, §14.6, §17.1, §17.4, §18.2 |
+| `E71` | After a world load a member is still a member: the region's tag is generated again, nothing is applied again, and the exit removes the instance the region applied and no other | §14.2, §14.4, §14.6, §17.4 |
+| `E72` | A membership whose applied effect has expired is saved with no instance, and the load does not apply the effect again | §14.2, §14.4, §14.6, §17.4 |
+| `E73` | A region's application that failed is not made again by a world load, nor by the evaluation after it, while the controller stays inside | §9.1, §14.4, §14.6, §17.4 |
+| `E74` | A record without InstigatorGC restores an instance with no instigator: its live Source magnitude reads the target, and a later save writes no InstigatorGC again | §9.4.2, §14.3.2, §14.4, §17.4 |
+| `E75` | After a world load the executions of one instant run in the order the instances became active, across controllers, not in the order of Instances | §9.3, §9.4.2, §14.3.2, §14.3.5, §14.6 |
+| `E76` | A value captured from the source and one captured from the target under the same attribute name are saved by side and restored each to its own magnitude | §9.4.2, §14.3, §14.4, §14.6 |
+| `E77` | A world capture computes the state as if every active attempt had been cancelled, for the whole world: a value another controller keeps of the caster is of that state, and the captured world goes on | §8.6, §9.4.2, §14.2, §14.3.2, §14.4, §14.6 |
+| `E78` | A world save holds every stream in the snapshot of its holder, and after the load each effect and each controller draws the word it would have drawn | §9.5, §9.5.1, §14.1, §14.3.6, §14.4, §14.6 |
+| `E79` | A world load creates its instances: one whose snapshot has no Stream has the controller stream of its Seed with no word drawn, whatever the world drew before | §4.2, §9.5, §9.5.1, §14.3.6, §14.6, §18.6 |
+| `E80` | A world save restored later, over a world that went on: the clock is set to Time, the anchors and memberships are the save's, a destroyed instance exists again, and every timer resumes from what it had left | §4.2, §14.3.1, §14.4, §14.6, §17.4, §18.3 |
+| `E81` | A world load instantiates no placement the save does not list, creates an entry that is no placement from its Controller and Team, generates the owned and startup tags again, applies no startup effect, and sets the clock to the save's Time | §14.2, §14.4, §14.6, §17.2, §18.2 |
+| `E82` | A world load gives each instance the anchor of its entry and none when the entry has no Position: the placement's Position is not read | §14.6, §17.1, §17.4, §18.2 |
+| `E83` | When a record of a world save ends in the gap, the advance removes every CurrentValue of the document, also from a snapshot whose own records did not change | §9.4.2, §14.2, §14.5, §14.6 |
+| `E84` | Records of two controllers that start at one instant of the gap rank in the order their predecessors became active, above every record that was running, as the live world ranks them | §9.3, §9.6, §14.3.5, §14.5, §14.6 |
+| `E85` | The list of an advanced world save is one list for the document, in the order the instances became active across controllers, each entry with its Owner | §9.3, §14.5, §14.6 |
+| `E86` | An advance drops a record that expires in the gap and removes its handle from the membership that names it; the membership stays, and the load does not apply the effect again | §14.5, §14.6, §17.4 |
+| `E87` | A world save that lists one InstanceId twice is refused as malformed | §14.4.1, §14.6 |
+| `E88` | A world save with a snapshot whose OwnerActorID is not its InstanceId is refused as malformed | §14.4.1, §14.6 |
+| `E89` | A world save with a running record that carries no ActivationOrder is refused as malformed | §14.3.5, §14.4.1, §14.6 |
+| `E90` | A world save in which two records of two snapshots share an ActivationOrder is refused as malformed | §14.3.5, §14.4.1, §14.6 |
+| `E91` | A world save whose Time is below 0 is refused as malformed | §14.4.1, §14.6 |
+| `E92` | A world save whose own Version the runtime does not read is refused as unsupported-version, whatever the Version of its snapshots | §14.4.1, §14.6 |
+| `E93` | A world save that names a scene the data does not have is refused as unknown-reference | §14.4.1, §14.6 |
+| `E94` | A world save entry without Controller whose InstanceId is no placement of the scene is refused as unknown-reference | §14.4.1, §14.6 |
+| `E95` | A world save entry that is no placement and names a controller configuration the data does not have is refused as unknown-reference | §14.4.1, §14.6 |
+| `E96` | A world save with a membership of a region that is not a region of its scene is refused as unknown-reference | §14.4.1, §14.6, §17.4 |
+| `E97` | A world save whose live magnitudes form a cycle through two controllers is refused as dependency-cycle | §9.4.2, §14.4, §14.4.1, §14.6 |
+| `E98` | A CurrentValue copy that depends on an instance listed later in the save is checked against the whole restored world: the load is accepted | §9.4.2, §14.3.2, §14.4, §14.4.1, §14.6 |
+| `E99` | An advance of a world save refuses a snapshot that lacks a Base Value for an Attribute its instance registers, which the advance of a lone snapshot does not check | §14.4.1, §14.5, §14.6 |
+| `E100` | A restore of one controller's snapshot into a world that runs ranks its instances after every instance already active there, whatever they were before | §9.3, §14.3.5, §14.4 |
+| `E101` | A snapshot of one controller names the other controller that instigated its effect and keeps the value it reads; restored, the instance reads that controller live again | §4.2, §9.4.2, §14.3.2, §14.4 |
 
 `E05`, `E06` and `E28` only tell a runtime apart when the clock is advanced in large
 steps as well as small ones. Run them, like the core corpus, at several step sizes.
@@ -144,8 +176,9 @@ entry has a `seed` with the `PredictionKey` (`Seed`, 0), and one without with no
 seed, the derived seed, its rolls and the values.
 
 `E59`, `E60` and `E69` load a document written in the scenario into one controller,
-`E61` advances one, and `E65` saves one controller. The format also writes a world save in a scenario with a
-scene, and a save of one controller of several: see "World saves" in the core README.
+`E61` advances one, and `E65` saves one controller. `E70` to `E99` save, load or advance a world
+save in a scenario with a scene, and `E100` and `E101` save and restore one controller of several:
+see "World saves" in the core README.
 
 `manifest.json` lists every scenario id, and the directory holds exactly those files
 plus this README and the manifest.
