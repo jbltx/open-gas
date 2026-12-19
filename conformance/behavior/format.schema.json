@@ -155,6 +155,32 @@
                 "type": "object",
                 "properties": {
                   "op": {
+                    "const": "derive"
+                  },
+                  "args": {
+                    "type": "object",
+                    "properties": {},
+                    "required": [],
+                    "additionalProperties": false
+                  },
+                  "expect": {
+                    "$ref": "#/definitions/rngExpect"
+                  },
+                  "error": {
+                    "type": "string",
+                    "description": "Exact error the step must fail with. Absent means the step must succeed.",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "op"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
                     "const": "observe"
                   },
                   "args": {
@@ -530,6 +556,17 @@
             "tick_mana": {
               "type": "number",
               "description": "Mana added per period. Defaults to 0."
+            },
+            "tick_draws": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16,
+              "description": "Raw words the periodic instance draws from its own effect stream at each execution. Defaults to 0. Requires period_ms."
+            },
+            "tick_seed": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)$",
+              "description": "Seed of the periodic instance's effect stream (Sub 0) as unsigned decimal text. Defaults to \"42\"."
             }
           },
           "required": [],
@@ -966,6 +1003,30 @@
             "count": {
               "type": "integer",
               "minimum": 0
+            },
+            "stream": {
+              "type": "object",
+              "description": "The periodic instance's effect stream (§9.5 rule 3), as in model rng. Present when the fixture sets tick_draws, unless an update withholds it (§13.8.6).",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]*)$"
+                },
+                "increment": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]*)$"
+                },
+                "draws": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "state",
+                "increment",
+                "draws"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
@@ -1010,6 +1071,14 @@
           "type": "string",
           "pattern": "^(0|[1-9][0-9]*)$",
           "description": "64-bit stream increment as unsigned decimal text."
+        },
+        "derived": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "description": "Every derived seed taken so far (§9.5.1), in order, as unsigned decimal text; restore does not truncate it."
         }
       }
     },

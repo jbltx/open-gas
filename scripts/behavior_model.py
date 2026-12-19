@@ -36,6 +36,7 @@ class RNG:
         self._step()
         self.saved = {}
         self.output = []
+        self.derived = []
 
     def _step(self):
         old = self.state
@@ -67,6 +68,11 @@ class RNG:
             value = word if kind == "raw" else (word >> 8) / (1 << 24)
         self.output.append(value)
 
+    def derive(self):
+        """§9.5.1: a derived seed is two raw words of this stream, high then low."""
+        high, low = self.raw(), self.raw()
+        self.derived.append(str((high << 32) | low))
+
     def save(self, name):
         self.saved[name] = (self.state, self.increment, self.draws)
 
@@ -75,8 +81,18 @@ class RNG:
         self.state, self.increment, self.draws = self.saved[name]
 
     def observe(self):
-        return {"output": self.output[:], "draws": self.draws,
+        return {"output": self.output[:], "draws": self.draws, "derived": self.derived[:],
                 "state": str(self.state), "increment": str(self.increment)}
+
+
+def resume(state, increment, draws):
+    """The stream a saved state describes (§9.5.1): it continues where it was saved."""
+    require(all(isinstance(v, str) and v.isdecimal() for v in (state, increment)),
+            "stream state must be unsigned decimal text")
+    require(int(state) <= MASK64 and int(increment) <= MASK64 and int(increment) & 1, "invalid stream state")
+    stream = RNG("0", 0)
+    stream.state, stream.increment, stream.draws = int(state), int(increment), draws
+    return stream
 
 
 class AsyncActivation:
@@ -196,12 +212,20 @@ def _shares(total, frames):
 
 class Prediction:
     def __init__(self, mana=100, max_millis=250, max_frames=16, max_actions=8,
-                 max_requests=64, epoch=1, owner="player", period_ms=0, tick_mana=0):
+                 max_requests=64, epoch=1, owner="player", period_ms=0, tick_mana=0,
+                 tick_draws=0, tick_seed="42"):
         require(min(max_millis, max_frames, max_actions, max_requests) > 0, "invalid prediction limits")
         self.baseline = {"mana": mana, "cooldowns": [], "tags": [], "effects": []}
         self.period_ms, self.tick_mana = period_ms, tick_mana
+        require(not tick_draws or period_ms, "tick draws require a periodic effect")
+        self.tick_draws, self.tick_seed = tick_draws, tick_seed
         if period_ms:
             self.baseline["period"] = {"elapsed": 0, "count": 0}
+        if tick_draws:
+            # §9.5 rule 3: the instance holds its own effect stream, part of the GC's state.
+            start = RNG(tick_seed, 0)
+            self.baseline["period"]["stream"] = {"state": str(start.state), "increment": str(start.increment),
+                                                 "draws": 0}
         self.state = deepcopy(self.baseline)
         self.max_millis, self.max_frames = max_millis, max_frames
         self.max_actions, self.max_requests = max_actions, max_requests
@@ -273,6 +297,15 @@ class Prediction:
             count, period["elapsed"] = divmod(total, self.period_ms)
             period["count"] += count
             self.state["mana"] += count * self.tick_mana
+            # Each execution draws from the instance's stream, at the position the shown state
+            # holds: after an update, the authority's (§13.8.6). A State that withholds the
+            # stream leaves nothing to draw from.
+            if self.tick_draws and count and "stream" in period:
+                stream = resume(**period["stream"])
+                for _ in range(int(count) * self.tick_draws):
+                    stream.raw()
+                period["stream"] = {"state": str(stream.state), "increment": str(stream.increment),
+                                    "draws": stream.draws}
 
     def submit(self, base, nodes, predictable=True, local_failure=False, late_nonpredictable=False,
                seed="42"):

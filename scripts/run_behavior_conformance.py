@@ -31,7 +31,7 @@ SUPPORT_FILES = {MANIFEST, "format.schema.json", "README.md"}
 # Observation fields a fixture may assert, per model. `error` is asserted by a step's own
 # `error` member, never through `expect`.
 OBSERVATION_FIELDS = {
-    "rng": {"output", "draws", "state", "increment"},
+    "rng": {"output", "draws", "state", "increment", "derived"},
     "async": {"mana", "now", "commits", "pending", "active", "terminal", "cooldowns", "tags", "trace"},
     "prediction": {"state", "overlays", "pending", "journal", "history_frames", "ready",
                    "revision", "watermark", "epoch", "trace", "rolls"},

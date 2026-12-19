@@ -99,3 +99,10 @@ R5-threshold-equality.json
 R6-default-stream-state.json
 R6-state-encoding.json
 R6-zero-seed-state.json
+R7-derived-seed.json
+R7-derived-stream.json
+R7-seeds-in-draw-order.json
+R8-a-withheld-stream-is-not-drawn.json
+R8-holders-do-not-share-a-cursor.json
+R8-state-names-no-controller-stream.json
+R8-update-rebases-a-stream.json
