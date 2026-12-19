@@ -3118,8 +3118,9 @@ mutation("a seed drawn after the application tests fails D03", E, "_apply",
          undraw_when("rejected"), D03)
 mutation("a merged application that draws no seed fails D06", E, "_apply",
          undraw_when("merge"), D06)
-mutation("one cursor shared by every holder fails D01, D02 and D05", E, "_calculate",
-         lambda original: lambda self, effect, stream: original(self, effect, self.stream),
+mutation("one cursor shared by every holder fails D01, D02 and D05", E, "_write_execution",
+         lambda original: lambda self, effect, stream, periodic=False:
+         original(self, effect, self.stream, periodic),
          D01, D02, D05)
 mutation("a derived seed of the low word then the high fails every D scenario", Stream,
          "derive", lambda original: lambda self: (lambda h, l: (l << 32) | h)(self.raw(), self.raw()),
@@ -3135,6 +3136,54 @@ def seeded_at_start(original):
 
 
 mutation("a waiting instance seeded when it starts fails D05", E, "_end", seeded_at_start, D05)
+
+
+D07, D08 = ("D07-an-instant-execution-writes-modifiers-then-results",
+            "D08-a-periodic-execution-writes-modifiers-then-results")
+
+
+def execution_writes(order):
+    """A mutation of `_write_execution`: the calculations run first, then
+    `order(self, modifiers, results)` does the Base Value writes."""
+    def wrap(original):
+        def write_execution(self, effect, stream, periodic=False):
+            results = [m for c in effect.executions for m in self._execute_calculation(c, stream)]
+            modifiers = [m for m in effect.modifiers
+                         if not (periodic and m.operation == "Multiply")]
+            order(self, modifiers, results)
+        return write_execution
+    return wrap
+
+
+def one_write(self, operations):
+    R.S.write_base_values(operations, self.attributes, self.clamp_rules)
+
+
+def clamp_each(self, modifiers, results):
+    for operation in modifiers + results:
+        one_write(self, [operation])
+
+
+mutation("results written before the Modifiers fail D07", E, "_write_execution",
+         execution_writes(lambda self, modifiers, results: one_write(self, results + modifiers)),
+         D07)
+mutation("a clamp between two operations of one execution fails D07 and D08", E,
+         "_write_execution", execution_writes(clamp_each), D07, D08)
+mutation("the results in a second Base Value write fail D07 and D08", E, "_write_execution",
+         execution_writes(lambda self, modifiers, results: (one_write(self, modifiers),
+                                                            one_write(self, results))),
+         D07, D08)
+before = R.reference_traces(CORPUS, GENRES)
+stored = vars(E)["_write_execution"]
+E._write_execution = execution_writes(
+    lambda self, modifiers, results: (one_write(self, modifiers), results and one_write(self, results)))(stored)
+try:
+    two_writes = R.reference_traces(CORPUS, GENRES)
+finally:
+    E._write_execution = stored
+check("a world without Executions writes as it did before one execution became one write",
+      all(two_writes[i] == trace for i, trace in before.items()
+          if not R.has_executions(read(CORPUS, i))))
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)
