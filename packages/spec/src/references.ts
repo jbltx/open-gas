@@ -56,6 +56,9 @@ const EFFECT_TAG_FIELDS = [
   'ApplicationBlockedTags',
   'GameplayCues',
 ];
+/** The device inputs that report a vector, marked (2D) in §11.4; check_device_inputs.py keeps this list equal to that table. */
+const VECTOR_INPUTS: readonly string[] = ['Mouse.Axis', 'Gamepad.LeftStick', 'Gamepad.RightStick'];
+
 /** Every $schema basename the checker knows how to read (the 11 entity schemas). */
 const KNOWN_SCHEMAS = new Set<string | null>([
   'attribute_set',
@@ -424,6 +427,19 @@ export function checkReferences(
             issues.push({
               path: src,
               message: `Bindings.CompositeInputs.${slot} is set for Axis2D action '${pyStr(action)}' (§11.5)`,
+            });
+          }
+        }
+      }
+      // §11.5: a Digital or Axis1D binding takes one-component inputs; it does not read a vector's length.
+      const type = actionTypes.get(action);
+      if (type === 'Digital' || type === 'Axis1D') {
+        for (const entry of items(get(binding, 'Inputs'))) {
+          const name = get(mapping(entry), 'Input');
+          if (typeof name === 'string' && VECTOR_INPUTS.includes(name)) {
+            issues.push({
+              path: src,
+              message: `Bindings.Inputs names vector input '${name}' for ${type} action '${pyStr(action)}' (§11.5)`,
             });
           }
         }

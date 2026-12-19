@@ -608,6 +608,40 @@ def main() -> int:
             """),
         ),
         expect(
+            "a vector input on a Digital or Axis1D binding is reported (§11.5)",
+            run(actions=f"""
+                $schema: {BASE}input_action.json
+                Name: Fire
+                ValueType: Digital
+                ---
+                $schema: {BASE}input_action.json
+                Name: Steer
+                ValueType: Axis1D
+                ---
+                $schema: {BASE}input_action.json
+                Name: Move
+                ValueType: Axis2D
+                ---
+                $schema: {BASE}input_action_set.json
+                Name: OnFoot
+                Actions: [Fire, Steer, Move]
+            """, pads=f"""
+                $schema: {BASE}input_mapping.json
+                ActionSet: OnFoot
+                Bindings:
+                  - Action: Fire
+                    Inputs: [{{Device: Mouse, Input: Mouse.Axis}}]
+                  - Action: Steer
+                    Inputs: [{{Device: Gamepad, Input: Gamepad.LeftStick}}]
+                  - Action: Steer
+                    Inputs: [{{Device: Gamepad, Input: Gamepad.LeftStick.X}}]
+                  - Action: Move
+                    Inputs: [{{Device: Gamepad, Input: Gamepad.RightStick}}]
+            """),
+            "pads.yaml: Bindings.Inputs names vector input 'Mouse.Axis' for Digital action 'Fire' (§11.5)",
+            "pads.yaml: Bindings.Inputs names vector input 'Gamepad.LeftStick' for Axis1D action 'Steer' (§11.5)",
+        ),
+        expect(
             "an input modifier's CurvePoints share no In (§11.6)",
             run(mods=f"""
                 $schema: {BASE}input_modifier.json

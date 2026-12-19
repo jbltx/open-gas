@@ -3,7 +3,10 @@
 
 The catalogue of Keyboard, Mouse, Gamepad and Gyro inputs is written twice: as a
 table in the specification and as enums in ``schemas/input_mapping.json``. This
-fails when a name is in one and not in the other.
+fails when a name is in one and not in the other. The reference checkers
+(``scripts/check_example_references.py`` and ``packages/spec/src/references.ts``)
+carry the inputs marked (2D) in the table as their list of vector inputs; this
+fails when either list differs from the table.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SPEC = ROOT / "spec" / "part-3-asynchronous-execution" / "11-input-integration.adoc"
 SCHEMA = ROOT / "schemas" / "input_mapping.json"
+CHECKERS = (ROOT / "scripts" / "check_example_references.py", ROOT / "packages" / "spec" / "src" / "references.ts")
 DEFS = ("KeyboardInput", "MouseInput", "GamepadInput", "GyroInput")
 NAME = r"`((?:Key|Mouse|Gamepad|Gyro)\.[A-Za-z0-9.]+)`"
 
@@ -45,6 +49,16 @@ def spec_names(text: str) -> set[str]:
     return names
 
 
+def spec_vectors(text: str) -> set[str]:
+    start = text.index("==== 11.4 Device Inputs")
+    return set(re.findall(NAME + r" \(2D", text[start:text.index("==== 11.5", start)]))
+
+
+def checker_vectors(text: str) -> set[str]:
+    found = re.search(r"VECTOR_INPUTS[^=]*= [(\[]([^)\]]*)[)\]]", text)
+    return set(re.findall(r"[\"']([A-Za-z0-9.]+)[\"']", found.group(1))) if found else set()
+
+
 def schema_names(schema: dict) -> set[str]:
     return {name for key in DEFS for name in schema["$defs"][key]["enum"]}
 
@@ -54,6 +68,10 @@ def main() -> int:
     in_schema = schema_names(json.loads(SCHEMA.read_text(encoding="utf-8")))
     problems = [f"in §11.4 but not in the schema: {name}" for name in sorted(in_spec - in_schema)]
     problems += [f"in the schema but not in §11.4: {name}" for name in sorted(in_schema - in_spec)]
+    vectors = spec_vectors(SPEC.read_text(encoding="utf-8"))
+    for checker in CHECKERS:
+        if checker_vectors(checker.read_text(encoding="utf-8")) != vectors:
+            problems.append(f"VECTOR_INPUTS in {checker.relative_to(ROOT)} is not the (2D) inputs of §11.4: {sorted(vectors)}")
     if problems:
         print("Device input catalogue check failed:\n")
         for problem in problems:
