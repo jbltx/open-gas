@@ -499,6 +499,13 @@ attempt records; one shared `spec.State` cannot represent several concurrent val
 
 A request names the grant it activates, by its handle (§4.5): a GC that holds two grants of one
 ability has two targets, and nothing in this section chooses between them.
+A request always carries a grant handle, never only a name. A client that activates by name
+(§8.3) chooses the grant before it makes the request: when it predicts, the grant whose attempt
+activated in its prediction; otherwise the first grant in grant order (§8.1) whose checks (§8.3)
+pass on its own state, without committing anything; when none passes, the first grant in grant
+order. The request is sent in every case (§13.4); a GC that holds no grant of the ability fails
+the Granted check locally and sends none. The server attempts the named grant only; it does not
+try the other grants of that ability.
 
 Every activation has an immutable attempt ID distinct from its grant handle, even without
 client prediction. Callbacks, timeout/cancel messages, and prediction keys identify that
