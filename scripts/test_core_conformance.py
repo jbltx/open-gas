@@ -1339,8 +1339,8 @@ mutation("a restore that executes on application again fails S02", E, "_restore_
 
 
 def count_on_application(original):
-    def start(self, effect, now, handle):
-        original(self, effect, now, handle)
+    def start(self, effect, now, handle, stream=None):
+        original(self, effect, now, handle, stream)
         if effect.period is not None and effect.execute_on_application:
             self.instances[-1].executions += 1
     return start
@@ -2055,12 +2055,13 @@ plan = R.round_trip_corpus(scenarios)
 RT = "P01-duration-over-period-executions"
 ran = {original["id"]: (rewritten, instants, inserted)
        for original, rewritten, instants, inserted in plan["runs"]}
-check("no scenario that saves, restores or loads takes part, and every other one with a "
-      "state or grants check before its duration does",
+check("no scenario that saves, restores or loads takes part, nor one with Executions, and "
+      "every other one with a state or grants check before its duration does",
       all(not any(k in step for k in ("save", "restore", "load")) for s in scenarios
           if s["id"] in ran for step in s["timeline"])
       and plan["skipped"].get(R.SKIP_PERSISTENCE) == len(by_series["S"])
-      and set(plan["skipped"]) <= {R.SKIP_PERSISTENCE, R.SKIP_NO_INSTANT},
+      and plan["skipped"].get(R.SKIP_DRAWS) == len(by_series["D"])
+      and set(plan["skipped"]) <= {R.SKIP_PERSISTENCE, R.SKIP_NO_INSTANT, R.SKIP_DRAWS},
       f"got {plan['skipped']!r}")
 P01_RT, P01_INSTANTS, P01_INSERTED = ran[RT]
 check("an insertion is a save and its restore after the last entry of its instant",
@@ -2931,6 +2932,137 @@ except R.AdvanceRefused as refused:
     advanced = refused.reason
 check("an advance refuses a record without the kept Source value (14.5)",
       advanced == "content-mismatch", f"got {advanced}")
+
+print("== Draws (9.5), series D ==")
+Stream = R.S.Stream
+
+
+def words(stream, n):
+    return [stream.raw() for _ in range(n)]
+
+
+def rolls(stream, n):
+    return [stream.next_int(1, 7) for _ in range(n)]
+
+
+known = Stream(42, 54)
+check("the stream of Seed 42 and Sub 54 starts a15c02b7, 7b47f409 (9.5.1)",
+      words(known, 2) == [0xa15c02b7, 0x7b47f409])
+known = Stream(42, 54)
+check("its derived seed is 11627171325034361865, high word then low word",
+      known.derive() == 11627171325034361865 and known.draws == 2)
+check("the parent then has state 10030406343644371790 and draws 3122475824",
+      known.state == 10030406343644371790 and known.raw() == 3122475824)
+derived = Stream(11627171325034361865)
+check("the stream of that seed and Sub 0 has state 17821600792126741443 and words "
+      "2845529551, 3237219680, 1769999794",
+      derived.state == 17821600792126741443
+      and words(derived, 3) == [2845529551, 3237219680, 1769999794])
+controller = Stream(42)
+states = [controller.state]
+for _ in range(8):
+    controller.raw()
+    states.append(controller.state)
+check("the controller stream of Seed 42 passes through the known states",
+      [states[i] for i in (0, 1, 2, 3, 4, 5, 6, 8)]
+      == [15403440593478376592, 16168089116128818513, 11128187739024068158,
+          121274482631394023, 8960255426813713308, 10961707166316199533,
+          10078222240308808746, 12197555538857636712], f"got {states}")
+controller = Stream(42)
+seeds = [controller.derive() for _ in range(4)]
+check("its derived seeds 1 to 4 are the known ones",
+      seeds == [2429506107436103504, 10757034340091904653, 17295817399450435711,
+                13026026207152220626], f"got {seeds}")
+for seed, state, table in zip(seeds, (17709601607362521150, 10592518344793203959,
+                                      1093394360837150337, 12127349145802934040),
+                              ([1, 1, 1, 6, 3, 1, 5, 2], [1, 6, 4, 4, 6, 2, 4, 5],
+                               [5, 4, 3, 3, 1, 2, 3, 4], [1, 3, 2, 6, 6, 4, 5, 6])):
+    stream = Stream(seed)
+    check(f"the effect stream of {seed} starts at {state} and rolls {table}",
+          stream.state == state and rolls(stream, 8) == table)
+first = Stream(seeds[0])
+after = []
+for _ in range(4):
+    first.next_int(1, 7)
+    after.append(first.state)
+check("the first effect stream passes through the known states roll by roll",
+      after == [15856726159411991783, 6594675440590357916, 14239497803527676013,
+                4545282078144890410], f"got {after}")
+parent = Stream(seeds[0])
+children = [parent.derive(), parent.derive()]
+check("an effect stream used as a parent gives the known seeds and rolls",
+      children == [16324653828106205616, 18081411143084358323]
+      and rolls(Stream(children[0]), 4) == [5, 5, 5, 1]
+      and rolls(Stream(children[1]), 4) == [2, 3, 5, 6])
+seven = Stream(7).derive()
+check("the first derived seed of Seed 7 is 17454036056956194106 and rolls 1, 6, 5, 5",
+      seven == 17454036056956194106 and rolls(Stream(seven), 4) == [1, 6, 5, 5])
+
+D01, D02, D03, D04, D05, D06 = (
+    "D01-an-instance-draws-from-its-own-stream", "D02-two-instances-do-not-share-a-cursor",
+    "D03-a-failed-application-still-takes-its-seed",
+    "D04-an-instant-effect-takes-a-seed-each-time", "D05-a-waiting-instance-keeps-its-seed",
+    "D06-a-merge-keeps-the-first-stream")
+expect_failure("a world with Executions and no seed is invalid",
+               edit(D01, lambda s: s["world"].pop("seed")), "'seed' is a required property")
+expect_failure("a seed that is not decimal text is invalid",
+               edit(D01, lambda s: s["world"].update(seed="0x2a")), "seed")
+expect_failure("Executions on a non-periodic durational effect are invalid",
+               edit(D01, lambda s: s["world"]["effects"][0].pop("Period")), "Executions")
+expect_failure("a Roll whose Min is not below its Max is refused",
+               edit(D01, lambda s: s["world"]["effects"][0]["Executions"][0]["Roll"].update(Max=1)),
+               "is not below")
+expect_failure("a world with Executions that saves is refused by the reference, by name",
+               edit(D01, lambda s: s["timeline"].append({"at": 4.5, "save": "late"})),
+               "does not save, restore, load or advance a world with Executions")
+seeded_scenario = read(CORPUS, "P01-duration-over-period-executions")
+plain = R.Reference(seeded_scenario, GENRES)
+seeded_scenario["world"]["seed"] = "42"
+seeded = R.Reference(seeded_scenario, GENRES)
+check("a seed on a world without Executions changes no observation and no trace",
+      [seeded.observe(e) for e in seeded_scenario["expect"]]
+      == [plain.observe(e) for e in seeded_scenario["expect"]]
+      and seeded.trace_document() == plain.trace_document())
+check("the round-trip and advance passes skip series D with their own reason",
+      all(R.round_trip_plan(read(CORPUS, i))[2] == R.SKIP_DRAWS
+          and R.advance_plan(read(CORPUS, i))[2] == R.SKIP_DRAWS
+          for i in (D01, D02, D03, D04, D05, D06)))
+
+
+def undraw_when(kind):
+    """A mutation of `_apply`: an application whose event is `kind` gives its seed back."""
+    def wrap(original):
+        def apply(self, effect, now):
+            before = (self.stream.state, self.stream.draws) if self.stream else None
+            count = len(self._out)
+            original(self, effect, now)
+            if before and len(self._out) > count and self._out[count].kind == kind:
+                self.stream.state, self.stream.draws = before
+        return apply
+    return wrap
+
+
+mutation("a seed drawn after the application tests fails D03", E, "_apply",
+         undraw_when("rejected"), D03)
+mutation("a merged application that draws no seed fails D06", E, "_apply",
+         undraw_when("merge"), D06)
+mutation("one cursor shared by every holder fails D01, D02 and D05", E, "_calculate",
+         lambda original: lambda self, effect, stream: original(self, effect, self.stream),
+         D01, D02, D05)
+mutation("a derived seed of the low word then the high fails every D scenario", Stream,
+         "derive", lambda original: lambda self: (lambda h, l: (l << 32) | h)(self.raw(), self.raw()),
+         D01, D02, D03, D04, D05, D06)
+def seeded_at_start(original):
+    """A mutation of `_end`: the next waiting instance takes a new seed as it starts."""
+    def end(self, inst, end_time, now, kind):
+        queue = self.queues.get(inst.definition.name)
+        if queue and queue[0].stream is not None:
+            queue[0].stream = Stream(self.stream.derive())
+        return original(self, inst, end_time, now, kind)
+    return end
+
+
+mutation("a waiting instance seeded when it starts fails D05", E, "_end", seeded_at_start, D05)
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

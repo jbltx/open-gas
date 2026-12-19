@@ -128,9 +128,9 @@
     "id": {
       "description": "Stable identifier; equals the file name without .json.",
       "type": "string",
-      "pattern": "^[CBPXTMGSHE][0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
+      "pattern": "^[CBPXTMGSHDE][0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
     },
-    "series": {"enum": ["C", "B", "P", "X", "T", "M", "G", "S", "H", "E"]},
+    "series": {"enum": ["C", "B", "P", "X", "T", "M", "G", "S", "H", "D", "E"]},
     "title": {"type": "string", "minLength": 1},
     "spec": {
       "description": "Sections of the specification the scenario pins, e.g. \"5.3\".",
@@ -176,15 +176,24 @@
       "if": {"required": ["scene"]},
       "then": {
         "required": ["configurations"],
-        "not": {"anyOf": [{"required": ["attributes"]}, {"required": ["owned_tags"]}, {"required": ["controllers"]}, {"required": ["grants"]}]}
+        "not": {"anyOf": [{"required": ["attributes"]}, {"required": ["owned_tags"]}, {"required": ["controllers"]}, {"required": ["grants"]}, {"required": ["seed"]}]}
       },
       "else": {
         "not": {"required": ["configurations"]},
         "if": {"required": ["controllers"]},
-        "then": {"not": {"anyOf": [{"required": ["attributes"]}, {"required": ["owned_tags"]}, {"required": ["grants"]}]}},
-        "else": {"required": ["attributes"]}
+        "then": {"not": {"anyOf": [{"required": ["attributes"]}, {"required": ["owned_tags"]}, {"required": ["grants"]}, {"required": ["seed"]}]}},
+        "else": {
+          "required": ["attributes"],
+          "if": {"required": ["effects"], "properties": {"effects": {"contains": {"required": ["Executions"]}}}},
+          "then": {"required": ["seed"]}
+        }
       },
       "properties": {
+        "seed": {
+          "description": "The Seed the controller is given when it is created (9.5 rule 5), as unsigned 64-bit decimal text: its controller stream is the stream of this Seed and Sub 0 (9.5 rule 3). Required when an effect of the world has Executions. One controller only.",
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
         "attributes": {"$ref": "#/definitions/attributes"},
         "effects": {"type": "array", "items": {"$ref": "#/definitions/effect"}},
         "curves": {
@@ -480,9 +489,37 @@
           "description": "The abilities a running instance grants (9.8): one grant per entry, in declaration order, each at the entry's Level.",
           "type": "array",
           "items": {"$ref": "#/definitions/grant"}
+        },
+        "Executions": {
+          "description": "The effect's Execution Calculations (9.5), in declaration order. `Roll` is the one calculation the format defines: on each execution it draws NextInt(Min, Max) from context.RNG, the instance's effect stream (9.5 rule 3), and adds Scale × the roll to the Base Value of Attribute. An Instant effect runs it once at application, a periodic effect at each execution. A world whose effects have Executions has a `seed`.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["Roll"],
+            "properties": {
+              "Roll": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["Attribute", "Min", "Max", "Scale"],
+                "properties": {
+                  "Attribute": {"$ref": "#/definitions/name"},
+                  "Min": {"description": "NextInt's inclusive lower bound.", "type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+                  "Max": {"description": "NextInt's exclusive upper bound, above Min.", "type": "integer", "minimum": -2147483647, "maximum": 2147483648},
+                  "Scale": {"type": "number"}
+                }
+              }
+            }
+          }
         }
       },
       "allOf": [
+        {
+          "description": "`Roll` is defined for an Instant effect and a periodic one: when a non-periodic durational effect executes is not said.",
+          "if": {"required": ["Executions"]},
+          "then": {"anyOf": [{"properties": {"DurationPolicy": {"const": "Instant"}}}, {"required": ["Period"]}]}
+        },
         {
           "if": {"properties": {"DurationPolicy": {"const": "HasDuration"}}},
           "then": {"required": ["Duration"]},
