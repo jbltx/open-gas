@@ -215,10 +215,14 @@ Tags:
     AllowMultiple: false
 ```
 
-### Gameplay Controller Instance
+### Gameplay Controller Configuration
+
+What a controller is created from (§4.6). It holds no saved state: a snapshot of a
+running controller is a `gc_snapshot` document (§14.2).
 
 ```json
 {
+  "Name": "GC_PlayerCharacter",
   "OwnerActor": {
     "ActorID": "player_001",
     "ActorType": "PlayerState"
@@ -233,13 +237,11 @@ Tags:
       "Attributes": [
         {
           "Name": "Health",
-          "BaseValue": 100.0,
-          "CurrentValue": 100.0
+          "BaseValue": 100.0
         },
         {
           "Name": "MaxHealth",
-          "BaseValue": 100.0,
-          "CurrentValue": 100.0
+          "BaseValue": 100.0
         }
       ]
     }
@@ -248,15 +250,22 @@ Tags:
     {
       "AbilityClass": "FireballAbility",
       "Level": 1,
-      "InputID": "Ability1",
-      "Handle": "ability_handle_001",
-      "bIsActive": false
+      "InputID": "Ability1"
     }
   ],
-  "ActiveEffects": [],
-  "OwnedTags": ["State.Idle"],
-  "ReplicationMode": "Mixed",
-  "bIsActive": true
+  "StartupEffects": [
+    {
+      "EffectClass": "GE_HealthRegen"
+    },
+    {
+      "EffectClass": "GE_Armor",
+      "Level": 2
+    }
+  ],
+  "OwnedTags": [
+    "State.Alive"
+  ],
+  "ReplicationMode": "Mixed"
 }
 ```
 

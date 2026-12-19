@@ -27,7 +27,7 @@
               "allOf": [
                 {"if": {"required": ["apply"]}, "then": {"required": ["target"]}},
                 {"if": {"required": ["activate"]}, "then": {"required": ["controller"]}},
-                {"not": {"anyOf": [{"required": ["save"]}, {"required": ["restore"]}]}}
+                {"not": {"anyOf": [{"required": ["save"]}, {"required": ["restore"]}, {"required": ["load"]}]}}
               ]
             }
           },
@@ -35,7 +35,7 @@
             "items": {
               "if": {"properties": {"check": {"enum": ["state", "executions", "events", "affordable", "active"]}}},
               "then": {"required": ["controller"]},
-              "else": {"properties": {"check": {"not": {"const": "saved"}}}}
+              "else": {"properties": {"check": {"not": {"enum": ["saved", "load"]}}}}
             }
           }
         }
@@ -103,7 +103,7 @@
     "world": {"$ref": "#/definitions/world"},
     "pack": {"$ref": "#/definitions/pack"},
     "timeline": {
-      "description": "Effect applications, ability activations, moves, region evaluations, saves and restores in time order. Entries sharing an instant are processed in file order; a save or a restore is processed after every event due at its instant.",
+      "description": "Effect applications, ability activations, moves, region evaluations, saves, restores and loads in time order. Entries sharing an instant are processed in file order; a save, a restore or a load is processed after every event due at its instant.",
       "type": "array",
       "items": {"$ref": "#/definitions/step"}
     },
@@ -515,7 +515,7 @@
       "type": "boolean"
     },
     "step": {
-      "description": "One timeline entry: an effect application (`apply`), an ability activation (`activate`), a move (`move`), a region evaluation (`evaluate`), a capture (`save`) or a restore (`restore`).",
+      "description": "One timeline entry: an effect application (`apply`), an ability activation (`activate`), a move (`move`), a region evaluation (`evaluate`), a capture (`save`), a restore (`restore`) or a load of a document written in the scenario (`load`).",
       "type": "object",
       "additionalProperties": false,
       "required": ["at"],
@@ -526,7 +526,7 @@
             "anyOf": [
               {"required": ["activate"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
               {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]},
-              {"required": ["save"]}, {"required": ["restore"]}
+              {"required": ["save"]}, {"required": ["restore"]}, {"required": ["load"]}
             ]
           }
         },
@@ -536,7 +536,7 @@
             "anyOf": [
               {"required": ["apply"]}, {"required": ["source"]}, {"required": ["remove_at"]}, {"required": ["level"]},
               {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]},
-              {"required": ["save"]}, {"required": ["restore"]}
+              {"required": ["save"]}, {"required": ["restore"]}, {"required": ["load"]}
             ]
           }
         },
@@ -546,7 +546,7 @@
             "anyOf": [
               {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
               {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
-              {"required": ["evaluate"]}, {"required": ["save"]}, {"required": ["restore"]}
+              {"required": ["evaluate"]}, {"required": ["save"]}, {"required": ["restore"]}, {"required": ["load"]}
             ]
           }
         },
@@ -556,7 +556,7 @@
             "anyOf": [
               {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
               {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
-              {"required": ["move"]}, {"required": ["to"]}, {"required": ["save"]}, {"required": ["restore"]}
+              {"required": ["move"]}, {"required": ["to"]}, {"required": ["save"]}, {"required": ["restore"]}, {"required": ["load"]}
             ]
           }
         },
@@ -566,7 +566,7 @@
             "anyOf": [
               {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
               {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
-              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]}, {"required": ["restore"]}
+              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]}, {"required": ["restore"]}, {"required": ["load"]}
             ]
           }
         },
@@ -576,7 +576,17 @@
             "anyOf": [
               {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
               {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
-              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]}, {"required": ["save"]}
+              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]}, {"required": ["save"]}, {"required": ["load"]}
+            ]
+          }
+        },
+        {
+          "required": ["load", "id"],
+          "not": {
+            "anyOf": [
+              {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
+              {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
+              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]}, {"required": ["save"]}, {"required": ["restore"]}
             ]
           }
         }
@@ -607,7 +617,7 @@
           "minimum": 0
         },
         "activate": {
-          "description": "Name of the ability to activate (TryActivateAbility on the controller's grant of it). Pack scenarios only; the reference implementation does not run it.",
+          "description": "Name of the ability to activate (the scenario calls TryActivateAbilityByName on the controller, 4.5, 8.3). Pack scenarios only; the reference implementation does not run it.",
           "$ref": "#/definitions/name"
         },
         "controller": {
@@ -638,6 +648,10 @@
         "restore": {
           "description": "Replace the controller's state with the snapshot of this name (14.4), at this time, which is that of the save or later. One controller only. It is the last entry of its instant.",
           "$ref": "#/definitions/id"
+        },
+        "load": {
+          "description": "A GCSnapshot written in the scenario, which the runtime loads into the controller (14.4) at this time: accepted, or refused with a reason of 14.4.1 and nothing changed. A free object: the format does not validate it, so a scenario can hold a document a runtime must refuse. One controller only. It is the last entry of its instant, and it needs an `id`, which a `load` check names.",
+          "type": "object"
         },
         "comment": {"type": "string"}
       }
@@ -824,6 +838,22 @@
             },
             "comment": {"type": "string"}
           }
+        },
+        {
+          "description": "What a `load` entry did (14.4, 14.4.1): `loaded` when the document replaced the controller's state, `refused` with the reason the runtime reported when it changed nothing. One controller only.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check", "id", "outcome"],
+          "properties": {
+            "check": {"const": "load"},
+            "id": {"type": "string"},
+            "outcome": {"enum": ["loaded", "refused"]},
+            "reason": {"enum": ["unsupported-version", "malformed", "unknown-reference", "content-mismatch", "dependency-cycle", "value-mismatch"]},
+            "comment": {"type": "string"}
+          },
+          "if": {"properties": {"outcome": {"const": "refused"}}},
+          "then": {"required": ["reason"]},
+          "else": {"not": {"required": ["reason"]}}
         },
         {
           "description": "A scene the runtime must refuse to load (18.2): it instantiates no placement and no region. Such a scenario has this one expectation, an empty timeline and duration 0.",

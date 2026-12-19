@@ -99,9 +99,11 @@ check("every series has scenarios", sorted(by_series) == sorted(R.SERIES),
 covered = {s["pack"]["name"] for s in by_series.get("G", [])}
 check("every genre pack has a G scenario built from its real entity files",
       covered == set(PACKS), f"missing {sorted(set(PACKS) - covered)}")
-check("G scenarios load a pack; the other series are self-contained",
+PACK_SAVE = "S44-a-pack-world-saves-the-attributes-it-keeps"
+check("G scenarios load a pack; the other series are self-contained, but for one save of a "
+      "pack world (S44)",
       all("pack" in s for s in by_series.get("G", []))
-      and all("world" in s for s in scenarios if s["series"] != "G"))
+      and [s["id"] for s in scenarios if s["series"] != "G" and "world" not in s] == [PACK_SAVE])
 check("every expectation is checked (the count is not zero or truncated)",
       baseline["checks"] == sum(len(s["expect"]) for s in scenarios)
       and baseline["checks"] > len(scenarios))
@@ -1184,8 +1186,10 @@ S10 = "S10-base-values-are-restored-unclamped"
 S11 = "S11-tags-come-from-the-records-and-the-configuration"
 S12 = "S12-a-stale-handle-removes-nothing"
 saving = [s for s in scenarios if any("save" in step for step in s["timeline"])]
-check("only series S saves, and every S scenario saves and restores",
-      {s["series"] for s in saving} == {"S"} and len(saving) == len(by_series["S"])
+loading = [s for s in scenarios if any("load" in step for step in s["timeline"])]
+check("only series S saves or loads, and every S scenario saves and restores, or loads",
+      {s["series"] for s in saving + loading} == {"S"}
+      and len(saving) + len(loading) == len(by_series["S"])
       and all(any("restore" in step for step in s["timeline"]) for s in saving))
 check("every S scenario checks a snapshot",
       all(any(e["check"] == "saved" for e in s["expect"]) for s in saving))
@@ -1239,7 +1243,7 @@ for scenario in saving:
 same = [s for s in saving if next(st for st in s["timeline"] if "save" in st)["at"]
         == next(st for st in s["timeline"] if "restore" in st)["at"]]
 check("a restore at the instant of its save leaves the state as it was",
-      len(same) == 11 and all(
+      len(same) == 12 and all(
           [e["state"] for e in traces[s["id"]]["events"] if "save" in e][0]
           == [e["state"] for e in traces[s["id"]]["events"] if "save" in e][1] for s in same))
 check("a timeline entry after a save is named by its own position (S12: b is entry 3)",
@@ -1432,7 +1436,7 @@ expect_failure("no application between a save and its later restore",
 expect_failure("an application check does not name a save",
                edit(S05, lambda s: s["expect"].append(
                    {"check": "application", "id": "load", "outcome": "applied"})),
-               "is a save or a restore, not an application")
+               "is a save, a restore or a load, not an application")
 expect_engine_failure("several controllers do not save (a world save is not in the format yet)",
                       DUEL, lambda s: s["timeline"].append({"at": 2, "save": "x"}), "timeline/")
 expect_engine_failure("nor check a snapshot",
@@ -1481,6 +1485,216 @@ check("the handle numbers are not compared: another runtime's numbering passes",
       with_results(lambda r: [rec.update({"Handle": str(int(rec["Handle"]) + 40)})
                               for rec in document(r, S07)["ActiveEffects"]]
                    and document(r, S07).update({"LastEffectHandle": "99"})) == [])
+
+print("== 18. Loading a document (14.4 step 0, 14.4.1), series S ==")
+S13 = "S13-a-written-snapshot-loads"
+S30 = "S30-a-current-value-that-does-not-come-back-is-refused"
+LOADS = {s["id"]: s for s in loading}
+REFUSED = {sid: next(e["reason"] for e in s["expect"] if e["check"] == "load")
+           for sid, s in LOADS.items() if sid != S13}
+check("every load scenario checks its outcome, and one loads",
+      all(any(e["check"] == "load" for e in s["expect"]) for s in loading)
+      and S13 in LOADS and len(REFUSED) == len(loading) - 1)
+check("every reason that one controller can show has a scenario (dependency-cycle needs live "
+      "magnitudes, an engine part)",
+      set(REFUSED.values()) == set(R.REASONS) - {"dependency-cycle"}, f"got {set(REFUSED.values())}")
+
+# Each refused document holds exactly one fault: with that check left out, the
+# reference finds no other one and loads it.
+def faults(document, scenario):
+    """Every reason that applies to `document`, each check made on its own."""
+    reference = R.Reference(scenario, GENRES)
+    definitions = R.effect_definitions(scenario, reference.world)
+    found = set()
+    version = document.get("Version")
+    if type(version) is int and version != R.S.SNAPSHOT_VERSION:
+        found.add("unsupported-version")
+        document = {**document, "Version": R.S.SNAPSHOT_VERSION}
+    if R.form_problems(document):
+        found.add("malformed")
+        return found  # nothing else can be read from it
+    first = R.load_refusal(document, reference.world["sets"], definitions, reference.world["curves"])
+    if first is not None:
+        found.add(first[0])
+    return found
+
+
+single = {sid: faults(next(st for st in LOADS[sid]["timeline"] if "load" in st)["load"], LOADS[sid])
+          for sid in REFUSED}
+check("every refused document fails one check, the one its scenario names (14.4.1: when several "
+      "fail any reason is correct, so a scenario holds one fault)",
+      all(single[sid] <= {REFUSED[sid]} and (single[sid] or REFUSED[sid] == "value-mismatch")
+          for sid in REFUSED), f"got {single}")
+
+# The trace: one `loaded` or `refused` event, naming the entry; a refused load
+# leaves the state as it was.
+for sid, scenario in sorted(LOADS.items()):
+    events = [e for e in traces[sid]["events"] if "load" in e]
+    position = next(i for i, st in enumerate(scenario["timeline"]) if "load" in st)
+    want = "loaded" if sid == S13 else "refused"
+    ok = len(events) == 1 and events[0]["event"] == want \
+        and events[0]["load"] == scenario["timeline"][position]["id"] and events[0]["timeline"] == position and events[0].get("reason") == REFUSED.get(sid)
+    if want == "refused":
+        index = traces[sid]["events"].index(events[0])
+        ok = ok and events[0]["state"] == traces[sid]["events"][index - 1]["state"]
+    check(f"{sid[:3]}: the trace has one {want} event naming the load"
+          + (", and the state after it is the state before" if want == "refused" else ""), ok,
+          f"got {events}")
+check("a load emits no applied and no execution on application (S13)",
+      [e["event"] for e in traces[S13]["events"] if e.get("at") == 5] == ["executed", "loaded"])
+def edited_trace(scenario_id, change):
+    trace = copy.deepcopy(traces[scenario_id])
+    for event in trace["events"]:
+        if "load" in event:
+            change(event)
+    return trace
+
+
+check("the trace schema rejects a refused event without its reason",
+      bool(list(validator.iter_errors(edited_trace(S30, lambda e: e.pop("reason"))))))
+check("and a loaded event with a reason",
+      bool(list(validator.iter_errors(edited_trace(S13, lambda e: e.update({"reason": "malformed"}))))))
+check("and a load event that names an effect",
+      bool(list(validator.iter_errors(edited_trace(S13, lambda e: e.update({"effect": "Poison"}))))))
+_, wrong = trace_problems(lambda t: [e.update({"reason": "malformed"}) for e in t["events"]
+                                     if "reason" in e], traces[S30])
+check("a trace with another reason differs", any("is refused" in p for p in wrong), f"got {wrong}")
+
+
+def skipping(needle):
+    """A mutation of a check function: a problem whose text holds `needle` is not found."""
+    def wrap(original):
+        def checked(*args):
+            found = original(*args)
+            if isinstance(found, list):
+                return [p for p in found if needle not in p]
+            return None if found is not None and needle in found[1] else found
+        return checked
+    return wrap
+
+
+def sid(prefix):
+    return next(s for s in LOADS if s.startswith(prefix))
+
+
+def load_mutation(label, target, name, replacement, scenario_id):
+    """`mutation` for one load scenario. A check left out lets a broken document
+    through, and the restore of it may stop the reference outright: that fails
+    the scenario too."""
+    stored = vars(target)[name]
+    setattr(target, name, replacement(getattr(target, name)))
+    try:
+        reference = R.Reference(LOADS[scenario_id], GENRES)
+        failed = any(R.compare(e, reference.observe(e), sets=reference.world["sets"])
+                     for e in LOADS[scenario_id]["expect"])
+        detail = "it still passes"
+    except Exception as exc:  # noqa: BLE001 - any stop is a failure of the scenario
+        failed, detail = True, ""
+    finally:
+        setattr(target, name, stored)
+    check(label, failed, detail)
+
+
+for label, target, needle, prefix in [
+        ("a load that reads any Version", "load_refusal", "Version", "S20"),
+        ("no check of QueueIndex values", "form_problems", "are not 0 .. n-1", "S21"),
+        ("no check of a repeated Handle", "form_problems", "a Handle is used twice", "S22"),
+        ("no check of the schema", "form_problems", "does not validate against", "S23"),
+        ("no check of the effects a record names", "load_refusal", "effect ", "S24"),
+        ("no check of the attributes a set names", "load_refusal", "Attribute ", "S25"),
+        ("no check of a record's DurationPolicy", "load_refusal", "DurationPolicy", "S26"),
+        ("no check of PeriodicState against Period", "load_refusal", "PeriodicState and Period", "S27"),
+        ("no check of PeriodElapsed against Period", "load_refusal", "below the Period", "S28"),
+        ("no check of a missing Base Value", "load_refusal", "no Base Value", "S29"),
+        ("no check of LastEffectHandle", "form_problems", "LastEffectHandle is below", "S31"),
+        ("no check of record order", "form_problems", "running record is listed after", "S32"),
+        ("no check of ActivationOrder on some records", "form_problems", "some but not all", "S33"),
+        ("no check of ActivationOrder order", "form_problems", "do not ascend", "S34"),
+        ("no check of the schema's required fields", "form_problems", "does not validate against", "S35"),
+        ("no check of OwnerActorID", "load_refusal", "OwnerActorID", "S36"),
+        ("no check of the Attribute Sets a document names", "load_refusal", "Attribute Set", "S37"),
+        ("no check of the abilities a document grants", "load_refusal", "ability", "S38"),
+        ("no check of ExecutionPolicyState against the policy", "load_refusal", "ExecutionPolicyState", "S40"),
+        ("no check of two RunInMerge records", "load_refusal", "RunInMerge", "S42"),
+        ("no check that a magnitude can be evaluated", "load_refusal", "cannot be evaluated", "S43")]:
+    load_mutation(f"{label} fails {prefix}", R, target, skipping(needle), sid(prefix))
+load_mutation("no check of PeriodicState against Period fails S39 too", R, "load_refusal",
+         skipping("PeriodicState and Period"), sid("S39"))
+load_mutation("no check of ExecutionPolicyState against the policy fails S41 too", R, "load_refusal",
+         skipping("ExecutionPolicyState"), sid("S41"))
+load_mutation("no step 6 (value-mismatch) fails S30", R.Reference, "refusal",
+         skipping("recomputes to"), S30)
+
+
+def restore_anyway(original):
+    def refusal(self, document, engine, now):
+        found = original(self, document, engine, now)
+        if found is not None and found[0] == "value-mismatch":
+            engine.restore(document, now, self.definition)
+        return found
+    return refusal
+
+
+load_mutation("a refused load that changes the state anyway fails S30", R.Reference, "refusal",
+         restore_anyway, S30)
+load_mutation("a load that executes on application fails S13", E, "_restore_record",
+         lambda original: lambda self, record, now, definition: (
+             original(self, record, now, definition), self._execute(self.instances[-1], now)),
+         S13)
+check("and the reference is left as it was after the load mutations",
+      R.run(CORPUS, GENRES)["failures"] == [])
+
+# The format and the runner's writing rules.
+expect_failure("a load needs an id",
+               edit(S13, lambda s: s["timeline"][1].pop("id")), "timeline/1")
+expect_failure("a load is the last entry of its instant",
+               edit(S13, lambda s: s["timeline"].append({"at": 5, "apply": "Poison"})),
+               "a load is the last entry of its instant")
+expect_failure("a removal after a load names a handle of the replaced state",
+               edit(S13, lambda s: s["timeline"][0].update({"remove_at": 6})),
+               "a removal after a load names a handle of the state the load replaced")
+expect_failure("a load check names a load entry",
+               edit(S13, lambda s: s["expect"][0].update({"id": "nope"})),
+               "names load 'nope', which is not the id of a `load` entry")
+expect_failure("a load check needs a load",
+               edit("P01-duration-over-period-executions", lambda s: s["expect"].append(
+                   {"check": "load", "id": "x", "outcome": "loaded"})),
+               "a `load` check names a load, and the timeline has none")
+expect_failure("a refused load check gives its reason",
+               edit(S30, lambda s: s["expect"][0].pop("reason")), "expect/0")
+expect_failure("a loaded load check gives none",
+               edit(S13, lambda s: s["expect"][0].update({"reason": "malformed"})), "expect/0")
+expect_failure("a wrong reason fails",
+               edit(S30, lambda s: s["expect"][0].update({"reason": "malformed"})),
+               "reason: expected 'malformed', got 'value-mismatch'")
+expect_engine_failure("several controllers do not load",
+                      DUEL, lambda s: s["timeline"].append({"at": 2, "id": "x", "load": {}}),
+                      "timeline/")
+expect_engine_failure("nor check a load",
+                      DUEL, lambda s: s["expect"].append({"check": "load", "id": "x", "outcome": "loaded"}),
+                      "expect/")
+
+# A runtime's observations (--results).
+def load_observation(results, scenario_id):
+    scenario = next(s for s in scenarios if s["id"] == scenario_id)
+    return next(o for e, o in zip(scenario["expect"], results[scenario_id]) if e["check"] == "load")
+
+
+failures = with_results(lambda r: load_observation(r, S30).update({"reason": "content-mismatch"}))
+check("a runtime that reports another reason fails",
+      len(failures) == 1 and "reason: expected 'value-mismatch'" in failures[0], f"got {failures!r}")
+failures = with_results(lambda r: load_observation(r, S13).update({"outcome": "refused",
+                                                                   "reason": "malformed"}))
+check("a runtime that refuses a valid document fails",
+      any("outcome: expected 'loaded'" in f for f in failures)
+      and all(f.startswith(S13) for f in failures), f"got {failures!r}")
+
+# A pack world's snapshot holds the attributes the world keeps, in the set the
+# controller registers.
+failures = with_results(lambda r: document(r, PACK_SAVE)["AttributeSets"][0]["Attributes"].append(
+    {"Name": "Health", "BaseValue": 100}))
+check("a pack world's snapshot that holds the whole set fails (S44)",
+      len(failures) == 1 and "AttributeSet 'ShooterCombatSet' holds" in failures[0], f"got {failures!r}")
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

@@ -172,7 +172,9 @@
             "entered",
             "left",
             "saved",
-            "restored"
+            "restored",
+            "loaded",
+            "refused"
           ]
         },
         "effect": {
@@ -190,6 +192,21 @@
         "save": {
           "description": "The name of the snapshot, for `saved` (the capture wrote it) and `restored` (the restore read it).",
           "type": "string"
+        },
+        "load": {
+          "description": "The `id` of the `load` timeline entry, for `loaded` (the document replaced the state) and `refused` (it changed nothing).",
+          "type": "string"
+        },
+        "reason": {
+          "description": "For `refused`: the reason of 14.4.1 the runtime reported.",
+          "enum": [
+            "unsupported-version",
+            "malformed",
+            "unknown-reference",
+            "content-mismatch",
+            "dependency-cycle",
+            "value-mismatch"
+          ]
         },
         "timeline": {
           "description": "The position, from 0, of the timeline entry that directly caused the event: an application, an activation, a move, the evaluation an entry or exit belongs to, a save or a restore. Absent for anything that follows later and for the evaluation at load.",
@@ -238,6 +255,16 @@
                 "required": [
                   "save"
                 ]
+              },
+              {
+                "required": [
+                  "load"
+                ]
+              },
+              {
+                "required": [
+                  "reason"
+                ]
               }
             ]
           },
@@ -275,6 +302,16 @@
                 "required": [
                   "save"
                 ]
+              },
+              {
+                "required": [
+                  "load"
+                ]
+              },
+              {
+                "required": [
+                  "reason"
+                ]
               }
             ]
           },
@@ -308,6 +345,16 @@
               {
                 "required": [
                   "save"
+                ]
+              },
+              {
+                "required": [
+                  "load"
+                ]
+              },
+              {
+                "required": [
+                  "reason"
                 ]
               }
             ]
@@ -343,6 +390,16 @@
                 "required": [
                   "save"
                 ]
+              },
+              {
+                "required": [
+                  "load"
+                ]
+              },
+              {
+                "required": [
+                  "reason"
+                ]
               }
             ]
           },
@@ -372,6 +429,16 @@
                 "required": [
                   "region"
                 ]
+              },
+              {
+                "required": [
+                  "load"
+                ]
+              },
+              {
+                "required": [
+                  "reason"
+                ]
               }
             ]
           },
@@ -380,6 +447,63 @@
               "enum": [
                 "saved",
                 "restored"
+              ]
+            }
+          }
+        },
+        {
+          "required": [
+            "load",
+            "timeline"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "effect"
+                ]
+              },
+              {
+                "required": [
+                  "ability"
+                ]
+              },
+              {
+                "required": [
+                  "region"
+                ]
+              },
+              {
+                "required": [
+                  "save"
+                ]
+              }
+            ]
+          },
+          "properties": {
+            "event": {
+              "enum": [
+                "loaded",
+                "refused"
+              ]
+            }
+          },
+          "if": {
+            "properties": {
+              "event": {
+                "const": "refused"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "reason"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "reason"
               ]
             }
           }
