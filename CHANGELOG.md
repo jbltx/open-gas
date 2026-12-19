@@ -1,5 +1,18 @@
 # ugas
 
+## 1.0.0-draft.23
+
+### Patch Changes
+
+- 94daed6: [Fixed] The results of an effect's Execution Calculations have a defined order (§9.5). In one execution every `Execute` is called before anything is written, so a calculation sees the values from before the execution. Then the effect's Modifiers are written in authored order, then the results of each calculation in declaration order, each as an Instant Modifier on the Base Value. `ModifierResult` is now defined.
+- 2c96540: [Fixed] The core conformance runner accepts a runtime's saved documents that carry a `Stream` (§14.3.6) and checks them for form (§14.4.1), so the advance pass runs on such a runtime's observations; the snapshot's `Stream` is compared as a field an advance keeps.
+- 9b9a51f: [Added] Core conformance scenarios `D07` and `D08` pin how an execution of an effect with both `Modifiers` and `Executions` writes: one Base Value write, the `Modifiers` in authored order, then the results of its calculations, clamped once (§5.2, §9.5). The reference simulator now writes each execution that way instead of writing the results in a second Base Value write.
+- 9aacee3: [Added] Saves with random streams in the core conformance format: the `saved` check asserts the snapshot's `Stream` (`stream`) and a record's `Stream`, scenarios `S69` to `S76` save, restore, load, refuse and advance documents with streams (§14.3.6, §14.4.1, §14.5), and series D joins the round-trip and advance passes.
+- 0a1b489: [Added] A runtime's adapter can take part in the advance pass of the core conformance runner: `--advance-corpus DIR` writes the rewritten scenarios, and `--results observed.json --advance` compares the runtime's advanced documents with its own live saves. An `executions`, `saved` or `missed` check may hold `"report": true` in place of its asserted values.
+- 45fa95e: [Added] The core conformance format writes random draws: `world.seed` gives the controller stream, and an inline effect's `Executions` lists `Roll` calculations that draw `NextInt(Min, Max)` from the instance's effect stream and add `Scale × roll` to a Base Value (§9.5). New series D (`D01` to `D06`) pins the derived seed each application takes before the application tests, one stream per instance, one per Instant application, a waiting instance that keeps its seed and a merge whose seed is unused. The reference does not save a world with `Executions` yet: it refuses such a scenario by name, and the round-trip and advance passes skip it.
+- bd979f6: [Fixed] One execution is one Base Value write (§5.2, §9.5). Step 1 re-clamps every Attribute the execution writes, every operation then applies in order with no clamp between two of them (the effect's `Modifiers`, then the results of its calculations), and step 3 clamps once, in dependency order. `Health` at 100 of 100 with `Add Health 50` and a result `Add Health -60` ends at 90, not 40.
+  [Fixed] Execution Calculation rules a second runtime found open are stated (§9.1, §9.5, §13.7): an application naming a GC on another clock draws no seed; a capture of an unregistered Attribute fails test 3; a `Source` capture with no instigator reads the target; a `RunInMerge` merge takes the `OnApplication` captures again and keeps its first stream; a durational effect with `Executions` and no `Period` still draws a seed; a refused `AuthoritativeOnly` effect has drawn its seed on the client.
+
 ## 1.0.0-draft.22
 
 ### Patch Changes
