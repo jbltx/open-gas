@@ -163,8 +163,8 @@
                 "type": "string"
               },
               "held_by": {
-                "description": "The position, from 0, of the timeline entry whose application created the effect instance that holds the grant (9.8). Absent for a grant no instance holds.",
-                "type": "integer",
+                "description": "The position, from 0, of the timeline entry whose application created the effect instance that holds the grant (9.8). Null for a grant held by an instance no timeline entry applied (a startup effect's, a region's). Absent for a grant no instance holds.",
+                "type": ["integer", "null"],
                 "minimum": 0
               }
             }

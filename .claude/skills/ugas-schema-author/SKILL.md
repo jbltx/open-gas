@@ -78,6 +78,14 @@ There are three duration policies (spec §9.2):
 - **HasDuration** — Temporarily modifies Current Value for a set time. Reverts on expiry.
 - **Infinite** — Modifies Current Value until explicitly removed.
 
+A `HasDuration` or `Infinite` effect can also grant abilities for as long as it runs (§9.8):
+`GrantedAbilities`, a list of `{AbilityClass, Level, InputID}`. Each running instance holds one
+grant per entry; the grant's level is the entry's `Level` (1 when absent), never the level the
+effect was applied at. Removing the effect, or its expiry, removes the grant and cancels an
+activation of it still running. Not allowed on an `Instant` effect. Example: the rpg pack's
+`GE_Weapon_FireSword` (`genres/rpg/entities/effect_weapon_firesword.yaml`) grants
+`GA_FlameStrike` at Level 2 on `Ability2` while the sword is equipped.
+
 Rules that the schemas alone do not make obvious:
 
 - **A `Period` changes what the modifiers do.** On a durational effect *without* `Period`, a

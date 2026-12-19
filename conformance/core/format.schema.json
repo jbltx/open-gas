@@ -355,7 +355,7 @@
       }
     },
     "listed_grant": {
-      "description": "One grant of the controller, as a `grants` check lists it: the ability, the grant's level, the Input Action bound to it when it has one, and `held_by`, the `id` of the timeline entry whose application created the effect instance that holds it (9.8), absent for a grant no instance holds. No handle: handle numbers are the runtime's.",
+      "description": "One grant of the controller, as a `grants` check lists it: the ability, the grant's level, the Input Action bound to it when it has one, and `held_by`, the `id` of the timeline entry whose application created the effect instance that holds it (9.8), null for a grant held by an instance no timeline entry applied (a startup effect's, a region's), absent for a grant no instance holds. No handle: handle numbers are the runtime's.",
       "type": "object",
       "additionalProperties": false,
       "required": ["ability", "level"],
@@ -363,7 +363,7 @@
         "ability": {"$ref": "#/definitions/name"},
         "level": {"type": "integer", "minimum": 1},
         "input": {"$ref": "#/definitions/name"},
-        "held_by": {"$ref": "#/definitions/id"}
+        "held_by": {"oneOf": [{"$ref": "#/definitions/id"}, {"type": "null"}]}
       }
     },
     "owned_tags": {

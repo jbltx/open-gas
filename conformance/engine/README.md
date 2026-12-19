@@ -103,7 +103,9 @@ what the runtime must refuse (`E47`); it delivers a `trigger` straight to the co
 as the Action triggering, with no device or buffer in between; and it calls
 `RemoveAbility` for an `ungrant`, on the handle of the grant the entry names. The
 `grants` check is observed as in series H (`GetGrantedAbilities`, `held_by` mapped from
-the holding instance's handle). With two grants of one ability these scenarios observe
+the holding instance's handle). In a trace, a grant held by an instance no timeline
+entry applied (a region's, as in `E48`, or a startup effect's) has `"held_by": null`,
+and a grant no instance holds has no `held_by`. With two grants of one ability these scenarios observe
 which grant ran through owned tags and costs, never through an `active` check.
 
 `manifest.json` lists every scenario id, and the directory holds exactly those files
