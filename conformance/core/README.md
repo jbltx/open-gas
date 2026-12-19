@@ -1061,7 +1061,9 @@ second, live, save. It adds no expected value.
   the save at `t2`, on every field but `BaseValue`, `CurrentValue`, `ExecutionCount`,
   record `Stream`s and `CaptureTimestamp`: records, order, `RemainingDuration`,
   `PeriodElapsed`, `QueueIndex`, handles, grant handles, `LastEffectHandle`,
-  `LastGrantHandle`, `GrantedAbilities`. Handle numbers are compared too: one
+  `LastGrantHandle`, `GrantedAbilities`, and the snapshot's own `Stream` (an advance
+  draws nothing, and nothing draws in the gap). A runtime's documents may carry
+  `Stream`s (§14.3.6): they are checked for form as §14.4.1 says, not refused. Handle numbers are compared too: one
   implementation numbers both. The advanced document must pass the load check, and its
   list must hold, effect by effect, as many executions as the live run made in
   `(t1, t2]`.

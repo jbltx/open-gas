@@ -733,6 +733,29 @@ def form_problems(document) -> list:
         problems.append("some but not all running records carry an ActivationOrder")
     elif any(a >= b for a, b in zip(given, given[1:])):
         problems.append("the ActivationOrder values repeat or do not ascend")
+    return problems + stream_problems(document)
+
+
+def stream_problems(document) -> list:
+    """What makes the `Stream`s of a schema-valid document `malformed` (§14.4.1,
+    §14.3.6): a `State` or an `Increment` above 2^64 - 1, an even `Increment`, a
+    waiting record whose `Stream.Draws` is not 0. Empty when there is none."""
+    held = [("the snapshot's Stream", document.get("Stream"))]
+    held += [(f"the Stream of record {r['Handle']}", r.get("Stream"))
+             for r in document["ActiveEffects"]]
+    problems = []
+    for where, stream in held:
+        if stream is None:
+            continue
+        for key in ("State", "Increment"):
+            if int(stream[key]) > S.Stream.MASK64:
+                problems.append(f"{where}: {key} {stream[key]} is above 2^64 - 1")
+        if int(stream["Increment"]) % 2 == 0:
+            problems.append(f"{where}: Increment {stream['Increment']} is even")
+    for record in document["ActiveEffects"]:
+        if queue_index(record) > 0 and record.get("Stream", {}).get("Draws", 0) != 0:
+            problems.append(f"waiting record {record['Handle']} has Stream.Draws "
+                            f"{record['Stream']['Draws']}, not 0")
     return problems
 
 
@@ -754,7 +777,7 @@ def late_source_attributes(effect: dict) -> set:
 
 def load_refusal(document, sets: list, definitions: dict, curves: dict,
                  abilities: frozenset = frozenset(), late_source: dict | None = None,
-                 advance: bool = False):
+                 advance: bool = False, reported: bool = False):
     """§14.4 step 0: `(reason, detail)` when the document must be refused, None
     when it passes every check that changes nothing. `value-mismatch` needs the
     restored state and is checked by the caller (`Reference.load`).
@@ -772,16 +795,21 @@ def load_refusal(document, sets: list, definitions: dict, curves: dict,
     the document and the game data decide. `sets` is then the Attribute Sets the
     data defines (`data_sets`), the owner is not checked, regions are not checked,
     and no registered attribute is asked for a Base Value: these need the GC the
-    document is loaded into."""
+    document is loaded into.
+
+    With `reported`, the document is one a runtime reported, which may carry the
+    snapshot's `Stream` (§14.3.6): its form is checked (`stream_problems`) and the
+    rest is not the reference's to judge. Without it, the document is one the
+    reference loads or advances itself, and one with a `Stream` is refused as a limit
+    of the reference (`CorpusError`)."""
     version = document.get("Version") if isinstance(document, dict) else None
     if type(version) is int and version != S.SNAPSHOT_VERSION:
         return "unsupported-version", f"Version {version}"
     problems = form_problems(document)
     if problems:
         return "malformed", problems[0]
-    if "Stream" in document:
-        raise CorpusError("a document names a controller stream, which the reference "
-                          "implementation does not model")
+    if "Stream" in document and not reported:
+        raise CorpusError(STREAM_NOT_MODELLED)
 
     # unknown-reference: what the document names that the world does not have.
     if not advance and document["OwnerActorID"] != OWNER:
@@ -853,6 +881,12 @@ def load_refusal(document, sets: list, definitions: dict, curves: dict,
             if attribute not in given:
                 return "content-mismatch", f"no Base Value for {attribute!r}"
     return None
+
+
+STREAM_NOT_MODELLED = ("a document the reference loads or advances has a controller Stream: "
+                       "the reference implementation does not model a saved stream yet "
+                       "(§14.3.6). This is a limit of the reference, not a fault of the "
+                       "document; check this scenario against a runtime with --results")
 
 
 # ------------------------------------------------- offline advance (§14.5)
@@ -2634,7 +2668,7 @@ SKIP_NO_GAP = "no earlier instant: the check is at 0"
 SKIP_NO_PAIR = "no `state` check `at` an instant before its duration with no call at it"
 # The fields an advanced document does not share with the live capture (§14.5):
 # Base Values and their copies, ExecutionCount, the record streams, and the
-# clock reading.
+# clock reading. The snapshot's own Stream is kept: an advance draws nothing.
 ADVANCE_UNEQUAL = ("BaseValue", "CurrentValue", "ExecutionCount", "Stream", "CaptureTimestamp")
 
 
@@ -2697,14 +2731,18 @@ def advance_scenario(scenario: dict, pairs: list) -> tuple:
 
 def structure(document: dict) -> dict:
     """The document without the fields §14.5 says an advance does not share with
-    live play (`ADVANCE_UNEQUAL`)."""
+    live play (`ADVANCE_UNEQUAL`). The snapshot's own `Stream` is not one of them:
+    only the records' are left out."""
     def strip(value):
         if isinstance(value, dict):
             return {k: strip(v) for k, v in value.items() if k not in ADVANCE_UNEQUAL}
         if isinstance(value, list):
             return [strip(v) for v in value]
         return value
-    return strip(document)
+    stripped = strip(document)
+    if isinstance(document, dict) and "Stream" in document:
+        stripped["Stream"] = copy.deepcopy(document["Stream"])
+    return stripped
 
 
 def structure_problems(want, have, path: str = "", rel_tol: float = REL_TOL,
@@ -2938,7 +2976,8 @@ def check_advance_results(results: dict, corpus: Path = DEFAULT_CORPUS,
             failures += [f"{label}: {p}" for p in structure_problems(
                 structure(live), structure(advanced), rel_tol=rel_tol, abs_tol=abs_tol)]
             refused = load_refusal(advanced, world["data_sets"], definitions, world["curves"],
-                                   world["abilities"], world.get("late_source"), advance=True)
+                                   world["abilities"], world.get("late_source"), advance=True,
+                                   reported=True)
             if refused is not None:
                 failures.append(f"{label}: the advanced document is refused: "
                                 f"{refusal_text(refused)}")
