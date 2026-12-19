@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "UGAS core behavioural conformance scenario",
-  "description": "One scenario: a world of one or several Gameplay Controllers, or a scene of placements and regions, a timeline of effect applications, ability activations, moves and region evaluations, and expectations. conformance/core holds the scenarios on a single controller that the reference implementation runs; conformance/engine holds those that need a full runtime. See README.md in the same directory.",
+  "description": "One scenario: a world of one or several Gameplay Controllers, or a scene of placements and regions, a timeline of effect applications, ability activations, moves, region evaluations, saves and restores, and expectations. conformance/core holds the scenarios on a single controller that the reference implementation runs; conformance/engine holds those that need a full runtime. See README.md in the same directory.",
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "series", "title", "spec", "timeline", "duration", "expect"],
@@ -26,14 +26,16 @@
             "items": {
               "allOf": [
                 {"if": {"required": ["apply"]}, "then": {"required": ["target"]}},
-                {"if": {"required": ["activate"]}, "then": {"required": ["controller"]}}
+                {"if": {"required": ["activate"]}, "then": {"required": ["controller"]}},
+                {"not": {"anyOf": [{"required": ["save"]}, {"required": ["restore"]}]}}
               ]
             }
           },
           "expect": {
             "items": {
               "if": {"properties": {"check": {"enum": ["state", "executions", "events", "affordable", "active"]}}},
-              "then": {"required": ["controller"]}
+              "then": {"required": ["controller"]},
+              "else": {"properties": {"check": {"not": {"const": "saved"}}}}
             }
           }
         }
@@ -86,9 +88,9 @@
     "id": {
       "description": "Stable identifier; equals the file name without .json.",
       "type": "string",
-      "pattern": "^[CBPXTMGE][0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
+      "pattern": "^[CBPXTMGSE][0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
     },
-    "series": {"enum": ["C", "B", "P", "X", "T", "M", "G", "E"]},
+    "series": {"enum": ["C", "B", "P", "X", "T", "M", "G", "S", "E"]},
     "title": {"type": "string", "minLength": 1},
     "spec": {
       "description": "Sections of the specification the scenario pins, e.g. \"5.3\".",
@@ -101,7 +103,7 @@
     "world": {"$ref": "#/definitions/world"},
     "pack": {"$ref": "#/definitions/pack"},
     "timeline": {
-      "description": "Effect applications, ability activations, moves and region evaluations in time order. Entries sharing an instant are processed in file order.",
+      "description": "Effect applications, ability activations, moves, region evaluations, saves and restores in time order. Entries sharing an instant are processed in file order; a save or a restore is processed after every event due at its instant.",
       "type": "array",
       "items": {"$ref": "#/definitions/step"}
     },
@@ -501,7 +503,7 @@
       "type": "boolean"
     },
     "step": {
-      "description": "One timeline entry: an effect application (`apply`), an ability activation (`activate`), a move (`move`) or a region evaluation (`evaluate`).",
+      "description": "One timeline entry: an effect application (`apply`), an ability activation (`activate`), a move (`move`), a region evaluation (`evaluate`), a capture (`save`) or a restore (`restore`).",
       "type": "object",
       "additionalProperties": false,
       "required": ["at"],
@@ -511,7 +513,8 @@
           "not": {
             "anyOf": [
               {"required": ["activate"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
-              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]}
+              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]},
+              {"required": ["save"]}, {"required": ["restore"]}
             ]
           }
         },
@@ -520,7 +523,8 @@
           "not": {
             "anyOf": [
               {"required": ["apply"]}, {"required": ["source"]}, {"required": ["remove_at"]}, {"required": ["level"]},
-              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]}
+              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]},
+              {"required": ["save"]}, {"required": ["restore"]}
             ]
           }
         },
@@ -530,7 +534,7 @@
             "anyOf": [
               {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
               {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
-              {"required": ["evaluate"]}
+              {"required": ["evaluate"]}, {"required": ["save"]}, {"required": ["restore"]}
             ]
           }
         },
@@ -540,7 +544,27 @@
             "anyOf": [
               {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
               {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
-              {"required": ["move"]}, {"required": ["to"]}
+              {"required": ["move"]}, {"required": ["to"]}, {"required": ["save"]}, {"required": ["restore"]}
+            ]
+          }
+        },
+        {
+          "required": ["save"],
+          "not": {
+            "anyOf": [
+              {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
+              {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
+              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]}, {"required": ["restore"]}
+            ]
+          }
+        },
+        {
+          "required": ["restore"],
+          "not": {
+            "anyOf": [
+              {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
+              {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
+              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]}, {"required": ["save"]}
             ]
           }
         }
@@ -595,6 +619,14 @@
           "description": "One evaluation of region membership (17.4) at this instant, at its place in file order.",
           "const": "regions"
         },
+        "save": {
+          "description": "Capture the controller (14.2) once every event due at this instant is processed, as a snapshot of this name. One controller only. It is the last entry of its instant, or is followed by a restore only.",
+          "$ref": "#/definitions/id"
+        },
+        "restore": {
+          "description": "Replace the controller's state with the snapshot of this name (14.4), at this time, which is that of the save or later. One controller only. It is the last entry of its instant.",
+          "$ref": "#/definitions/id"
+        },
         "comment": {"type": "string"}
       }
     },
@@ -608,6 +640,29 @@
       "minProperties": 1,
       "propertyNames": {"$ref": "#/definitions/tag"},
       "additionalProperties": {"type": "integer", "minimum": 0}
+    },
+    "saved_record": {
+      "description": "An expected ActiveEffectRecord (14.3) with the schema's field names, QueueIndex written flat for ExecutionPolicyState. Every application of a one-controller scenario is self-applied, so InstigatorGC is the controller's fixed identity.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["EffectClass", "DurationPolicy", "Level", "InstigatorGC"],
+      "properties": {
+        "EffectClass": {"$ref": "#/definitions/name"},
+        "DurationPolicy": {"enum": ["HasDuration", "Infinite"]},
+        "Level": {"type": "integer", "minimum": 1},
+        "InstigatorGC": {"const": "controller"},
+        "RemainingDuration": {"type": "number", "exclusiveMinimum": 0},
+        "PeriodicState": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["PeriodElapsed", "ExecutionCount"],
+          "properties": {
+            "PeriodElapsed": {"type": "number", "minimum": 0},
+            "ExecutionCount": {"type": "integer", "minimum": 0}
+          }
+        },
+        "QueueIndex": {"type": "integer", "minimum": 0}
+      }
     },
     "expectation": {
       "oneOf": [
@@ -737,6 +792,24 @@
             "at": {"type": "number", "minimum": 0},
             "ability": {"$ref": "#/definitions/name"},
             "active": {"type": "boolean"},
+            "comment": {"type": "string"}
+          }
+        },
+        {
+          "description": "The snapshot a `save` entry wrote (14.2, 14.3): its Base Values, and its records in order, each compared field by field. One controller only.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check", "save"],
+          "anyOf": [{"required": ["effects"]}, {"required": ["base"]}],
+          "properties": {
+            "check": {"const": "saved"},
+            "save": {"$ref": "#/definitions/id"},
+            "base": {"description": "BaseValue of the named attributes.", "$ref": "#/definitions/values"},
+            "effects": {
+              "description": "Every record of ActiveEffects, in order. A field a record leaves out must be absent from the document, except Handle, ActivationOrder and SourceLastValues, which are not written here.",
+              "type": "array",
+              "items": {"$ref": "#/definitions/saved_record"}
+            },
             "comment": {"type": "string"}
           }
         },
