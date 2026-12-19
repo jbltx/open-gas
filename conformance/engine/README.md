@@ -98,6 +98,7 @@ scenario is wrong, and the specification decides which.
 | `E66` | A region's application takes its seed from the stream of the controller it is applied to | §9.5, §17.4 |
 | `E67` | An attempt whose Commit fails gives back the seed it took: the next application takes the first derived seed | §8.4, §9.1, §9.5 |
 | `E68` | The clamps of one Base Value write follow every dependency (a bound, then a live magnitude), whatever the authored order | §5.2, §5.4, §9.4.2 |
+| `E69` | A document whose records are each valid and whose live magnitudes together form a cycle is refused as dependency-cycle | §9.4.2, §14.4, §14.4.1 |
 
 `E05`, `E06` and `E28` only tell a runtime apart when the clock is advanced in large
 steps as well as small ones. Run them, like the core corpus, at several step sizes.

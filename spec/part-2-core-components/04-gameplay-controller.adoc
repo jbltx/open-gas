@@ -133,9 +133,14 @@ is refused, an activation fails, and no task selects it (§10.8). The cleanup is
    (§9.4.2). A supplied target that is this GC no
    longer exists (§10.8). This reaches every GC that holds such a reference, in the world or
    outside it (§14.6).
-3. Every effect instance on it is removed, generated ones included (§9.7), as instances removed
-   together (§9.6): the waiting ones first, then the running ones in the order they became
-   active. Each is an ordinary removal, with its events and cue notifications (§9.8 rule 4).
+3. Every effect instance on it is removed, as instances removed together (§9.6): the waiting ones
+   first, then the running ones in the order they became active, then the generated ones (§9.7).
+   The generated ones have no rank a save could keep (§14.2), so their order is fixed: the
+   `GrantedTags` effect of each region the GC is a member of, in the order the regions are
+   declared (§17.4), then its placement's `StartupTags` effect, then its configuration's
+   `OwnedTags` effect. No `ActivationOwnedTags` effect is left: step 1 removed it with each
+   cancelled attempt (§8.6), and a pending attempt has none (§8.8.5). Each is an ordinary removal,
+   with its events and cue notifications (§9.8 rule 4).
 4. The grants that remain are removed, in grant order (§8.1).
 5. The GC leaves its world. It has no anchor and no place in creation order (§17.2). It is a
    member of no region, and no exit is processed (§17.4). The local player that controlled it
