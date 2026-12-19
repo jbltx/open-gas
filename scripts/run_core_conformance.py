@@ -225,11 +225,19 @@ def load_corpus(corpus: Path, genres: Path | None = None) -> list:
         except CorpusError as exc:
             problems.append(str(exc))
             continue
+        kinds = []
         errors = sorted(validator.iter_errors(scenario), key=lambda e: list(e.absolute_path))
+        if errors:
+            # The schema states which scenarios save what; the runner's sentence for
+            # those rules reads better than the schema's, so it replaces it.
+            kinds = safe_kind_problems(scenario)
+            if kinds:
+                problems.extend(f"{path.name}: {problem}" for problem in kinds)
+                errors = [e for e in errors if not is_kind_error(schema, e)]
         for error in errors:
             where = "/".join(map(str, error.absolute_path)) or "<root>"
             problems.append(f"{path.name}: {where}: {error.message}")
-        if errors:
+        if errors or kinds:
             continue
         if scenario["id"] != scenario_id:
             problems.append(f"{path.name}: id {scenario['id']!r} does not match the "
@@ -655,6 +663,31 @@ def kind_problems(scenario: dict) -> list:
                             f"scene has no `{expectation['check']}` check: it has no `load` "
                             f"and no `advance`")
     return problems
+
+
+KIND_BLOCKS = ("A scenario with a scene saves its world",
+               "A scenario with several controllers and no scene saves one controller")
+
+
+def safe_kind_problems(scenario: dict) -> list:
+    """`kind_problems` of a scenario the schema refused: empty when its shape is too
+    broken to read."""
+    try:
+        return kind_problems(scenario)
+    except (KeyError, TypeError, AttributeError):
+        return []
+
+
+def is_kind_error(schema: dict, error) -> bool:
+    """Whether a schema error is one of the rules `kind_problems` words: a timeline
+    entry or a check kind refused by the world-save or several-controller block."""
+    route = list(error.schema_path)
+    if len(route) < 2 or route[0] != "allOf" or not isinstance(route[1], int):
+        return False
+    block = schema.get("allOf", [])[route[1]]
+    if not str(block.get("description", "")).startswith(KIND_BLOCKS):
+        return False
+    return "timeline" in route or route[-3:] == ["properties", "check", "not"]
 
 
 def persistence_problems(scenario: dict) -> list:
