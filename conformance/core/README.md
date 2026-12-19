@@ -699,18 +699,23 @@ Two keys give Seeds where the single-controller `world.seed` cannot (§9.5 rules
 and 5). Both are written as `world.seed` is, unsigned 64-bit decimal text, and both
 are engine parts.
 
-- **A `seed` per controller.** Each entry of `world.controllers` or
-  `pack.controllers`, and each configuration of `world.configurations`, may have a
-  `seed`: the Seed the controller is given when it is created. Its controller stream
+- **A `seed` per controller.** Each entry of `world.controllers`, and each
+  configuration of `world.configurations`, may have a `seed`: the Seed the controller is given when it is created. Its controller stream
   is the stream of that Seed and Sub 0. Placements of one configuration share its
   Seed, so a scene whose controllers need different Seeds names one configuration
   for each. In a world whose effects have `Executions`, every controller has a
   `seed`: the schema requires it on each `world.controllers` entry and on each
   configuration. A world with `controllers` or a `scene` has no `world.seed`.
+  A pack world has no effect with `Executions` (they are refused), so it gives no
+  Seed: `seed` exists on `world.seed`, on `world.controllers` entries and on
+  `world.configurations` entries only.
 - **A `seed` on an `activate` entry.** The `PredictionKey.Seed` of the attempt, with
   `Sub` 0: its activation stream is the stream of (Seed, 0). Without it the attempt
   has no `PredictionKey`, and takes a derived seed from its controller's stream at
   the start of Commit (§9.5 rule 3). A `seed` on any other entry is invalid.
+  An `activate` entry with a `seed` either has a `handle`, or names an ability its
+  controller holds by exactly one grant at that instant; a scenario does not use a
+  `seed` otherwise, since the entry would not say which attempt holds the stream.
 
 Which stream gives an effect its seed follows §9.5 rule 3: an application a Commit or
 a task of an activation makes takes it from that activation's stream, every other

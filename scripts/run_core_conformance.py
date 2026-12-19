@@ -322,9 +322,10 @@ def engine_parts(scenario: dict) -> list:
 
 def controller_entries(scenario: dict) -> list:
     """The entries that declare a controller and may give it a `seed`: the
-    `controllers` of a world or a pack, and the `configurations` of a scene."""
-    world, pack = scenario.get("world", {}), scenario.get("pack", {})
-    return world.get("controllers", []) + world.get("configurations", []) + pack.get("controllers", [])
+    `controllers` of a world and the `configurations` of a scene. A pack world
+    gives no Seed: its effects with `Executions` are refused."""
+    world = scenario.get("world", {})
+    return world.get("controllers", []) + world.get("configurations", [])
 
 
 def scene_of(scenario: dict, genres: Path | None = None) -> tuple:

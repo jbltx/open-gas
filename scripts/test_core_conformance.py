@@ -579,6 +579,7 @@ check("the engine scenarios cover every engine part",
                      "a controller `seed`", "a `seed` on an `activate` entry"},
       f"got {sorted(parts_seen)}")
 by_id_engine = {s["id"]: s for s in engine}
+by_id_all = {**{s["id"]: s for s in scenarios}, **by_id_engine}
 check("an AttributeBased Duration written inline is an engine part, a curve Duration is not",
       R.engine_parts({"world": {"effects": [{"Duration": {"Type": "AttributeBased",
                                                           "BackingAttribute": "Focus"}}]},
@@ -716,9 +717,50 @@ check("the reference refuses them by name",
       any(HAILSTORM in f and "a controller `seed`" in f and "a `seed` on an `activate` entry" in f
           for f in refused["failures"])
       and any(MOOR in f and "a controller `seed`" in f for f in refused["failures"]))
-check("a `seed` on a pack controller is a controller `seed` too",
-      R.engine_parts({"pack": {"controllers": [{"id": "a", "seed": "1"}]}, "timeline": [], "expect": []})
-      == ["several controllers", "a controller `seed`"])
+expect_engine_failure("a pack controller has no seed",
+                      DUEL, lambda s: s["pack"]["controllers"][0].update(seed="1"),
+                      "pack/controllers/0")
+expect_engine_failure("a world with a scene has no world seed",
+                      MOOR, lambda s: s["world"].update(seed="1"), "world")
+
+
+def seeded_grant_sources(scenario, step):
+    """How many grants of the ability a seeded `activate` entry names its
+    controller may come to hold over the whole scenario, counted conservatively:
+    configuration grants, `grant` entries, and each `apply` of an effect that
+    grants it to that controller. A source this cannot count (a pack, a startup
+    effect, a region, an ability task applying such an effect) counts as two."""
+    if "pack" in scenario:
+        return 2
+    world, ability = scenario["world"], step["activate"]
+    single = "controllers" not in world and "scene" not in world
+    who = step.get("controller")
+    count = sum(g["AbilityClass"] == ability for g in world.get("grants", []))
+    count += sum(e.get("grant") == ability for e in scenario["timeline"])
+    granting = {e["Name"]: sum(g["AbilityClass"] == ability for g in e.get("GrantedAbilities", []))
+                for e in world.get("effects", [])}
+    granting = {name: n for name, n in granting.items() if n}
+    for entry in scenario["timeline"]:
+        if entry.get("apply") in granting and (single or entry.get("target") == who):
+            count += granting[entry["apply"]]
+    text = json.dumps({k: v for k, v in world.items() if k in ("configurations", "scene", "abilities")})
+    if any(f'"{name}"' in text for name in granting):
+        count += 2
+    return count
+
+
+seeded = [(s["id"], n, step) for corpus in (scenarios, engine) for s in corpus
+          for n, step in enumerate(s["timeline"]) if "activate" in step and "seed" in step]
+check("the corpora have seeded activations", bool(seeded))
+check("a seeded `activate` has a `handle` or names an ability granted to its controller at most once",
+      all("handle" in step or seeded_grant_sources(by_id_all[sid], step) <= 1
+          for sid, _, step in seeded),
+      str([f"{sid} timeline[{n}]" for sid, n, step in seeded
+           if "handle" not in step and seeded_grant_sources(by_id_all[sid], step) > 1]))
+check("and a second grant source fails it",
+      seeded_grant_sources({"world": {"grants": [{"AbilityClass": "A"}]},
+                            "timeline": [{"at": 0, "grant": "A"}]},
+                           {"activate": "A", "seed": "1"}) == 2)
 expect_engine_failure("with Executions every controller entry has a seed",
                       HAILSTORM, lambda s: s["world"]["controllers"][1].pop("seed"),
                       "world", "'seed' is a required property")

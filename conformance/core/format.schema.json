@@ -643,7 +643,6 @@
             "required": ["id", "controller"],
             "properties": {
               "id": {"$ref": "#/definitions/id"},
-              "seed": {"$ref": "#/definitions/controller_seed"},
               "controller": {"$ref": "#/definitions/pack_controller"},
               "attributes": {"$ref": "#/definitions/pack_attributes"},
               "base_values": {"$ref": "#/definitions/pack_base_values"},
@@ -918,7 +917,7 @@
           "$ref": "#/definitions/id"
         },
         "seed": {
-          "description": "With `activate`: the PredictionKey Seed of the attempt (13.8.1), with Sub 0. Its activation stream is the stream of (Seed, 0) (9.5 rule 3). Omitted: the attempt takes a derived seed from its controller's stream at the start of Commit. Engine part.",
+          "description": "With `activate`: the PredictionKey Seed of the attempt (13.8.1), with Sub 0. Its activation stream is the stream of (Seed, 0) (9.5 rule 3). Omitted: the attempt takes a derived seed from its controller's stream at the start of Commit. The entry has a `handle`, or names an ability its controller holds by exactly one grant at that instant. Engine part.",
           "$ref": "#/definitions/seed"
         },
         "cancel_at": {
