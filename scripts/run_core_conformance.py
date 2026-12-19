@@ -777,7 +777,7 @@ def late_source_attributes(effect: dict) -> set:
 
 def load_refusal(document, sets: list, definitions: dict, curves: dict,
                  abilities: frozenset = frozenset(), late_source: dict | None = None,
-                 advance: bool = False, reported: bool = False):
+                 advance: bool = False):
     """§14.4 step 0: `(reason, detail)` when the document must be refused, None
     when it passes every check that changes nothing. `value-mismatch` needs the
     restored state and is checked by the caller (`Reference.load`).
@@ -786,8 +786,8 @@ def load_refusal(document, sets: list, definitions: dict, curves: dict,
     `definitions` the world's effects by name, `abilities` the abilities the world
     knows (`world_abilities`), `late_source` the Attributes each effect reads by a
     late `Source` read (`late_source_attributes`), computed from `definitions` when
-    not given (a pack world gives it: its magnitudes are already resolved). The world of a scenario has no region and no
-    `Executions`, so every document that names one of them is refused, and there
+    not given (a pack world gives it: its magnitudes are already resolved). The world of a scenario has no region,
+    so every document that names one is refused, and there
     is never a cycle to find (`dependency-cycle` needs live magnitudes, which only
     a runtime has).
 
@@ -797,19 +797,15 @@ def load_refusal(document, sets: list, definitions: dict, curves: dict,
     and no registered attribute is asked for a Base Value: these need the GC the
     document is loaded into.
 
-    With `reported`, the document is one a runtime reported, which may carry the
-    snapshot's `Stream` (§14.3.6): its form is checked (`stream_problems`) and the
-    rest is not the reference's to judge. Without it, the document is one the
-    reference loads or advances itself, and one with a `Stream` is refused as a limit
-    of the reference (`CorpusError`)."""
+    A `Stream` (§14.3.6) is checked for its form (`stream_problems`, `malformed`),
+    its `Profile` (`unknown-reference`) and, on a record, for being there exactly
+    when the effect has `Executions` (`content-mismatch`)."""
     version = document.get("Version") if isinstance(document, dict) else None
     if type(version) is int and version != S.SNAPSHOT_VERSION:
         return "unsupported-version", f"Version {version}"
     problems = form_problems(document)
     if problems:
         return "malformed", problems[0]
-    if "Stream" in document and not reported:
-        raise CorpusError(STREAM_NOT_MODELLED)
 
     # unknown-reference: what the document names that the world does not have.
     if not advance and document["OwnerActorID"] != OWNER:
@@ -829,6 +825,12 @@ def load_refusal(document, sets: list, definitions: dict, curves: dict,
             return "unknown-reference", f"ability {grant['AbilityClass']!r}"
     for membership in [] if advance else document.get("Regions", []):
         return "unknown-reference", f"region {membership['Region']!r}"
+    held = [("the snapshot's Stream", document.get("Stream"))]
+    held += [(f"the Stream of record {r['Handle']}", r.get("Stream"))
+             for r in document["ActiveEffects"]]
+    for where, stream in held:
+        if stream is not None and stream["Profile"] != S.Stream.PROFILE:
+            return "unknown-reference", f"{where}: Profile {stream['Profile']!r}"
 
     # content-mismatch: a record against the definition it names, and a
     # registered attribute without a Base Value.
@@ -850,8 +852,10 @@ def load_refusal(document, sets: list, definitions: dict, curves: dict,
             if name in merged:
                 return "content-mismatch", f"{name}: two records of a RunInMerge effect"
             merged.add(name)
-        if "Stream" in record:
-            return "content-mismatch", f"{name}: a Stream on an effect without Executions"
+        if ("Stream" in record) != bool(effect.get("Executions")):
+            return "content-mismatch", (f"{name}: a Stream on an effect without Executions"
+                                        if "Stream" in record else
+                                        f"{name}: no Stream on an effect with Executions")
         # A running record holds one grant per entry of its effect (9.8): no ability
         # of a core world is refused, so every entry grants. Absent counts as none.
         if queue_index(record) == 0 and \
@@ -881,12 +885,6 @@ def load_refusal(document, sets: list, definitions: dict, curves: dict,
             if attribute not in given:
                 return "content-mismatch", f"no Base Value for {attribute!r}"
     return None
-
-
-STREAM_NOT_MODELLED = ("a document the reference loads or advances has a controller Stream: "
-                       "the reference implementation does not model a saved stream yet "
-                       "(§14.3.6). This is a limit of the reference, not a fault of the "
-                       "document; check this scenario against a runtime with --results")
 
 
 # ------------------------------------------------- offline advance (§14.5)
@@ -1121,12 +1119,32 @@ def expected_record(expected: dict) -> dict:
     return record
 
 
+def stream_check_problems(want, have, where: str) -> list:
+    """A `Stream` check (`saved`): `null` asserts there is none, an object its
+    `State` (decimal text) and `Draws` (an integer), exactly."""
+    if want is None:
+        return [] if have is None else [f"{where} is {have!r}, expected none"]
+    if not isinstance(have, dict):
+        return [f"{where} is missing, expected {want!r}"]
+    problems = []
+    if have.get("State") != want["State"]:
+        problems.append(f"{where}.State is {have.get('State')!r}, expected {want['State']!r}")
+    if type(have.get("Draws")) is not int or have["Draws"] != want["Draws"]:
+        problems.append(f"{where}.Draws is {have.get('Draws')!r}, expected {want['Draws']!r}")
+    return problems
+
+
 def record_problems(expected: dict, observed: dict, rel_tol: float, abs_tol: float) -> list:
     """Differences between one expected record and one record of the document."""
     want = expected_record(expected)
     problems = []
     for field in RECORD_FIELDS:
         key = "ExecutionPolicyState" if field == "QueueIndex" else field
+        if key == "Stream":
+            # Left out asserts nothing; null asserts the record has none.
+            if key in want:
+                problems += stream_check_problems(want[key], observed.get(key), "Stream")
+            continue
         if key not in want:
             if key in observed:
                 problems.append(f"{key} is {observed[key]!r}, expected none")
@@ -1661,12 +1679,6 @@ class Reference:
             raise CorpusError(f"{scenario['id']}: the reference implementation does "
                               f"not run {', '.join(parts)}; check this scenario "
                               f"against a runtime with --results")
-        if has_executions(scenario) and any(
-                k in step for step in scenario["timeline"]
-                for k in ("save", "restore", "load", "advance")):
-            raise CorpusError(f"{scenario['id']}: the reference implementation does not "
-                              f"save, restore, load or advance a world with Executions "
-                              f"yet: it does not write or read a Stream (§14.3.6)")
         seed = scenario.get("world", {}).get("seed")
         if seed is not None and int(seed) > S.Stream.MASK64:
             raise CorpusError(f"{scenario['id']}: seed {seed} is above 2^64 - 1")
@@ -1803,7 +1815,9 @@ class Reference:
         if name not in effects:
             raise CorpusError(f"{self.scenario['id']}: a snapshot names unknown effect {name!r}")
         entry = simulator_effect(effects[name], 0.0, None, level, self.world["curves"])
-        return dataclasses.replace(S.parse_effects([entry])[0], level=level, instance_id=-1)
+        # Its `Executions` (`Roll`), which the simulator is given by application.
+        return dataclasses.replace(S.parse_effects([entry])[0], level=level, instance_id=-1,
+                                   executions=tuple(effects[name].get("Executions", ())))
 
     def trace_document(self) -> dict:
         """The run as a trace (`trace.schema.json`): every event in processing
@@ -2246,6 +2260,9 @@ def saved_problems(expectation: dict, document, rel_tol: float, abs_tol: float,
         if (want is None) != (have is None) or (want is not None and
                                                 not numbers_equal(have, want, rel_tol, abs_tol)):
             problems.append(f"capture_timestamp: expected {want!r}, got {have!r}")
+    if "stream" in expectation:
+        problems += stream_check_problems(expectation["stream"], document.get("Stream"),
+                                          "stream")
     if "effects" in expectation:
         want, got = expectation["effects"], document["ActiveEffects"]
         if len(want) != len(got):
@@ -2402,7 +2419,6 @@ SKIP_WORLD = "several controllers or a scene: no save in the format"
 SKIP_NO_INSTANT = "no `state` or `grants` check `at` an instant before its duration"
 SKIP_HARNESS = "an insertion breaks a writing rule of saves and restores"
 SKIP_ABILITY = "an ability may be active (§14.2: a save holds no attempt in progress)"
-SKIP_DRAWS = "an effect has Executions: the reference does not save a Stream yet"
 
 
 def round_trip_plan(scenario: dict) -> tuple:
@@ -2419,8 +2435,6 @@ def round_trip_plan(scenario: dict) -> tuple:
            for k in ("save", "restore", "load", "advance")) \
             or any(e["check"] in ("saved", "load", "advance", "missed") for e in scenario["expect"]):
         return [], {}, SKIP_PERSISTENCE
-    if has_executions(scenario):
-        return [], {}, SKIP_DRAWS
     activations = [step["at"] for step in scenario["timeline"]
                    if "activate" in step or "trigger" in step]
     instants, skipped = [], {}
@@ -2684,8 +2698,6 @@ def advance_plan(scenario: dict) -> tuple:
            for k in ("save", "restore", "load", "advance")) \
             or any(e["check"] in ("saved", "load", "advance", "missed") for e in scenario["expect"]):
         return [], {}, SKIP_PERSISTENCE
-    if has_executions(scenario):
-        return [], {}, SKIP_DRAWS
     calls = [step["at"] for step in scenario["timeline"]]
     calls += [step[k] for step in scenario["timeline"] for k in ("remove_at", "ungrant_at")
               if k in step]
@@ -2976,8 +2988,7 @@ def check_advance_results(results: dict, corpus: Path = DEFAULT_CORPUS,
             failures += [f"{label}: {p}" for p in structure_problems(
                 structure(live), structure(advanced), rel_tol=rel_tol, abs_tol=abs_tol)]
             refused = load_refusal(advanced, world["data_sets"], definitions, world["curves"],
-                                   world["abilities"], world.get("late_source"), advance=True,
-                                   reported=True)
+                                   world["abilities"], world.get("late_source"), advance=True)
             if refused is not None:
                 failures.append(f"{label}: the advanced document is refused: "
                                 f"{refusal_text(refused)}")

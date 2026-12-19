@@ -979,7 +979,18 @@
           }
         },
         "QueueIndex": {"type": "integer", "minimum": 0},
-        "GrantHandles": {"description": "How many grants the record holds (9.8): GrantHandles is compared by count, never by number.", "type": "integer", "minimum": 1}
+        "GrantHandles": {"description": "How many grants the record holds (9.8): GrantHandles is compared by count, never by number.", "type": "integer", "minimum": 1},
+        "Stream": {"description": "The record's Stream, the instance's effect stream (14.3.6): its State and Draws, or null, the record has none (an effect without Executions). Left out: asserts nothing.", "oneOf": [{"$ref": "#/definitions/saved_stream"}, {"type": "null"}]}
+      }
+    },
+    "saved_stream": {
+      "description": "A saved stream (StreamState, 9.5.1): State as unsigned 64-bit decimal text and Draws, the raw words drawn, compared exactly. Profile and Increment are not compared.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["State", "Draws"],
+      "properties": {
+        "State": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"},
+        "Draws": {"type": "integer", "minimum": 0}
       }
     },
     "expectation": {
@@ -1151,7 +1162,7 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["check", "save"],
-          "oneOf": [{"allOf": [{"not": {"required": ["report"]}}], "anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["copies"]}, {"required": ["activation_order"]}, {"required": ["capture_timestamp"]}, {"required": ["last_handles"]}]}, {"required": ["report"], "not": {"anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["copies"]}, {"required": ["activation_order"]}, {"required": ["capture_timestamp"]}, {"required": ["last_handles"]}]}}],
+          "oneOf": [{"allOf": [{"not": {"required": ["report"]}}], "anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["copies"]}, {"required": ["activation_order"]}, {"required": ["capture_timestamp"]}, {"required": ["last_handles"]}, {"required": ["stream"]}]}, {"required": ["report"], "not": {"anyOf": [{"required": ["effects"]}, {"required": ["base"]}, {"required": ["grants"]}, {"required": ["copies"]}, {"required": ["activation_order"]}, {"required": ["capture_timestamp"]}, {"required": ["last_handles"]}, {"required": ["stream"]}]}}],
           "properties": {
             "check": {"const": "saved"},
             "report": {"description": "The observation is reported and asserts nothing by itself: the runner compares it with other observations of the run (the advance pass). In place of the asserted values.", "const": true},
@@ -1159,6 +1170,7 @@
             "activation_order": {"description": "true: every running record carries an ActivationOrder; false: none does (14.3.5).", "type": "boolean"},
             "capture_timestamp": {"description": "The document's CaptureTimestamp; null: it has none (14.5).", "type": ["number", "null"]},
             "last_handles": {"description": "The document's LastEffectHandle (effect) and LastGrantHandle (grant) (14.5): an integer, the value written, or null, the member is absent. A key left out asserts nothing.", "type": "object", "additionalProperties": false, "minProperties": 1, "properties": {"effect": {"type": ["integer", "null"], "minimum": 1}, "grant": {"type": ["integer", "null"], "minimum": 1}}},
+            "stream": {"description": "The snapshot's Stream, the controller stream (14.3.6): its State and Draws. Left out: asserts nothing. A scenario whose world has no `seed` does not assert it: that Seed is the runtime's choice (9.5 rule 5).", "$ref": "#/definitions/saved_stream"},
             "save": {"$ref": "#/definitions/id"},
             "base": {"description": "BaseValue of the named attributes.", "$ref": "#/definitions/values"},
             "grants": {
@@ -1176,7 +1188,7 @@
               }
             },
             "effects": {
-              "description": "Every record of ActiveEffects, in order. A field a record leaves out must be absent from the document, except Handle, ActivationOrder and SourceLastValues, which are not written here.",
+              "description": "Every record of ActiveEffects, in order. A field a record leaves out must be absent from the document, except Handle, ActivationOrder and SourceLastValues, which are not written here, and Stream, which then asserts nothing.",
               "type": "array",
               "items": {"$ref": "#/definitions/saved_record"}
             },
