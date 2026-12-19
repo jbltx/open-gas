@@ -1270,7 +1270,7 @@ for scenario in saving:
 same = [s for s in saving if next(st for st in s["timeline"] if "save" in st)["at"]
         == next(st for st in s["timeline"] if "restore" in st)["at"]]
 check("a restore at the instant of its save leaves the state as it was",
-      len(same) == 17 and all(
+      len(same) == 20 and all(
           [e["state"] for e in traces[s["id"]]["events"] if "save" in e][0]
           == [e["state"] for e in traces[s["id"]]["events"] if "save" in e][1] for s in same))
 check("a timeline entry after a save is named by its own position (S12: b is entry 3)",
@@ -1516,12 +1516,14 @@ check("the handle numbers are not compared: another runtime's numbering passes",
 print("== 18. Loading a document (14.4 step 0, 14.4.1), series S ==")
 S13 = "S13-a-written-snapshot-loads"
 S30 = "S30-a-current-value-that-does-not-come-back-is-refused"
+S71 = "S71-a-written-snapshot-with-streams-loads"
 LOADS = {s["id"]: s for s in loading}
+LOADED = (S13, S71)
 REFUSED = {sid: next(e["reason"] for e in s["expect"] if e["check"] == "load")
-           for sid, s in LOADS.items() if sid != S13}
-check("every load scenario checks its outcome, and one loads",
+           for sid, s in LOADS.items() if sid not in LOADED}
+check("every load scenario checks its outcome, and two load",
       all(any(e["check"] == "load" for e in s["expect"]) for s in loading)
-      and S13 in LOADS and len(REFUSED) == len(loading) - 1)
+      and all(sid in LOADS for sid in LOADED) and len(REFUSED) == len(loading) - len(LOADED))
 check("every reason that one controller can show has a scenario (dependency-cycle needs live "
       "magnitudes, an engine part)",
       set(REFUSED.values()) == set(R.REASONS) - {"dependency-cycle"}, f"got {set(REFUSED.values())}")
@@ -1557,9 +1559,10 @@ check("every refused document fails one check, the one its scenario names (14.4.
 # The trace: one `loaded` or `refused` event, naming the entry; a refused load
 # leaves the state as it was.
 for sid, scenario in sorted(LOADS.items()):
-    events = [e for e in traces[sid]["events"] if "load" in e]
+    # S71 loads twice: the first load is checked here, the second by its scenario.
+    events = [e for e in traces[sid]["events"] if "load" in e][:1]
     position = next(i for i, st in enumerate(scenario["timeline"]) if "load" in st)
-    want = "loaded" if sid == S13 else "refused"
+    want = "loaded" if sid in LOADED else "refused"
     ok = len(events) == 1 and events[0]["event"] == want \
         and events[0]["load"] == scenario["timeline"][position]["id"] and events[0]["timeline"] == position and events[0].get("reason") == REFUSED.get(sid)
     if want == "refused":
@@ -2055,13 +2058,14 @@ plan = R.round_trip_corpus(scenarios)
 RT = "P01-duration-over-period-executions"
 ran = {original["id"]: (rewritten, instants, inserted)
        for original, rewritten, instants, inserted in plan["runs"]}
-check("no scenario that saves, restores or loads takes part, nor one with Executions, and "
-      "every other one with a state or grants check before its duration does",
+check("no scenario that saves, restores or loads takes part, every scenario of series D "
+      "does, and every other one with a state or grants check before its duration does",
       all(not any(k in step for k in ("save", "restore", "load")) for s in scenarios
           if s["id"] in ran for step in s["timeline"])
+      and all(s["id"] in ran for s in by_series["D"] if R.round_trip_plan(s)[0])
+      and sum(s["id"] in ran for s in by_series["D"]) >= 6
       and plan["skipped"].get(R.SKIP_PERSISTENCE) == len(by_series["S"])
-      and plan["skipped"].get(R.SKIP_DRAWS) == len(by_series["D"])
-      and set(plan["skipped"]) <= {R.SKIP_PERSISTENCE, R.SKIP_NO_INSTANT, R.SKIP_DRAWS},
+      and set(plan["skipped"]) <= {R.SKIP_PERSISTENCE, R.SKIP_NO_INSTANT},
       f"got {plan['skipped']!r}")
 P01_RT, P01_INSTANTS, P01_INSERTED = ran[RT]
 check("an insertion is a save and its restore after the last entry of its instant",
@@ -2905,18 +2909,13 @@ check("a waiting record's Stream with Draws is malformed",
            "Stream": {**a_stream(), "Draws": 2}}]})
       == ["waiting record 1 has Stream.Draws 2, not 0"])
 # A document written in a scenario of the corpus is the reference's to load: it
-# does not model a saved stream yet, and says so.
+# installs the snapshot's Stream (14.4 step 1) and observes the scenario as before.
 written = copy.deepcopy(LOADS[S13])
 next(st for st in written["timeline"] if "load" in st)["load"]["Stream"] = a_stream()
-try:
-    reference = R.Reference(written, GENRES)
-    [reference.observe(e) for e in written["expect"]]
-    refused = None
-except R.CorpusError as exc:
-    refused = str(exc)
-check("a corpus document with a Stream is refused by the reference, as its own limit",
-      refused and "does not model a saved stream yet" in refused
-      and "not a fault of the document" in refused, f"got {refused}")
+reference = R.Reference(written, GENRES)
+check("a corpus document with a snapshot Stream loads, and the scenario passes",
+      all(R.compare(e, reference.observe(e), sets=reference.world["sets"]) == []
+          for e in written["expect"]))
 hinted = R.run(CORPUS, GENRES, advance_observed)
 check("observations of the rewritten corpus without --advance give one hint",
       hinted["hint"] and "--advance" in hinted["hint"], f"got {hinted.get('hint')}")
@@ -3084,9 +3083,6 @@ expect_failure("Executions on a non-periodic durational effect are invalid",
 expect_failure("a Roll whose Min is not below its Max is refused",
                edit(D01, lambda s: s["world"]["effects"][0]["Executions"][0]["Roll"].update(Max=1)),
                "is not below")
-expect_failure("a world with Executions that saves is refused by the reference, by name",
-               edit(D01, lambda s: s["timeline"].append({"at": 4.5, "save": "late"})),
-               "does not save, restore, load or advance a world with Executions")
 seeded_scenario = read(CORPUS, "P01-duration-over-period-executions")
 plain = R.Reference(seeded_scenario, GENRES)
 seeded_scenario["world"]["seed"] = "42"
@@ -3095,9 +3091,9 @@ check("a seed on a world without Executions changes no observation and no trace"
       [seeded.observe(e) for e in seeded_scenario["expect"]]
       == [plain.observe(e) for e in seeded_scenario["expect"]]
       and seeded.trace_document() == plain.trace_document())
-check("the round-trip and advance passes skip series D with their own reason",
-      all(R.round_trip_plan(read(CORPUS, i))[2] == R.SKIP_DRAWS
-          and R.advance_plan(read(CORPUS, i))[2] == R.SKIP_DRAWS
+check("the round-trip and advance passes take series D",
+      all(R.round_trip_plan(read(CORPUS, i))[2] is None
+          and R.advance_plan(read(CORPUS, i))[2] is None
           for i in (D01, D02, D03, D04, D05, D06)))
 
 
@@ -3184,6 +3180,113 @@ finally:
 check("a world without Executions writes as it did before one execution became one write",
       all(two_writes[i] == trace for i, trace in before.items()
           if not R.has_executions(read(CORPUS, i))))
+
+print("== Saves with streams (14.3.6), S69 to S76 ==")
+S69, S70, S71, S76 = ("S69-a-roll-continues-after-a-load", "S70-a-waiting-record-holds-its-seed",
+                      "S71-a-written-snapshot-with-streams-loads",
+                      "S76-an-advance-leaves-every-stream-as-saved")
+STREAM_SAVES = (S69, S70, S71, S76)
+
+
+def saved_stream(change, index=0):
+    """A mutation of the first `saved` check of a scenario that has `stream`."""
+    def mutate(scenario):
+        change([e for e in scenario["expect"] if e["check"] == "saved" and "stream" in e][index])
+    return mutate
+
+
+expect_failure("a saved check with a wrong stream State fails",
+               edit(S69, saved_stream(lambda e: e["stream"].update(State="15403440593478376592"))),
+               "stream.State is '11128187739024068158', expected '15403440593478376592'")
+expect_failure("a saved check with a wrong stream Draws fails",
+               edit(S69, saved_stream(lambda e: e["stream"].update(Draws=4))),
+               "stream.Draws is 2, expected 4")
+expect_failure("a saved stream of null is invalid: every snapshot has a Stream",
+               edit(S69, saved_stream(lambda e: e.update(stream=None))), "stream")
+expect_failure("a record Stream of null fails when the record has one",
+               edit(S69, saved_stream(lambda e: e["effects"][0].update(Stream=None))),
+               "Stream is {")
+expect_failure("a record Stream with a wrong Draws fails",
+               edit(S70, saved_stream(lambda e: e["effects"][2]["Stream"].update(Draws=1))),
+               "Stream.Draws is 0, expected 1")
+check("no scenario asserts the controller stream of a world without seed (its Seed is the "
+      "runtime's choice, 9.5 rule 5)",
+      not [s["id"] for s in scenarios if "seed" not in s.get("world", {})
+           and any(e["check"] == "saved" and "stream" in e for e in s["expect"])])
+null_on_drawing = [s["id"] for s in scenarios for e in s["expect"] if e["check"] == "saved"
+                   for r in e.get("effects", []) if "Stream" in r and r["Stream"] is None
+                   and any(w["Name"] == r["EffectClass"] and "Executions" in w
+                           for w in s.get("world", {}).get("effects", []))]
+check("a record Stream of null is used only for an effect without Executions",
+      not null_on_drawing, f"got {null_on_drawing}")
+
+
+def rewound(saved):
+    """A saved stream stepped back to its seed: Draws 0 (PCG32 steps are invertible)."""
+    state, increment = int(saved["State"]), int(saved["Increment"])
+    inverse = pow(6364136223846793005, -1, 1 << 64)
+    for _ in range(saved["Draws"]):
+        state = ((state - increment) * inverse) % (1 << 64)
+    return {**saved, "State": str(state), "Draws": 0}
+
+
+def new_seed_on_restore(original):
+    """A restore that draws a new seed for each restored instance with a stream."""
+    def restore_record(self, record, now, definition):
+        original(self, record, now, definition)
+        if "Stream" in record:
+            fresh = Stream(self.stream.derive())
+            held = self.instances[-1] if self.instances and self.instances[-1].handle == int(
+                record["Handle"]) else self.queues[record["EffectClass"]][-1]
+            held.stream = fresh
+    return restore_record
+
+
+def keep_controller_stream(original):
+    """A restore that leaves the controller stream as it was, `Stream` or not."""
+    def restore(self, document, now, definition):
+        kept = self.stream
+        original(self, document, now, definition)
+        self.stream = kept
+    return restore
+
+
+def no_waiting_stream(original):
+    def waiting_record(self, queued, index, owner):
+        record = original(self, queued, index, owner)
+        record.pop("Stream", None)
+        return record
+    return waiting_record
+
+
+def round_trip_failures(target, name, replacement):
+    stored = vars(target)[name]
+    setattr(target, name, replacement(getattr(target, name)))
+    try:
+        return {f.split(":")[0] for f in R.run_round_trip(CORPUS, GENRES)["failures"]}
+    finally:
+        setattr(target, name, stored)
+
+
+mutation("a restore that draws a new seed for a restored instance fails S69 and S70", E,
+         "_restore_record", new_seed_on_restore, S69, S70)
+failing = round_trip_failures(E, "_restore_record", new_seed_on_restore)
+check("and the round-trip pass on series D", {D01, D02, D05} <= failing, f"got {sorted(failing)}")
+mutation("a restore that resets a record's stream to its seed fails S69 and S71", E,
+         "_restore_record",
+         with_record(lambda r: "Stream" in r and r.update(Stream=rewound(r["Stream"]))),
+         S69, S71)
+failing = round_trip_failures(E, "_restore_record",
+                              with_record(lambda r: "Stream" in r
+                                          and r.update(Stream=rewound(r["Stream"]))))
+check("and the round-trip pass on series D", {D01, D02} <= failing, f"got {sorted(failing)}")
+mutation("a capture that omits a waiting record's Stream fails S70", E, "_waiting_record",
+         no_waiting_stream, S70)
+failing = round_trip_failures(E, "_waiting_record", no_waiting_stream)
+check("and the round-trip pass on D05", D05 in failing, f"got {sorted(failing)}")
+mutation("a controller stream not restored fails S71 (the next application takes the wrong seed)",
+         E, "restore", keep_controller_stream, S71)
+check("the reference is left as it was", R.run(CORPUS, GENRES)["failures"] == [])
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

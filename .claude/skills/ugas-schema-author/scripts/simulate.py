@@ -201,6 +201,24 @@ class Stream:
             if word >= threshold:
                 return minimum + word % span
 
+    PROFILE = "ugas-pcg32-v1"
+
+    def saved(self) -> Dict[str, Any]:
+        """The stream as a `StreamState` (§9.5.1, §14.3.6)."""
+        return {"Profile": self.PROFILE, "State": str(self.state),
+                "Increment": str(self.increment), "Draws": self.draws}
+
+    @classmethod
+    def from_saved(cls, saved: Dict[str, Any]) -> "Stream":
+        """A saved `StreamState` installed as is: no seed is drawn (§14.4)."""
+        if saved["Profile"] != cls.PROFILE:
+            raise ConfigError(f"stream profile {saved['Profile']!r} is not implemented")
+        stream = cls.__new__(cls)
+        stream.state = int(saved["State"])
+        stream.increment = int(saved["Increment"])
+        stream.draws = saved["Draws"]
+        return stream
+
     def derive(self) -> int:
         """A derived seed (§9.5.1): two raw words, high then low."""
         high = self.raw()
@@ -1486,8 +1504,10 @@ class Engine:
             raise ConfigError("an effect with executions needs a controller seed and "
                               "an execute callback")
         # The controller stream (§9.5 rule 3): Seed `seed`, Sub 0. It gives
-        # derived seeds and nothing else.
-        self.stream = Stream(seed) if seed is not None else None
+        # derived seeds and nothing else. Every GC holds one: when no Seed is
+        # given this engine picks Seed 0 (§9.5 rule 5), and it is then state like
+        # any other (§14.3.6).
+        self.stream = Stream(seed if seed is not None else 0)
         self._execute_calculation = execute
         self.attribute_names: List[str] = sorted(self.attributes)
         self.instances: List[EffectInstance] = []  # active, in application order
@@ -1894,10 +1914,6 @@ class Engine:
         named `attributes` holding every attribute. Every application is
         self-applied, so `owner` is also every record's `InstigatorGC`.
         """
-        if any(effect.executions for effect in self.effects):
-            # A save holds the streams (§14.3.6); this engine does not write them yet.
-            raise ConfigError("a world with executions cannot be captured: streams "
-                              "are not saved yet")
         if sets is None:
             sets = [("attributes", list(self.attributes))]
         current = self.current_values()
@@ -1924,6 +1940,8 @@ class Engine:
             "OwnerActorID": owner,
             "AttributeSets": attribute_sets,
             "ActiveEffects": records,
+            # The controller stream, whether or not anything has drawn (§14.3.6).
+            "Stream": self.stream.saved(),
         }
         if self._last_handle:
             document["LastEffectHandle"] = str(self._last_handle)
@@ -1988,6 +2006,10 @@ class Engine:
         held = [str(g.handle) for g in self.grants if inst.handle and g.holder == inst.handle]
         if held:
             record["GrantHandles"] = held
+        # The instance's effect stream, exactly when its effect has executions
+        # (§14.3.6); a merged instance's is that of its first application.
+        if inst.stream is not None:
+            record["Stream"] = inst.stream.saved()
         return record
 
     def _waiting_record(self, queued: Queued, index: int, owner: str) -> Dict[str, Any]:
@@ -2005,6 +2027,9 @@ class Engine:
         if definition.period is not None:
             record["PeriodicState"] = {"PeriodElapsed": 0.0, "ExecutionCount": 0}
         record["ExecutionPolicyState"] = {"QueueIndex": index}
+        # The stream it took when it was applied, with no draw (§14.3.6).
+        if queued.stream is not None:
+            record["Stream"] = queued.stream.saved()
         return record
 
     def restore(self, document: Dict[str, Any], now: float, definition: Any) -> None:
@@ -2031,6 +2056,10 @@ class Engine:
             state.add_post_modifiers, state.override_entries = [], []
         self.grants = []
         self._restore_base_values(document)
+        # Step 1: the controller stream, when the snapshot has one; without it the
+        # controller stream is left as it is (§14.3.6).
+        if "Stream" in document:
+            self.stream = Stream.from_saved(document["Stream"])
         for record in self._in_queue_order(document["ActiveEffects"]):
             self._restore_record(record, now, definition)
         handles = [int(record["Handle"]) for record in document["ActiveEffects"]]
@@ -2088,13 +2117,15 @@ class Engine:
     def _restore_record(self, record: Dict[str, Any], now: float, definition: Any) -> None:
         effect = definition(record["EffectClass"], record["Level"])
         handle = int(record["Handle"])
+        # The record's stream, installed as is: no seed is drawn (§14.4 step 2).
+        stream = Stream.from_saved(record["Stream"]) if "Stream" in record else None
         if record.get("ExecutionPolicyState", {}).get("QueueIndex", 0) > 0:
             if "RemainingDuration" in record:
                 effect = dataclasses.replace(effect, duration=record["RemainingDuration"])
-            self.queues.setdefault(effect.name, []).append(Queued(effect, handle))
+            self.queues.setdefault(effect.name, []).append(Queued(effect, handle, stream))
             return
         inst = EffectInstance(uid=self._next_uid, definition=effect, start=now,
-                              expire_at=None, handle=handle)
+                              expire_at=None, handle=handle, stream=stream)
         self._next_uid += 1
         periodic = record.get("PeriodicState")
         if effect.period is not None and periodic is not None:
