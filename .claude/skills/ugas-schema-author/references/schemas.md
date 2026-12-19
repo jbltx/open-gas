@@ -2992,7 +2992,7 @@ properties:
     description: 'Title-defined clock reading at capture (§14.5). Not tick time. A world capture given one writes it here and on every snapshot, the same value; a load does not compare them (§14.6)'
   Scene:
     type: string
-    description: 'Name of the scene the world was loaded from (§18.3). After a world load the world has the regions of this scene and no other, whatever it held before (§14.6)'
+    description: 'Name of the scene the world was loaded from (§18.3). A world load gives the world the regions of this scene and no other (§14.6)'
   Time:
     type: number
     minimum: 0
