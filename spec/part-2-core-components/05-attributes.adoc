@@ -85,15 +85,22 @@ according to the operation:
   Channel grouping is a Current-Value concept and does not apply to a Base-Value write — each Instant
   `Multiply` scales the Base Value independently, in authored order.
 
-A Base Value write is always three steps, in this order:
+One execution — an Instant application or one periodic execution (§9.3) — is one Base Value write,
+and a Base Value write is always three steps, in this order:
 
-. *Re-clamp.* Clamp the stored Base Value to the Attribute's bounds as they resolve now (§5.4).
-. *Operate.* Apply the operation to that value.
-. *Clamp.* Clamp the result to the same bounds and store it.
+. *Re-clamp.* Clamp the stored Base Value of every Attribute the execution writes to its bounds as
+  they resolve now (§5.4).
+. *Operate.* Apply every operation of the execution, in order, with no clamp between two operations:
+  the effect's Modifiers in authored order, then the results of its Execution Calculations (§9.5).
+. *Clamp.* Clamp each Attribute written to its bounds and store it.
 
-Step 1 matters when a bound has dropped since the Base Value was last written (§5.4). The same three
-steps apply to each periodic execution (§9.3). The results of an effect's Execution Calculations are
-written the same way, after its Modifiers (§9.5). These per-operation rules are *total*: an
+Steps 1 and 3 clamp the Attributes in the order of their dependencies (§9.4.2): an Attribute is
+clamped after every Attribute written by the execution that it depends on, whether through a bound
+that references it (§5.4), through a live magnitude, or through a chain of these. Among Attributes
+that do not depend on one another, the order is that of their first write in step 2. So when `A` has
+`Max: "B"`, `B` holds a live modifier backed by `C`, and one execution writes `A` then `C`, `C` is
+clamped before `A`. Step 1 matters when a bound has dropped since the
+Base Value was last written (§5.4). These per-operation rules are *total*: an
 implementation MUST NOT silently drop any operation (a `Multiply` on an Instant effect is a Base-Value
 scale, not a no-op). An Instant `Multiply` with magnitude `0` is the identity (`stem:[times 1]`).
 
