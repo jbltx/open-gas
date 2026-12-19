@@ -1,0 +1,872 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "UGAS core behavioural conformance scenario",
+  "description": "One scenario: a world of one or several Gameplay Controllers, or a scene of placements and regions, a timeline of effect applications, ability activations, moves, region evaluations, saves and restores, and expectations. conformance/core holds the scenarios on a single controller that the reference implementation runs; conformance/engine holds those that need a full runtime. See README.md in the same directory.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "series", "title", "spec", "timeline", "duration", "expect"],
+  "oneOf": [
+    {"required": ["world"], "not": {"required": ["pack"]}},
+    {"required": ["pack"], "not": {"required": ["world"]}}
+  ],
+  "allOf": [
+    {
+      "description": "A scenario with several controllers, or with a scene, names one wherever one is meant; a scenario with one controller never does.",
+      "if": {
+        "anyOf": [
+          {"required": ["world"], "properties": {"world": {"required": ["controllers"]}}},
+          {"required": ["pack"], "properties": {"pack": {"required": ["controllers"]}}},
+          {"required": ["world"], "properties": {"world": {"required": ["scene"]}}},
+          {"required": ["pack"], "properties": {"pack": {"required": ["scene"]}}}
+        ]
+      },
+      "then": {
+        "properties": {
+          "timeline": {
+            "items": {
+              "allOf": [
+                {"if": {"required": ["apply"]}, "then": {"required": ["target"]}},
+                {"if": {"required": ["activate"]}, "then": {"required": ["controller"]}},
+                {"not": {"anyOf": [{"required": ["save"]}, {"required": ["restore"]}, {"required": ["load"]}]}}
+              ]
+            }
+          },
+          "expect": {
+            "items": {
+              "if": {"properties": {"check": {"enum": ["state", "executions", "events", "affordable", "active"]}}},
+              "then": {"required": ["controller"]},
+              "else": {"properties": {"check": {"not": {"enum": ["saved", "load"]}}}}
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "timeline": {
+            "items": {
+              "not": {
+                "anyOf": [
+                  {"required": ["source"]}, {"required": ["target"]}, {"required": ["controller"]},
+                  {"required": ["move"]}, {"required": ["evaluate"]}
+                ]
+              }
+            }
+          },
+          "expect": {"items": {"not": {"required": ["controller"]}}}
+        }
+      }
+    },
+    {
+      "description": "Only a scenario with a scene evaluates regions or has a `scene` check.",
+      "if": {
+        "not": {
+          "anyOf": [
+            {"required": ["world"], "properties": {"world": {"required": ["scene"]}}},
+            {"required": ["pack"], "properties": {"pack": {"required": ["scene"]}}}
+          ]
+        }
+      },
+      "then": {
+        "properties": {
+          "timeline": {"items": {"not": {"required": ["evaluate"]}}},
+          "expect": {"items": {"properties": {"check": {"not": {"const": "scene"}}}}}
+        }
+      }
+    },
+    {
+      "description": "An ability is an entity file: only a pack scenario activates one.",
+      "if": {"required": ["world"]},
+      "then": {
+        "properties": {
+          "timeline": {"items": {"not": {"required": ["activate"]}}},
+          "expect": {"items": {"properties": {"check": {"not": {"enum": ["activation", "active"]}}}}}
+        }
+      }
+    }
+  ],
+  "properties": {
+    "id": {
+      "description": "Stable identifier; equals the file name without .json.",
+      "type": "string",
+      "pattern": "^[CBPXTMGSE][0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "series": {"enum": ["C", "B", "P", "X", "T", "M", "G", "S", "E"]},
+    "title": {"type": "string", "minLength": 1},
+    "spec": {
+      "description": "Sections of the specification the scenario pins, e.g. \"5.3\".",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"}
+    },
+    "comment": {"type": "string"},
+    "world": {"$ref": "#/definitions/world"},
+    "pack": {"$ref": "#/definitions/pack"},
+    "timeline": {
+      "description": "Effect applications, ability activations, moves, region evaluations, saves, restores and loads in time order. Entries sharing an instant are processed in file order; a save, a restore or a load is processed after every event due at its instant.",
+      "type": "array",
+      "items": {"$ref": "#/definitions/step"}
+    },
+    "duration": {
+      "description": "How far the clock is advanced, in tick-time units.",
+      "type": "number",
+      "minimum": 0
+    },
+    "expect": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/definitions/expectation"}
+    }
+  },
+  "definitions": {
+    "tag": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Za-z0-9]*(\\.[A-Z][A-Za-z0-9]*)*$"
+    },
+    "tags": {"type": "array", "items": {"$ref": "#/definitions/tag"}, "uniqueItems": true},
+    "name": {"type": "string", "minLength": 1},
+    "id": {
+      "description": "A handle of the scenario: a timeline entry or a controller.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "world": {
+      "type": "object",
+      "additionalProperties": false,
+      "if": {"required": ["scene"]},
+      "then": {
+        "required": ["configurations"],
+        "not": {"anyOf": [{"required": ["attributes"]}, {"required": ["owned_tags"]}, {"required": ["controllers"]}]}
+      },
+      "else": {
+        "not": {"required": ["configurations"]},
+        "if": {"required": ["controllers"]},
+        "then": {"not": {"anyOf": [{"required": ["attributes"]}, {"required": ["owned_tags"]}]}},
+        "else": {"required": ["attributes"]}
+      },
+      "properties": {
+        "attributes": {"$ref": "#/definitions/attributes"},
+        "effects": {"type": "array", "items": {"$ref": "#/definitions/effect"}},
+        "curves": {
+          "description": "The curves a magnitude may name (9.4.2), shared by every controller of the world.",
+          "type": "array",
+          "items": {"$ref": "#/definitions/curve"}
+        },
+        "owned_tags": {"$ref": "#/definitions/owned_tags"},
+        "controllers": {
+          "description": "Several controllers, created in declared order, in place of `attributes` and `owned_tags`. The reference implementation does not run them.",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "attributes"],
+            "properties": {
+              "id": {"$ref": "#/definitions/id"},
+              "attributes": {"$ref": "#/definitions/attributes"},
+              "owned_tags": {"$ref": "#/definitions/owned_tags"}
+            }
+          }
+        },
+        "configurations": {
+          "description": "With `scene`: the controller configurations its placements name, in place of `attributes`, `owned_tags` and `controllers`. The reference implementation does not run them.",
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/definitions/configuration"}
+        },
+        "scene": {
+          "description": "A scene (18.3) with the `scene` entity's field names. Its placements are the controllers, created in declared order, each named by its `InstanceId`.",
+          "$ref": "#/definitions/scene"
+        }
+      }
+    },
+    "vec3": {
+      "description": "x, y, z.",
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {"type": "number"}
+    },
+    "quat": {
+      "description": "A quaternion x, y, z, w.",
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {"type": "number"}
+    },
+    "configuration": {
+      "description": "A controller configuration that a placement names, in the format's own keys: its attributes, its OwnedTags, its startup effects (`startup_effects`, applied by itself to itself at level 1 in listed order, 4.3 step 6) and its Team.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "attributes"],
+      "properties": {
+        "name": {"$ref": "#/definitions/name"},
+        "attributes": {"$ref": "#/definitions/attributes"},
+        "owned_tags": {"$ref": "#/definitions/owned_tags"},
+        "startup_effects": {"type": "array", "items": {"$ref": "#/definitions/name"}},
+        "team": {"type": "string", "minLength": 1}
+      }
+    },
+    "scene": {
+      "description": "A scene entity (schemas/scene.yaml) without `$schema`, `Extends`, `SpawnPoints` and `Metadata`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Name", "Placements"],
+      "properties": {
+        "Name": {"$ref": "#/definitions/name"},
+        "Placements": {"type": "array", "minItems": 1, "items": {"$ref": "#/definitions/placement"}},
+        "Regions": {"type": "array", "items": {"$ref": "#/definitions/region"}}
+      }
+    },
+    "placement": {
+      "description": "A placement (18.2) without `PlayerIndex`, `Rotation` and `Enabled`. `InstanceId` is required: it is the controller's id in the rest of the scenario.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Controller", "InstanceId"],
+      "properties": {
+        "Controller": {"$ref": "#/definitions/name"},
+        "InstanceId": {"$ref": "#/definitions/id"},
+        "Position": {"$ref": "#/definitions/vec3"},
+        "Team": {"type": "string", "minLength": 1},
+        "StartupTags": {"$ref": "#/definitions/tags"},
+        "StartupEffects": {
+          "description": "The placement's startup effects (18.2): an EffectClass and a Level, 1 when absent, as a configuration's StartupEffects (4.6).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["EffectClass"],
+            "properties": {
+              "EffectClass": {"$ref": "#/definitions/name"},
+              "Level": {"type": "integer", "minimum": 1}
+            }
+          }
+        },
+        "AttributeOverrides": {"type": "object", "additionalProperties": {"type": "number"}}
+      }
+    },
+    "region": {
+      "description": "A region (17.4) with the `scene` entity's field names. A `Filter` has `RequireTags` and `ExcludeTags` only.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Name", "Shape", "Origin"],
+      "anyOf": [{"required": ["AppliedEffects"]}, {"required": ["GrantedTags"]}],
+      "properties": {
+        "Name": {"$ref": "#/definitions/name"},
+        "Shape": {"enum": ["Sphere", "Box", "Capsule"]},
+        "Origin": {"$ref": "#/definitions/vec3"},
+        "Radius": {"type": "number", "exclusiveMinimum": 0},
+        "HalfExtents": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": 0}},
+        "Orientation": {"$ref": "#/definitions/quat"},
+        "P0": {"$ref": "#/definitions/vec3"},
+        "P1": {"$ref": "#/definitions/vec3"},
+        "Filter": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "RequireTags": {"$ref": "#/definitions/tags"},
+            "ExcludeTags": {"$ref": "#/definitions/tags"}
+          }
+        },
+        "AppliedEffects": {"type": "array", "minItems": 1, "items": {"$ref": "#/definitions/name"}},
+        "GrantedTags": {"type": "array", "minItems": 1, "items": {"$ref": "#/definitions/tag"}}
+      },
+      "allOf": [
+        {"if": {"properties": {"Shape": {"const": "Sphere"}}}, "then": {"required": ["Radius"]}},
+        {"if": {"properties": {"Shape": {"const": "Box"}}}, "then": {"required": ["HalfExtents"]}},
+        {"if": {"properties": {"Shape": {"const": "Capsule"}}}, "then": {"required": ["P0", "P1", "Radius"]}}
+      ]
+    },
+    "attributes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/definitions/attribute"}
+    },
+    "owned_tags": {
+      "description": "Tags the controller holds for its whole life (controller OwnedTags): one generated Infinite effect applied first at t = 0.",
+      "$ref": "#/definitions/tags"
+    },
+    "attribute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Name", "BaseValue"],
+      "properties": {
+        "Name": {"$ref": "#/definitions/name"},
+        "BaseValue": {"type": "number"},
+        "Clamping": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "Min": {"$ref": "#/definitions/bound"},
+            "Max": {"$ref": "#/definitions/bound"}
+          }
+        }
+      }
+    },
+    "bound": {
+      "description": "A number, or the name of another attribute of the world.",
+      "oneOf": [{"type": "number"}, {"$ref": "#/definitions/name"}]
+    },
+    "effect": {
+      "description": "A Gameplay Effect with the entity schema's field names. Duration and Magnitude are plain numbers (the value a ScalableFloat with a static Value resolves to), or a ScalableFloat object that reads a curve, or an AttributeBased object. On a Duration, Snapshot is allowed and changes nothing: a Duration is evaluated once, at application (9.4.2).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Name", "DurationPolicy"],
+      "properties": {
+        "Name": {"$ref": "#/definitions/name"},
+        "DurationPolicy": {"enum": ["Instant", "HasDuration", "Infinite"]},
+        "Duration": {
+          "type": ["number", "object"],
+          "if": {"type": "object"},
+          "then": {
+            "if": {"required": ["Type"], "properties": {"Type": {"const": "ScalableFloat"}}},
+            "then": {"$ref": "#/definitions/scalable"},
+            "else": {"$ref": "#/definitions/attribute_based"}
+          },
+          "else": {"exclusiveMinimum": 0}
+        },
+        "Period": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["Period"],
+          "properties": {
+            "Period": {"type": "number", "exclusiveMinimum": 0},
+            "ExecuteOnApplication": {"type": "boolean"}
+          }
+        },
+        "Modifiers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["Attribute", "Operation", "Magnitude"],
+            "properties": {
+              "Attribute": {"$ref": "#/definitions/name"},
+              "Operation": {"enum": ["Add", "Multiply", "AddPost", "Override"]},
+              "Magnitude": {
+                "type": ["number", "object"],
+                "if": {"type": "object"},
+                "then": {
+                  "if": {"required": ["Type"], "properties": {"Type": {"const": "ScalableFloat"}}},
+                  "then": {"$ref": "#/definitions/scalable"},
+                  "else": {"$ref": "#/definitions/attribute_based"}
+                }
+              },
+              "Channel": {"type": "string", "minLength": 1}
+            }
+          }
+        },
+        "GrantedTags": {"$ref": "#/definitions/tags"},
+        "ApplicationRequiredTags": {"$ref": "#/definitions/tags"},
+        "ApplicationBlockedTags": {"$ref": "#/definitions/tags"},
+        "ExecutionPolicy": {"enum": ["RunInParallel", "RunInSequence", "RunInMerge"]},
+        "MaxInstances": {"type": "integer", "minimum": 1},
+        "Priority": {"type": "integer"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"DurationPolicy": {"const": "HasDuration"}}},
+          "then": {"required": ["Duration"]},
+          "else": {"not": {"required": ["Duration"]}}
+        },
+        {
+          "if": {"properties": {"DurationPolicy": {"const": "Instant"}}},
+          "then": {"not": {"anyOf": [{"required": ["Period"]}, {"required": ["GrantedTags"]}]}}
+        }
+      ]
+    },
+    "scalable": {
+      "description": "A ScalableFloat magnitude that reads a curve (9.4.2), with the entity schema's field names: Curve(level), or Value × Curve(level) when Value is present. The level is the one the application is made at. A static value is written as a plain number instead.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Type", "Curve"],
+      "properties": {
+        "Type": {"const": "ScalableFloat"},
+        "Value": {"type": "number"},
+        "Curve": {"$ref": "#/definitions/name"}
+      }
+    },
+    "curve": {
+      "description": "A curve with the entity schema's field names (9.4.2). The schema does not require the points to ascend or the names to differ: a scenario may hold a curve a runtime refuses.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Name", "Points"],
+      "properties": {
+        "Name": {"$ref": "#/definitions/name"},
+        "Points": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["In", "Out"],
+            "properties": {"In": {"type": "number"}, "Out": {"type": "number"}}
+          }
+        }
+      }
+    },
+    "attribute_based": {
+      "description": "An AttributeBased magnitude (9.4.2) with the entity schema's field names and defaults: Source reads the instigator, Coefficient 1, both additives 0, Snapshot false. The reference implementation does not run it when written inline.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Type", "BackingAttribute"],
+      "properties": {
+        "Type": {"const": "AttributeBased"},
+        "BackingAttribute": {"$ref": "#/definitions/name"},
+        "Source": {"enum": ["Source", "Target"]},
+        "Coefficient": {"type": "number"},
+        "PreMultiplyAdditive": {"type": "number"},
+        "PostMultiplyAdditive": {"type": "number"},
+        "Snapshot": {"type": "boolean"}
+      }
+    },
+    "pack": {
+      "description": "Load the world from a genre pack's entity files (genres/<name>/entities/*.yaml).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "if": {"required": ["scene"]},
+      "then": {
+        "not": {
+          "anyOf": [
+            {"required": ["controller"]},
+            {"required": ["controllers"]},
+            {"required": ["attributes"]},
+            {"required": ["base_values"]},
+            {"required": ["startup_effects"]}
+          ]
+        }
+      },
+      "else": {
+        "if": {"required": ["controllers"]},
+        "then": {
+          "not": {
+            "anyOf": [
+              {"required": ["controller"]},
+              {"required": ["attributes"]},
+              {"required": ["base_values"]},
+              {"required": ["startup_effects"]}
+            ]
+          }
+        },
+        "else": {"required": ["controller"]}
+      },
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+        "scene": {
+          "description": "A scene in place of the controllers: the `Name` of a scene entity of the pack, or a scene written inline whose names are the pack's entities. The reference implementation does not run it.",
+          "oneOf": [{"$ref": "#/definitions/name"}, {"$ref": "#/definitions/scene"}]
+        },
+        "controller": {"$ref": "#/definitions/pack_controller"},
+        "attributes": {"$ref": "#/definitions/pack_attributes"},
+        "base_values": {"$ref": "#/definitions/pack_base_values"},
+        "startup_effects": {"$ref": "#/definitions/pack_startup_effects"},
+        "controllers": {
+          "description": "Several controllers, created in declared order, in place of `controller`, `attributes`, `base_values` and `startup_effects`. Two entries may name the same configuration. The reference implementation does not run them.",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "controller"],
+            "properties": {
+              "id": {"$ref": "#/definitions/id"},
+              "controller": {"$ref": "#/definitions/pack_controller"},
+              "attributes": {"$ref": "#/definitions/pack_attributes"},
+              "base_values": {"$ref": "#/definitions/pack_base_values"},
+              "startup_effects": {"$ref": "#/definitions/pack_startup_effects"},
+              "position": {
+                "description": "The controller's spatial anchor (17.1) as x, y, z. Omitted: the controller has no anchor.",
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {"type": "number"}
+              },
+              "team": {
+                "description": "The controller's Team (17.2), in place of the one its configuration names: two controllers of one team are Allied, of two teams Hostile, and a controller without a team is Neutral to every other.",
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "pack_controller": {
+      "description": "Name of the controller configuration the controller is created from.",
+      "$ref": "#/definitions/name"
+    },
+    "pack_attributes": {
+      "description": "Restrict the controller to these attributes. Omitted: every attribute of the controller's sets.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/definitions/name"}
+    },
+    "pack_base_values": {
+      "description": "Base Values that differ from the controller configuration at the start of the scenario.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "number"}
+    },
+    "pack_startup_effects": {
+      "description": "Apply the controller's StartupEffects at t = 0, in declared order (default true).",
+      "type": "boolean"
+    },
+    "step": {
+      "description": "One timeline entry: an effect application (`apply`), an ability activation (`activate`), a move (`move`), a region evaluation (`evaluate`), a capture (`save`), a restore (`restore`) or a load of a document written in the scenario (`load`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at"],
+      "oneOf": [
+        {
+          "required": ["apply"],
+          "not": {
+            "anyOf": [
+              {"required": ["activate"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
+              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]},
+              {"required": ["save"]}, {"required": ["restore"]}, {"required": ["load"]}
+            ]
+          }
+        },
+        {
+          "required": ["activate"],
+          "not": {
+            "anyOf": [
+              {"required": ["apply"]}, {"required": ["source"]}, {"required": ["remove_at"]}, {"required": ["level"]},
+              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]},
+              {"required": ["save"]}, {"required": ["restore"]}, {"required": ["load"]}
+            ]
+          }
+        },
+        {
+          "required": ["move", "to"],
+          "not": {
+            "anyOf": [
+              {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
+              {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
+              {"required": ["evaluate"]}, {"required": ["save"]}, {"required": ["restore"]}, {"required": ["load"]}
+            ]
+          }
+        },
+        {
+          "required": ["evaluate"],
+          "not": {
+            "anyOf": [
+              {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
+              {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
+              {"required": ["move"]}, {"required": ["to"]}, {"required": ["save"]}, {"required": ["restore"]}, {"required": ["load"]}
+            ]
+          }
+        },
+        {
+          "required": ["save"],
+          "not": {
+            "anyOf": [
+              {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
+              {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
+              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]}, {"required": ["restore"]}, {"required": ["load"]}
+            ]
+          }
+        },
+        {
+          "required": ["restore"],
+          "not": {
+            "anyOf": [
+              {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
+              {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
+              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]}, {"required": ["save"]}, {"required": ["load"]}
+            ]
+          }
+        },
+        {
+          "required": ["load", "id"],
+          "not": {
+            "anyOf": [
+              {"required": ["apply"]}, {"required": ["activate"]}, {"required": ["source"]}, {"required": ["target"]},
+              {"required": ["level"]}, {"required": ["remove_at"]}, {"required": ["controller"]}, {"required": ["cancel_at"]},
+              {"required": ["move"]}, {"required": ["to"]}, {"required": ["evaluate"]}, {"required": ["save"]}, {"required": ["restore"]}
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "id": {
+          "description": "Handle for expectations that refer to this entry.",
+          "$ref": "#/definitions/id"
+        },
+        "at": {"type": "number", "minimum": 0},
+        "apply": {"description": "Name of the effect to apply.", "$ref": "#/definitions/name"},
+        "source": {
+          "description": "With `apply` and several controllers: the instigator. Omitted: the target, so the effect is self-applied.",
+          "$ref": "#/definitions/id"
+        },
+        "target": {
+          "description": "With `apply`: the controller the effect is applied to, required when there are several. With `activate`: the target the activation carries, if any.",
+          "$ref": "#/definitions/id"
+        },
+        "level": {
+          "description": "With `apply`: the Level the application is made at (9.9), which a curve reads. Omitted: 1.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "remove_at": {
+          "description": "When the instance this application refers to is removed explicitly (RemoveActiveGameplayEffect).",
+          "type": "number",
+          "minimum": 0
+        },
+        "activate": {
+          "description": "Name of the ability to activate (the scenario calls TryActivateAbilityByName on the controller, 4.5, 8.3). Pack scenarios only; the reference implementation does not run it.",
+          "$ref": "#/definitions/name"
+        },
+        "controller": {
+          "description": "With `activate` and several controllers: the controller that activates.",
+          "$ref": "#/definitions/id"
+        },
+        "cancel_at": {
+          "description": "When the activation this entry started is cancelled (CancelAbility).",
+          "type": "number",
+          "minimum": 0
+        },
+        "move": {
+          "description": "The controller whose anchor is set to `to`: a teleport, and nothing else happens until the next region evaluation.",
+          "$ref": "#/definitions/id"
+        },
+        "to": {
+          "description": "With `move`: the controller's new anchor, x, y, z.",
+          "$ref": "#/definitions/vec3"
+        },
+        "evaluate": {
+          "description": "One evaluation of region membership (17.4) at this instant, at its place in file order.",
+          "const": "regions"
+        },
+        "save": {
+          "description": "Capture the controller (14.2) once every event due at this instant is processed, as a snapshot of this name. One controller only. It is the last entry of its instant, or is followed by a restore only.",
+          "$ref": "#/definitions/id"
+        },
+        "restore": {
+          "description": "Replace the controller's state with the snapshot of this name (14.4), at this time, which is that of the save or later. One controller only. It is the last entry of its instant.",
+          "$ref": "#/definitions/id"
+        },
+        "load": {
+          "description": "A GCSnapshot written in the scenario, which the runtime loads into the controller (14.4) at this time: accepted, or refused with a reason of 14.4.1 and nothing changed. A free object: the format does not validate it, so a scenario can hold a document a runtime must refuse. One controller only. It is the last entry of its instant, and it needs an `id`, which a `load` check names.",
+          "type": "object"
+        },
+        "comment": {"type": "string"}
+      }
+    },
+    "values": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "number"}
+    },
+    "counts": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"$ref": "#/definitions/tag"},
+      "additionalProperties": {"type": "integer", "minimum": 0}
+    },
+    "saved_record": {
+      "description": "An expected ActiveEffectRecord (14.3) with the schema's field names, QueueIndex written flat for ExecutionPolicyState. Every application of a one-controller scenario is self-applied, so InstigatorGC is the controller's fixed identity.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["EffectClass", "DurationPolicy", "Level", "InstigatorGC"],
+      "properties": {
+        "EffectClass": {"$ref": "#/definitions/name"},
+        "DurationPolicy": {"enum": ["HasDuration", "Infinite"]},
+        "Level": {"type": "integer", "minimum": 1},
+        "InstigatorGC": {"const": "controller"},
+        "RemainingDuration": {"type": "number", "exclusiveMinimum": 0},
+        "PeriodicState": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["PeriodElapsed", "ExecutionCount"],
+          "properties": {
+            "PeriodElapsed": {"type": "number", "minimum": 0},
+            "ExecutionCount": {"type": "integer", "minimum": 0}
+          }
+        },
+        "QueueIndex": {"type": "integer", "minimum": 0}
+      }
+    },
+    "expectation": {
+      "oneOf": [
+        {
+          "description": "Attribute values and tag counts at a moment.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check"],
+          "properties": {
+            "check": {"const": "state"},
+            "controller": {"description": "The controller observed, when there are several.", "$ref": "#/definitions/id"},
+            "at": {
+              "description": "After every event due at or before this time.",
+              "type": "number",
+              "minimum": 0
+            },
+            "after": {
+              "description": "Immediately after this timeline entry was processed: an application with its execution on application, an activation with its Commit and every task that completes during it.",
+              "type": "string"
+            },
+            "before": {
+              "description": "Immediately before this timeline entry is processed.",
+              "type": "string"
+            },
+            "current": {"description": "Current Values (clamped, 5.3).", "$ref": "#/definitions/values"},
+            "base": {"description": "Base Values (5.2).", "$ref": "#/definitions/values"},
+            "tags": {"description": "ExplicitTagCounts (7.2); 0 = not held.", "$ref": "#/definitions/counts"},
+            "all_tags": {"description": "AllTagCounts (7.2): the tag and its descendants.", "$ref": "#/definitions/counts"},
+            "comment": {"type": "string"}
+          },
+          "oneOf": [
+            {"required": ["at"]},
+            {"required": ["after"]},
+            {"required": ["before"]}
+          ],
+          "anyOf": [
+            {"required": ["current"]},
+            {"required": ["base"]},
+            {"required": ["tags"]},
+            {"required": ["all_tags"]}
+          ]
+        },
+        {
+          "description": "Number of periodic executions of an effect (all its instances), including executions on application.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check", "effect", "count"],
+          "properties": {
+            "check": {"const": "executions"},
+            "controller": {"description": "The controller observed, when there are several.", "$ref": "#/definitions/id"},
+            "effect": {"$ref": "#/definitions/name"},
+            "until": {"description": "Count executions due at or before this time (default: the whole run).", "type": "number", "minimum": 0},
+            "count": {"type": "integer", "minimum": 0},
+            "comment": {"type": "string"}
+          }
+        },
+        {
+          "description": "What an `apply` entry's application did.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check", "id", "outcome"],
+          "properties": {
+            "check": {"const": "application"},
+            "id": {"type": "string"},
+            "outcome": {"enum": ["applied", "merged", "queued", "rejected"]},
+            "comment": {"type": "string"}
+          }
+        },
+        {
+          "description": "Every event of one effect, in order.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check", "effect", "sequence"],
+          "properties": {
+            "check": {"const": "events"},
+            "controller": {"description": "The controller observed, when there are several.", "$ref": "#/definitions/id"},
+            "effect": {"$ref": "#/definitions/name"},
+            "sequence": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["event", "at"],
+                "properties": {
+                  "event": {"enum": ["applied", "executed", "expired", "removed", "merged", "queued", "rejected"]},
+                  "at": {"type": "number", "minimum": 0}
+                }
+              }
+            },
+            "comment": {"type": "string"}
+          }
+        },
+        {
+          "description": "The 8.3 cost check for an Instant cost effect, at a moment.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check", "at", "cost", "affordable"],
+          "properties": {
+            "check": {"const": "affordable"},
+            "controller": {"description": "The controller observed, when there are several.", "$ref": "#/definitions/id"},
+            "at": {"type": "number", "minimum": 0},
+            "cost": {"$ref": "#/definitions/name"},
+            "affordable": {"type": "boolean"},
+            "comment": {"type": "string"}
+          }
+        },
+        {
+          "description": "What an `activate` entry's attempt did (8.2): `activated` when it committed and the ability became active, `rejected` when it changed nothing.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check", "id", "outcome"],
+          "properties": {
+            "check": {"const": "activation"},
+            "id": {"type": "string"},
+            "outcome": {"enum": ["activated", "rejected"]},
+            "comment": {"type": "string"}
+          }
+        },
+        {
+          "description": "Whether a controller's grant of an ability has an active attempt at a moment (8.2).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check", "at", "ability", "active"],
+          "properties": {
+            "check": {"const": "active"},
+            "controller": {"description": "The controller observed, when there are several.", "$ref": "#/definitions/id"},
+            "at": {"type": "number", "minimum": 0},
+            "ability": {"$ref": "#/definitions/name"},
+            "active": {"type": "boolean"},
+            "comment": {"type": "string"}
+          }
+        },
+        {
+          "description": "The snapshot a `save` entry wrote (14.2, 14.3): its Base Values, and its records in order, each compared field by field. One controller only.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check", "save"],
+          "anyOf": [{"required": ["effects"]}, {"required": ["base"]}],
+          "properties": {
+            "check": {"const": "saved"},
+            "save": {"$ref": "#/definitions/id"},
+            "base": {"description": "BaseValue of the named attributes.", "$ref": "#/definitions/values"},
+            "effects": {
+              "description": "Every record of ActiveEffects, in order. A field a record leaves out must be absent from the document, except Handle, ActivationOrder and SourceLastValues, which are not written here.",
+              "type": "array",
+              "items": {"$ref": "#/definitions/saved_record"}
+            },
+            "comment": {"type": "string"}
+          }
+        },
+        {
+          "description": "What a `load` entry did (14.4, 14.4.1): `loaded` when the document replaced the controller's state, `refused` with the reason the runtime reported when it changed nothing. One controller only.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check", "id", "outcome"],
+          "properties": {
+            "check": {"const": "load"},
+            "id": {"type": "string"},
+            "outcome": {"enum": ["loaded", "refused"]},
+            "reason": {"enum": ["unsupported-version", "malformed", "unknown-reference", "content-mismatch", "dependency-cycle", "value-mismatch"]},
+            "comment": {"type": "string"}
+          },
+          "if": {"properties": {"outcome": {"const": "refused"}}},
+          "then": {"required": ["reason"]},
+          "else": {"not": {"required": ["reason"]}}
+        },
+        {
+          "description": "A scene the runtime must refuse to load (18.2): it instantiates no placement and no region. Such a scenario has this one expectation, an empty timeline and duration 0.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check", "loaded"],
+          "properties": {
+            "check": {"const": "scene"},
+            "loaded": {"const": false},
+            "comment": {"type": "string"}
+          }
+        }
+      ]
+    }
+  }
+}
