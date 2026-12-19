@@ -725,7 +725,8 @@ Execution Policies define how multiple instances of the same Effect interact. Th
 
 Each application creates an independent instance with its own duration, period schedule, level,
 `SetByCaller` magnitudes and context. With N instances active the effect's modifiers are present N
-times in the pipeline (§5.3) and its granted tags are held N times (§7.2).
+times in the pipeline (§5.3), its granted tags are held N times (§7.2), and each instance holds its
+own ability grants (§9.8).
 
 [source,mermaid]
 ----
@@ -767,8 +768,9 @@ gantt
 
 Use case: Channeled effects, crowd control chains
 
-A queued instance is inert: it contributes no modifiers, grants no tags, executes no periods, and
-its duration does not run down. Its duration, period schedule and `ExecuteOnApplication` execution
+A queued instance is inert: it contributes no modifiers, grants no tags and no abilities, executes
+no periods, and its duration does not run down. It makes its ability grants when it starts running,
+after the grants of the instance before it are removed (§9.8). Its duration, period schedule and `ExecuteOnApplication` execution
 start when it becomes the running instance. Instances run in the order they were applied.
 
 Wherever this specification orders effects by when they were applied — executions and expiries at
@@ -797,7 +799,8 @@ exists under the key does not create a second one. Instead, on the existing inst
 * the periodic schedule is *not* reset, and `ExecuteOnApplication` does not fire again;
 * the instance keeps its place wherever effects are ordered by when they were applied (§5.3,
   §9.3 rule 4): a merge does not make it the last applied;
-* modifiers and granted tags stay present once; no tag event or cue fires for the merge.
+* modifiers and granted tags stay present once; no tag event or cue fires for the merge;
+* the instance's ability grants stay as they are: a merge makes, removes and changes no grant (§9.8).
 
 The application returns the handle of the existing instance.
 
@@ -899,7 +902,22 @@ _Consequence for concurrent Effects:_ if two Effects both grant `State.Debuff.Bu
 
 ==== 9.8 Ability Grants
 
-Effects MAY grant Abilities while active:
+Effects MAY grant Abilities while active. Each entry of `GrantedAbilities` is an `AbilityGrant`,
+written like a `GrantedAbilities` entry of a controller configuration (§4.6):
+
+[source,typescript]
+----
+struct AbilityGrant {
+  /** `Name` of the ability to grant */
+  AbilityClass: string;
+
+  /** Level of the grant: an integer >= 1. Absent: 1. */
+  Level?: integer;
+
+  /** Input Action bound to the grant (§11.2), when it has one */
+  InputID?: string;
+}
+----
 
 [source,yaml,subs="+attributes"]
 ----
@@ -912,9 +930,78 @@ GrantedAbilities:
     InputID: "Ability.Weapon.Special"
 ----
 
-This pattern enables equipment-based abilities where unequipping the item removes the Effect and consequently the granted Ability.
+This pattern enables equipment-based abilities: unequipping the item removes the Effect, and the
+granted Ability goes with it.
 
 An *Instant* effect is never active, so it cannot grant an Ability: `GrantedAbilities` on an `Instant` effect is invalid and the schema rejects it. A grant meant to last comes from an `Infinite` effect, which is the permanent grant.
+
+===== Effect grants (normative)
+
+. *One grant per entry, at application.* When an instance becomes active it makes one grant on its
+  target GC for each entry of `GrantedAbilities`, in declaration order. Each is an ordinary grant
+  (§8.1) with its own handle and its own attempts; the instance _holds_ it. An application is made
+  in this order: its tests pass (§9.1); the instance becomes active, with its modifiers and granted
+  tags, then its grants; its execution on application runs (§9.3 rule 1); then the events and cue
+  notifications of the application are dispatched (§9.7, §12.4). A host that reads
+  `GetGrantedAbilities` (§4.5) from the applied event sees the grants. A failed application makes
+  no grant (§9.1).
+. *One set of grants per running instance.* Under `RunInParallel` every instance holds its own
+  grants: N instances of an effect that grants one ability are N grants of it. A `RunInMerge`
+  re-application makes, removes and changes no grant: the grants keep their handles, their levels
+  and their attempts in progress. Under `RunInSequence` only the running instance holds grants: a
+  waiting instance makes its grants when it starts, after the grants of the instance before it are
+  removed (rule 4). This hand-over is intended: the next instance's grants are new grants with new
+  handles, so an attempt in progress is cancelled at the hand-over even when the next instance
+  grants the same ability. An author who wants one continuous grant uses one instance (`RunInMerge`,
+  or a longer effect).
+. *Level.* The level of a grant is its entry's `Level`, and `1` when the entry gives none. The
+  `Level` of the effect instance plays no part, so a merge that changes it (§9.6) changes no grant.
+  What the granted ability applies is applied at the level of the grant (§9.9, Level).
+. *Removal.* A grant an instance holds lasts exactly as long as the instance runs. When the
+  instance ends, by expiry or by removal, the runtime, in this order:
+.. cancels every active attempt of the instance's grants and retires their pending attempts
+   (§8.6 case 5, §8.8.1);
+.. removes the instance's grants;
+.. removes the instance's modifiers and granted tags, then dispatches the events and cue
+   notifications of the removal, as for any instance (§9.7, §12.4).
++
+So an ability granted by an effect is never active without that effect. Nothing is refunded
+(§8.6). The cooldown is a tag on the owner (§8.3), so removing the effect and applying it again
+does not reset it.
+. *Only the instance removes its grants.* `RemoveAbility` (§4.5) returns false for a grant an
+  instance holds and changes nothing. To take the ability away, remove the instance.
+. *A removal reached from the removal.* An instance whose removal has begun is no longer an
+  instance of its effect for anything that runs during the removal, such as a cleanup task or an
+  end handler of a cancelled attempt. Removing it again does nothing and returns false. An
+  application of the same effect made then does not merge into it under `RunInMerge`: it starts a
+  new instance. Under `RunInSequence` it goes behind the instances already waiting, or runs at once
+  when none waits; the instance that waited first still starts after the removal completes (§9.6).
+  An ability whose own task removes the instance that holds its grant is cancelled at that task:
+  the tasks after it are skipped, except cleanup tasks (§8.6).
+. *A refused grant.* An entry whose ability the runtime refuses to grant (§4.3) makes no grant and
+  takes no handle. The effect is applied without it, the runtime reports the ability and the
+  reason, and the other entries are granted.
+. *The same ability, granted again.* A grant of an ability the GC already holds, from its
+  configuration, title code or another instance, is never refused and never merged: it is a second
+  grant (§8.3). Grant order (§8.1) decides how input and activation by name choose among them.
+. *No other state.* A running instance always holds its grants. The tag tests of §9.1 are made at
+  application only, so nothing suspends an instance, or its grants, while it runs.
+. *No event of its own.* A grant made or removed by an effect has no notification and no cue of
+  its own. It is part of the application or of the removal (rules 1 and 4).
+
+The order of one instant (§9.3 rules 4 and 6, §10.7 rule 8) applies to granted abilities with no
+new rule. For example, a wait of a granted ability that is due at the instant its instance expires
+completes first, and the tasks after it run before the expiry.
+
+[NOTE]
+====
+Under `RunInParallel`, N instances that bind their grant to one Input Action are N grants on that
+input. A trigger attempts all N (§11.9): an ability with no cooldown and no blocking tag activates
+N times.
+====
+
+An effect that grants an ability SHOULD NOT be applied twice to one target under `RunInParallel`
+unless two grants are wanted. `RunInMerge`, or `MaxInstances: 1`, keeps one grant.
 
 ==== 9.9 EffectSpec and EffectContext
 
