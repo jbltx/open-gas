@@ -38,9 +38,9 @@ renumbered, and its file is `<id>.json`.
 | **X** | Execution policies and application failure: `RunInParallel`, `RunInSequence`, `RunInMerge`, `MaxInstances`, instance handles and explicit removal, an instance applied and removed at one instant, `ApplicationRequiredTags` / `ApplicationBlockedTags` | §9.1, §9.3, §9.6 |
 | **T** | Tag reference counts: several grants of one tag, removal order, parent counts (`AllTagCounts`), owned tags | §7.2, §7.3, §9.7 |
 | **M** | Magnitudes at a level: a curve at, between and outside its points, `Value × Curve`, a `Duration` read from a curve, each instance at its own level, a merge that changes the level, a queued instance, an unresolved or refused curve | §9.1, §9.4.2, §9.6, §9.9 |
-| **G** | Genre-pack signature mechanics, built from each pack's real entity files | pack specs |
+| **G** | Genre-pack signature mechanics, built from each pack's real entity files; `G17` the grants of a pack controller's configuration | pack specs, §4.3, §8.1 |
 | **S** | Saves and restores: the snapshot a capture writes (record order, remaining duration, period phase, `ExecutionCount`, queue positions, the level of a merge, no generated effect), a capture that closes its instant, and a restore that executes nothing again, keeps the handles, never issues one twice, stores Base Values verbatim and generates the owned tags again; a load of a document written in the scenario, accepted or refused with each reason one controller can show, a refused load that changes nothing, and the snapshot of a pack world. `S45` to `S53` save grants: the grants no instance holds and the grant handles of each record, a waiting record that holds none, grant order and grant handles kept by a restore, and the load refusals about grant handles | §9.9, §14 |
-| **H** | Abilities granted by an effect: a grant made when an instance becomes active and removed when it ends, the entry's level, one set of grants per running instance under each execution policy, no grant from a waiting, failed or capped application, grant order across configuration, title-code and effect grants, a second grant of an ability already held, and the order of one instant | §4.5, §8.1, §9.6, §9.8 |
+| **H** | Abilities granted by an effect: a grant made when an instance becomes active and removed when it ends, the entry's level, one set of grants per running instance under each execution policy, no grant from a waiting, failed or capped application, grant order across configuration, title-code and effect grants, a second grant of an ability already held, the order of one instant, and the grant of an instance that executes on application (`H15`) | §4.5, §8.1, §9.3, §9.6, §9.8 |
 | **E** | Scenarios that use an [engine part](#engine-parts). Kept in `../engine/`; this corpus holds none | §8, §9.4.2, §10, §17, §18 |
 
 `manifest.json` lists every scenario id. The runner requires the directory to hold
@@ -141,7 +141,10 @@ scenario needs are found by their `$schema` and `Name`, never by file name.
 - `name`, `controller`: the pack and the `Name` of the controller configuration the
   world is created from. Attributes are those of the attribute sets the controller
   registers, at the set's `DefaultBaseValue` unless the controller gives a `BaseValue`.
-  The controller's `OwnedTags` become `owned_tags`, and its `StartupEffects` are applied
+  The controller's `GrantedAbilities` become `grants`: they are granted at creation, in
+  declaration order, before the owned tags and the startup effects (§4.3 step 4), each
+  with the next handle (§8.1), its `Level` (`1` when absent) and its `InputID` when
+  given. The controller's `OwnedTags` become `owned_tags`, and its `StartupEffects` are applied
   at `t = 0` in declared order, after the owned tags and before the timeline. An
   entry's `EffectClass` is read, and its `Level`, `1` when it gives none (§4.6, §9.9);
   any other field is snapshot state, which is ignored when a controller is created
@@ -154,14 +157,18 @@ scenario needs are found by their `$schema` and `Name`, never by file name.
 - `startup_effects` (optional, default `true`): `false` skips the controller's
   `StartupEffects`.
 
+The abilities a pack world knows are the `gameplay_ability` entities of the pack, by
+`Name`: the configuration's grants, an effect's `GrantedAbilities`, a `grant` entry and
+a `grants` check name them. The reference grants them and never runs one: an
+`activate` or a `trigger` in a pack world is an [engine part](#engine-parts).
+
 A consumer converts a pack effect to the neutral shape above. `EffectTags`,
 `GameplayCues` and `Metadata` do not change the attribute or tag state of one
 controller and are ignored. The reference adapter refuses everything else it cannot
-express — `Executions`, `GrantedAbilities`, `Area`, a `SetByCaller` or
-`CustomCalculation` magnitude — so a scenario never silently drops behaviour. A pack
-world makes no grant: the reference does not make its controller's
-`GrantedAbilities` (the traces and snapshots of the pack scenarios hold none), so it
-also refuses an effect that grants, whose grant would otherwise come out of order. A
+express — `Executions`, `Area`, a `SetByCaller` or `CustomCalculation` magnitude —
+so a scenario never silently drops behaviour. A pack effect's `GrantedAbilities` is
+kept: each running instance grants as an inline effect's does (§9.8), after the
+configuration's grants in grant order. A
 `ScalableFloat` that reads a `Curve` is kept as it is. An
 `AttributeBased` magnitude is accepted only when it is constant for the whole
 scenario: the backing attribute is in scope, has static bounds and is modified by no
@@ -197,8 +204,8 @@ order, and takes an optional `id` and `comment`.
 
 The harness keeps the handle the call returned, as it keeps an application's, across a
 restore too (`S48`). No grant falls between a save and a later restore of it, for the
-reason no application does. A grant is a timeline entry of one controller in an inline
-world: a pack world, several controllers and a scene write none.
+reason no application does. A grant is a timeline entry of one controller, in an
+inline world or a pack world (`G17`): several controllers and a scene write none.
 
 ### Saves and restores
 
@@ -251,9 +258,10 @@ The harness around the runtime is part of what a save means:
   and a snapshot that named one could not be loaded back into it (`unknown-reference`).
   It writes every Attribute Set its controller registers, a set with none of the kept
   attributes included: that set is written with no attributes.
-  The reference makes no grant in a pack world (see `pack` above), so it grants none
-  of the controller's `GrantedAbilities` and its snapshot holds none; the `saved`
-  check does not compare them (`S44`).
+  Its `GrantedAbilities` holds the controller's configuration grants with their
+  handles, `LastGrantHandle` with them, and a running record that holds grants has
+  `GrantHandles`, as an inline world's snapshot does; the `saved` check compares them
+  as it does for an inline world (`S44`).
 - **Grants are saved with their handles.** The grants no instance holds are the
   document's `GrantedAbilities`, in grant order, each with its `Handle`; each running
   record that holds grants has their handles in `GrantHandles`, in declaration order;
@@ -287,7 +295,7 @@ Each entry of `expect` has a `check`:
 | `events` | `effect`, `sequence` | Every event of one effect, in order, each `{event, at}`: `applied`, `executed`, `expired`, `removed`, `merged`, `queued`, `rejected`. A queued instance that starts running is `applied` at that moment. `executed` is a periodic execution: an execution on application follows its `applied` at the same time, and an Instant application is `applied` only. |
 | `affordable` | `at`, `cost`, `affordable` | The §8.3 cost check for an Instant cost effect at `at`: its modifiers applied to each Base Value in authored order without clamping leave it at or above the attribute's resolved `Min` (0 when it has none). |
 | `saved` | `save`, any of `effects`, `base`, `grants` | The snapshot a `save` entry wrote (§14.2, §14.3). It must validate against `schemas/gc_snapshot.json` and break no rule of §14.4.1 that needs no game data: a `Handle` used twice, a `LastEffectHandle` below a `Handle`, a running record after a waiting one, `QueueIndex` values of one effect that are not `0 .. n−1`, a waiting record with period progress or `GrantHandles`, `ActivationOrder` on some but not all running records or not ascending, a grant handle used twice (a `GrantedAbilities` `Handle` or a `GrantHandles` entry), a `LastGrantHandle` below a grant handle. Its `GrantedAbilities` is in grant order, ascending `Handle`. Its Attribute Sets are named as under [Saves and restores](#saves-and-restores), in that order. `base` compares `BaseValue`s. `effects` is the whole `ActiveEffects` list, in order; each expected record is compared field by field, and a field it leaves out must be absent from the document, except `Handle`, `ActivationOrder` and `SourceLastValues`, which it never writes. `QueueIndex` is written flat for `ExecutionPolicyState`, and `GrantHandles` is written as a count: how many grants the record holds. `grants` is the whole `GrantedAbilities` list, in order, each compared on `AbilityClass`, `Level` and `InputID` (absent means absent) and not on `Handle`. Each Attribute Set holds exactly the attributes the controller registers. |
-| `grants` | one of `at` / `after` / `before`; `grants` | Every grant of the controller, in grant order (§8.1): what `GetGrantedAbilities` (§4.5) returns. Each entry has `ability`, `level` and, when the grant has them, `input` (its `InputID`) and `held_by`: the `id` of the timeline entry whose application created the effect instance that holds the grant (§9.8) — the entry that started or queued it, and for a merge the one that started it. A grant no instance holds (the configuration's, or a `grant` entry's) has no `held_by`. The list is compared exactly, in order. One controller in an inline world only. |
+| `grants` | one of `at` / `after` / `before`; `grants` | Every grant of the controller, in grant order (§8.1): what `GetGrantedAbilities` (§4.5) returns. Each entry has `ability`, `level` and, when the grant has them, `input` (its `InputID`) and `held_by`: the `id` of the timeline entry whose application created the effect instance that holds the grant (§9.8) — the entry that started or queued it, and for a merge the one that started it. A grant no instance holds (the configuration's, or a `grant` entry's) has no `held_by`. The list is compared exactly, in order. One controller, in an inline world or a pack world. |
 | `load` | `id`, `outcome`, `reason` when refused | What a `load` entry did: `loaded` (the document replaced the state), or `refused` with the reason of §14.4.1 the runtime reported: `unsupported-version`, `malformed`, `unknown-reference`, `content-mismatch`, `dependency-cycle` or `value-mismatch`. |
 
 Handle numbers are the runtime's: an expected record has no `Handle`, and a snapshot
@@ -692,9 +700,13 @@ For grants an adapter also needs:
 - to read `GetGrantedAbilities` (§4.5) for a `grants` check, and to map each grant an
   instance holds (`SourceEffect`, §8.1) to the timeline entry whose application
   returned that instance's handle: that entry's `id` is `held_by`;
-- to give a runtime's abilities for the names a core world uses: a core world has no
-  ability entity, so the adapter makes one per name, with no cost, no cooldown and no
-  task, which the runtime grants and never activates here.
+- to give a runtime's abilities for the names an inline world uses: an inline core
+  world has no ability entity, so the adapter makes one per name, with no cost, no
+  cooldown and no task, which the runtime grants and never activates here;
+- for a pack world, to create the controller from its configuration with the pack's
+  real abilities: the runtime makes the configuration's `GrantedAbilities` itself, at
+  creation and before the startup effects, and a pack effect's `GrantedAbilities`
+  grant as an inline effect's do. Nothing activates them in a core scenario.
 
 For abilities written inline (`world.abilities`, an engine part) an adapter also needs:
 
@@ -772,8 +784,9 @@ what a grader keeps, and it means the same thing in every runtime.
   of the cost and the cooldown, and with the activation's owned tags in its state.
   `ended` and `cancelled` come after the owned tags are removed. A wait that completes
   has no event of its own: what its next tasks do has.
-- **Grants.** In a scenario whose world can hold a grant (an inline world with
-  `grants`, an effect with `GrantedAbilities` or a `grant` entry), every state,
+- **Grants.** In a scenario whose world can hold a grant (configuration grants, an
+  inline world's `grants` or a pack controller's `GrantedAbilities`, an effect with
+  `GrantedAbilities` or a `grant` entry), every state,
   `initial` included, has `grants`: the list a `grants` check observes, in grant order,
   except that `held_by` is the timeline position of the holding application, not its
   `id`, so an entry without an `id` can be named. No other trace has the key. A grant
@@ -782,6 +795,12 @@ what a grader keeps, and it means the same thing in every runtime.
   `expired` or `removed` event. A `grant` entry has one `granted` event and its
   `ungrant_at` one `ungranted` event when it removed the grant; both carry `ability`,
   the grant's ability, and `granted` carries `timeline`.
+- **An event is a step.** A trace event is a step of the processing with the state
+  after that step, not a notification to the host: an application with an execution
+  on application has two steps, `applied` (its grants made, the execution not yet)
+  then `executed`, while the host's notifications of it are dispatched after both
+  (§9.8 rule 1, `H15`). A runtime produces a trace by recording after each step, not
+  from its host notifications.
 - **Generated effects have no event.** The effects a runtime generates for a
   controller's owned tags and for an ability's owned tags (§9.7) have no name. Their
   tags show in `initial` and in the state of `activated`.

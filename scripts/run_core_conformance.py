@@ -855,7 +855,7 @@ def load_pack(genres: Path, name: str) -> dict:
 CONVERTED_EFFECT_FIELDS = frozenset({
     "Name", "DurationPolicy", "Duration", "Period", "Modifiers", "GrantedTags",
     "ApplicationRequiredTags", "ApplicationBlockedTags", "ExecutionPolicy",
-    "MaxInstances", "Priority",
+    "MaxInstances", "Priority", "GrantedAbilities",
 })
 INERT_EFFECT_FIELDS = frozenset({"$schema", "EffectTags", "GameplayCues", "Metadata"})
 
@@ -883,7 +883,16 @@ def neutral_effect(document: dict, where: str) -> dict:
     effect = {k: document[k] for k in CONVERTED_EFFECT_FIELDS if k in document}
     if "Duration" in effect:
         effect["Duration"] = scalar_magnitude(effect["Duration"], f"{where}: {name} Duration")
+    if "GrantedAbilities" in effect:
+        effect["GrantedAbilities"] = grant_entries(effect["GrantedAbilities"])
     return effect
+
+
+def grant_entries(entries: list) -> list:
+    """A pack's `GrantedAbilities` entries with the fields a grant reads (§4.6, §9.8):
+    `AbilityClass`, `Level` (1 when absent) and `InputID` when given."""
+    return [{k: entry[k] for k in ("AbilityClass", "Level", "InputID") if k in entry}
+            for entry in entries]
 
 
 def pack_world(scenario: dict, genres: Path) -> dict:
@@ -972,6 +981,19 @@ def pack_world(scenario: dict, genres: Path) -> dict:
                     magnitude, attributes, written, modifier_where)
             else:
                 modifier["Magnitude"] = scalar_magnitude(magnitude, modifier_where)
+    # Grants: the controller's GrantedAbilities are made at creation, in declaration
+    # order, before the owned tags and the startup effects (§4.3 step 4), as an
+    # inline world's `grants` are. The world knows the abilities the pack declares,
+    # by name; the reference grants them and never runs one.
+    grants = grant_entries(controller.get("GrantedAbilities", []))
+    abilities = frozenset(pack.get("gameplay_ability", {}))
+    named = [g["AbilityClass"] for g in grants]
+    named += [g["AbilityClass"] for e in effects for g in e.get("GrantedAbilities", [])]
+    named += [step["grant"] for step in scenario["timeline"] if "grant" in step]
+    for name in named:
+        if name not in abilities:
+            raise CorpusError(f"{where}: a grant names {name!r}, which is no ability "
+                              f"of the pack")
     return {
         "attributes": list(attributes.values()),
         "effects": effects,
@@ -979,11 +1001,8 @@ def pack_world(scenario: dict, genres: Path) -> dict:
         "startup": startup,
         "startup_levels": startup_levels,
         "curves": usable_curves(pack.get("curve", {}).values()),
-        # The reference models no grant of a pack world: the controller's own
-        # GrantedAbilities are not made, and an effect with GrantedAbilities is
-        # refused above, so no grant can be made out of order.
-        "grants": [],
-        "abilities": frozenset(),
+        "grants": grants,
+        "abilities": abilities,
         # The Attribute Sets the controller registers, for a snapshot.
         "sets": [(registration["Name"],
                   [a["Name"] for a in pack["attribute_set"][registration["Name"]]["Attributes"]
@@ -1057,10 +1076,16 @@ def world_abilities(scenario: dict) -> frozenset:
     return frozenset(names)
 
 
-def has_grants(scenario: dict) -> bool:
+def has_grants(scenario: dict, genres: Path | None = None) -> bool:
     """Whether the scenario's world can hold a grant: only then does a trace state
-    carry `grants` (README, "Run traces")."""
-    return bool(world_abilities(scenario))
+    carry `grants` (README, "Run traces"). A pack world can when its controller's
+    configuration grants, an effect it uses grants or a `grant` entry grants."""
+    if "pack" not in scenario:
+        return bool(world_abilities(scenario))
+    world = pack_world(scenario, genres or ROOT / "genres")
+    return bool(world["grants"]
+                or any(e.get("GrantedAbilities") for e in world["effects"])
+                or any("grant" in step for step in scenario["timeline"]))
 
 
 def simulator_grants(grants: list) -> list:
@@ -1254,7 +1279,7 @@ class Reference:
         calls = [(step["at"], position, self.call(step))
                  for position, step in enumerate(scenario["timeline"])
                  if "apply" not in step and "grant" not in step]
-        self.grants = has_grants(scenario)
+        self.grants = has_grants(scenario, genres)
         try:
             self.trace = S.run_trace(config, scenario["duration"], details["levels"],
                                      details["generated"], calls, details["grants"],

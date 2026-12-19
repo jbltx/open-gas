@@ -75,12 +75,12 @@
       }
     },
     {
-      "description": "Grants are written in an inline world only: a pack world's grants are its controller's and its effects' entity files.",
+      "description": "An `ungrant` entry and an `ungrant` check are written in an inline world only. A pack world's configuration grants are its controller's entity file; a `grant` entry and a `grants` check name the pack's abilities.",
       "if": {"required": ["pack"]},
       "then": {
         "properties": {
-          "timeline": {"items": {"not": {"anyOf": [{"required": ["grant"]}, {"required": ["ungrant"]}]}}},
-          "expect": {"items": {"properties": {"check": {"not": {"enum": ["grants", "ungrant"]}}}}}
+          "timeline": {"items": {"not": {"required": ["ungrant"]}}},
+          "expect": {"items": {"properties": {"check": {"not": {"const": "ungrant"}}}}}
         }
       }
     },
