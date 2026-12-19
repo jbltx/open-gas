@@ -592,6 +592,9 @@ def load_refusal(document, sets: list, definitions: dict, curves: dict):
             merged.add(name)
         if "Stream" in record:
             return "content-mismatch", f"{name}: a Stream on an effect without Executions"
+        if "GrantHandles" in record:
+            # The core worlds define no ability, so no effect makes a grant.
+            return "content-mismatch", f"{name}: GrantHandles on an effect that grants nothing"
         try:
             for modifier in effect.get("Modifiers", []):
                 magnitude_at(modifier["Magnitude"], record["Level"], curves)
