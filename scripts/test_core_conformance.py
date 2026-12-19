@@ -2845,6 +2845,78 @@ found = advance_mutated(refused_advanced)
 check("a refused advanced document prints its reason as text",
       found and any("is refused: unsupported-version (" in f for f in found),
       f"got {(found or [])[:3]}")
+
+# A runtime's saved documents carry the controller stream (§14.3.6): the pass reads
+# them, checks their form, and compares the snapshot's Stream as a kept field.
+def a_stream(state="42"):
+    return {"Profile": "ugas-pcg32-v1", "State": state, "Increment": "55", "Draws": 0}
+
+
+streamed = copy.deepcopy(advance_observed)
+for _, s, _ in advance_plan["runs"]:
+    for e, o in zip(s["expect"], streamed[s["id"]]):
+        if e["check"] == "saved":
+            o["document"]["Stream"] = a_stream()
+try:
+    with_streams = R.check_advance_results(streamed, CORPUS, GENRES)
+except R.CorpusError as exc:
+    with_streams = {"failures": [f"CorpusError: {exc}"], "scenarios": 0, "comparisons": 0}
+check("saved documents that carry a snapshot Stream pass --results --advance, with the same numbers",
+      with_streams["failures"] == []
+      and (with_streams["scenarios"], with_streams["comparisons"])
+      == (outcome["scenarios"], outcome["comparisons"]), f"got {with_streams['failures'][:3]}")
+
+
+def stream_mutated(mutate):
+    bad = copy.deepcopy(streamed)
+    for _, s, _ in advance_plan["runs"]:
+        if mutate(s, bad[s["id"]]):
+            try:
+                return R.check_advance_results(bad, CORPUS, GENRES)["failures"]
+            except R.CorpusError as exc:
+                return [f"CorpusError: {exc}"]
+    return None
+
+
+def other_state(s, observations):
+    for document in advanced_documents(s, observations):
+        document["Stream"]["State"] = "43"
+        return True
+    return False
+
+
+found = stream_mutated(other_state)
+check("an advanced document whose Stream differs from the live save's fails that pair, naming Stream",
+      found and len(found) == 1 and "advance pass" in found[0]
+      and "/Stream/State: is '43', live play has '42'" in found[0], f"got {(found or [])[:3]}")
+for label, change, needle in (
+        ("an even Increment", {"Increment": "54"}, "Increment"),
+        ("a State above 2^64 - 1", {"State": str(1 << 64)}, "State 18446744073709551616 is "
+                                                              "above 2^64 - 1")):
+    found = stream_mutated(lambda s, observations: advanced_documents(s, observations)[0]["Stream"]
+                           .update(change) is None)
+    check(f"a reported Stream with {label} fails that document's check, with no CorpusError",
+          found and not any("CorpusError" in f for f in found)
+          and any("saved save='advance-pass-" in f and needle in f for f in found),
+          f"got {(found or [])[:3]}")
+check("a waiting record's Stream with Draws is malformed",
+      R.stream_problems({"ActiveEffects": [
+          {"Handle": "1", "ExecutionPolicyState": {"QueueIndex": 1},
+           "Stream": {**a_stream(), "Draws": 2}}]})
+      == ["waiting record 1 has Stream.Draws 2, not 0"])
+# A document written in a scenario of the corpus is the reference's to load: it
+# does not model a saved stream yet, and says so.
+written = copy.deepcopy(LOADS[S13])
+next(st for st in written["timeline"] if "load" in st)["load"]["Stream"] = a_stream()
+try:
+    reference = R.Reference(written, GENRES)
+    [reference.observe(e) for e in written["expect"]]
+    refused = None
+except R.CorpusError as exc:
+    refused = str(exc)
+check("a corpus document with a Stream is refused by the reference, as its own limit",
+      refused and "does not model a saved stream yet" in refused
+      and "not a fault of the document" in refused, f"got {refused}")
 hinted = R.run(CORPUS, GENRES, advance_observed)
 check("observations of the rewritten corpus without --advance give one hint",
       hinted["hint"] and "--advance" in hinted["hint"], f"got {hinted.get('hint')}")
