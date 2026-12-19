@@ -76,8 +76,14 @@ struct EffectMetadata {
 
 Applying an effect to a target GC either succeeds and returns a valid handle, or fails, returns the
 invalid handle and changes nothing — no modifier, tag, ability grant, cue or event. One thing is not undone: the
-derived seed drawn for the application, when the effect has `Executions` (§9.5 rule 3). An application
-MUST fail when any of the following holds, tested in this order against the target at the moment of
+derived seed drawn for the application, when the effect has `Executions` (§9.5 rule 3).
+
+An application is made to a GC that exists, in the name of an instigator that exists. When the
+target no longer exists (§4.3), or the instigator the application names no longer exists, no
+application is made: the call returns the invalid handle, changes nothing, takes no handle (§9.9)
+and draws no seed (§9.5 rule 3).
+
+An application MUST fail when any of the following holds, tested in this order against the target at the moment of
 application:
 
 . the target does not have all tags in `ApplicationRequiredTags`;
@@ -217,7 +223,9 @@ Let stem:[t_0] be the time the instance became active, stem:[P] its period and s
   calls made at its instant (§17.4).
 +
 GCs that can affect one another share one tick-time clock, and this rule orders the events of all of
-them together, not GC by GC. At one due time every periodic execution, on whichever GC, precedes
+them together, not GC by GC. A GC names as instigator, as supplied target or as the source of a
+magnitude only a GC on its own clock: an application or an activation that names another fails and
+changes nothing. At one due time every periodic execution, on whichever GC, precedes
 every expiry, on whichever GC; within each group the instances are processed in the order they
 became active, across all the GCs. The order in which the GCs were created plays no part. So a
 buff that expires on one GC at the instant a periodic execution on another GC reads it (a live
@@ -439,8 +447,11 @@ When the value is read depends on how the magnitude is used:
 * On a modifier held as a Current-Value modifier — that of a durational, non-periodic effect, or a
   `Multiply` modifier of a periodic effect (§9.2) — the magnitude is *live* by default: it is re-evaluated
   whenever the backing Attribute's Current Value changes, and the modified Attribute recalculates.
-  This is how a derived Attribute follows its source (§6.4). If the source GC is destroyed, the last
-  value is kept.
+  This is how a derived Attribute follows its source (§6.4). When the source GC no longer exists, the
+  magnitude keeps the value it had at that moment and is no longer live: it creates no dependency.
+  For a destroyed GC that moment is step 2 of the cleanup (§4.3), after its attempts are cancelled
+  and before its own effects are removed. Removing the effects of a GC that is being destroyed
+  therefore changes no value on another GC.
 * `Snapshot: true` evaluates the magnitude once, when the effect is applied, and keeps it for the
   effect's lifetime; a `RunInMerge` re-application captures it again (§9.6). The captured value is part of the effect's persisted state (§14.3).
 
@@ -720,6 +731,11 @@ Execution Policies define how multiple instances of the same Effect interact. Th
   `MaxInstances` has no effect under `RunInMerge`, which never holds more than one instance. An
   effect without `MaxInstances` is unbounded.
 . *Instant effects* are never active, so they hold no instance and ignore the policy.
+. *Instances removed together.* When one operation removes several instances of a GC, every
+  instance of an effect (`RemoveActiveEffectsByName`, §4.5; `RemoveEffectFromOwner`, §10.8) or every
+  instance of the GC (§4.3), it removes the waiting ones first, in the order they were applied, then
+  the running ones, in the order they became active. No waiting instance starts: it makes no grant,
+  executes nothing and sends no cue (§12.4). Each removal is otherwise an ordinary one (§9.8 rule 4).
 
 ===== RunInParallel
 
@@ -1082,7 +1098,7 @@ struct EffectContext {
 }
 ----
 
-An application made with no instigator named is self-applied: the target GC is its instigator, as for a scene instance's startup effects (§18.2). Only a region-applied effect has no instigator (§17.4). When the instigator GC no longer exists, a live `Source` read keeps its last value (§9.4.2) and a cue notification has no instigator (§12.4).
+An application made with no instigator named is self-applied: the target GC is its instigator, as for a scene instance's startup effects (§18.2). Only a region-applied effect has no instigator (§17.4). When the instigator GC no longer exists, a live `Source` read keeps its last value (§9.4.2; §4.3 step 2 says when) and a cue notification has no instigator (§12.4).
 
 ===== Handle Patterns
 
